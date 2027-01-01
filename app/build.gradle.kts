@@ -33,56 +33,68 @@ base.archivesName.set("teambayes-$appVersionName")
 // Release signing. The key never lives in the repo. It is read from four Gradle properties,
 // which belong in the user-level ~/.gradle/gradle.properties (outside the repo); see
 // docs/release.md. Don't pass the passwords with -P: they would sit in shell history and
-// in the process list. (ORG_GRADLE_PROJECT_<name> environment variables also work.)
-//   - none set: everything still configures, debug builds and tests are unaffected,
-//     `assembleRelease` makes an unsigned APK (...-release-unsigned.apk, handy for checking
-//     size), and `bundleRelease` stops before compiling, because an unsigned bundle can't
-//     go to Play;
-//   - one to three set: the build stops at once and names the missing ones;
-//   - all four set: the keystore must be an existing file. A leading `~/` is expanded
-//     (Gradle doesn't do that itself).
-// The project's own gradle.properties and local.properties must never hold them.
+// in the process list. There is no safe one-off form: use the user-level file.
+//
+// Debug work (tests, assembleDebug, IDE sync) is never blocked by the signing setup. The
+// checks below run only when a release packaging task is going to run:
+//   - none set: `assembleRelease` makes an unsigned APK (...-release-unsigned.apk, handy
+//     for checking size), and `bundleRelease` stops before compiling, because an unsigned
+//     bundle can't go to Play;
+//   - one to three set: any release packaging stops at once and names the missing ones, so a
+//     typo can never quietly give an unsigned APK;
+//   - all four set: the values must have no stray space, and the keystore must be an
+//     existing file. A leading `~/` is expanded (Gradle doesn't do that itself).
+// Errors never print the keystore path: it holds the local user name.
+//
+// The one check that always runs: no project property file may hold these keys, because
+// the repo is public.
 // ---------------------------------------------------------------------------------------
 val signingKeys = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
     .associateWith { providers.gradleProperty("teambayes.signing.$it").orNull }
 
-listOf("gradle.properties", "local.properties").map { rootProject.file(it) }.filter { it.isFile }.forEach { f ->
-    if (f.readText().contains("teambayes.signing.")) {
+// A property line is a non-comment line that starts with the key (`key=value`, `key: value`).
+val signingLine = Regex("""^\s*teambayes\.signing\.""")
+val projectPropertyFiles = (listOf(rootProject.file("local.properties")) +
+    rootProject.allprojects.map { it.file("gradle.properties") }).distinct()
+projectPropertyFiles.filter { it.isFile }.forEach { f ->
+    val offending = f.readLines().any { line ->
+        val t = line.trimStart()
+        !t.startsWith("#") && !t.startsWith("!") && signingLine.containsMatchIn(line)
+    }
+    if (offending) {
         throw GradleException(
-            "${f.name} in the project holds teambayes.signing.* values. Signing details must never be in the repo's folder: " +
-                "move them to ~/.gradle/gradle.properties (docs/release.md)."
+            "${f.relativeTo(rootProject.projectDir)} in the project holds teambayes.signing.* values. Signing details must " +
+                "never be in the repo's folder: move them to ~/.gradle/gradle.properties (docs/release.md)."
         )
     }
 }
 
 val setSigningKeys = signingKeys.filterValues { !it.isNullOrBlank() }
-val missingSigningKeys = signingKeys.keys - setSigningKeys.keys
-if (setSigningKeys.isNotEmpty() && missingSigningKeys.isNotEmpty()) {
-    throw GradleException(
-        "Release signing is half set up: missing " + missingSigningKeys.joinToString { "teambayes.signing.$it" } +
-            ". Set all four (storeFile, storePassword, keyAlias, keyPassword) or none. See docs/release.md."
-    )
-}
 val hasSigningKey = setSigningKeys.size == signingKeys.size
-val signingStoreFile: File? = if (!hasSigningKey) null else {
+val signingStoreFile: File? = signingKeys["storeFile"]?.takeIf { it.isNotBlank() }?.let { raw ->
+    val expanded = if (raw.trim() == "~" || raw.trim().startsWith("~/")) System.getProperty("user.home") + raw.trim().removePrefix("~") else raw.trim()
+    File(expanded).let { if (it.isAbsolute) it else rootProject.file(expanded) }
+}
+
+/** What is wrong with the signing setup, or null if it is unset or fine. Never names the path. */
+fun signingProblem(): String? {
+    if (setSigningKeys.isEmpty()) return null
+    val missing = signingKeys.keys - setSigningKeys.keys
+    if (missing.isNotEmpty()) {
+        return "Release signing is half set up: missing " + missing.joinToString { "teambayes.signing.$it" } +
+            ". Set all four (storeFile, storePassword, keyAlias, keyPassword) or none. See docs/release.md."
+    }
     signingKeys.forEach { (name, value) ->
         if (value != value!!.trim()) {
-            throw GradleException(
-                "teambayes.signing.$name has a space or tab at the start or end. A properties file keeps a trailing " +
-                    "space as part of the value: remove it."
-            )
+            return "teambayes.signing.$name has a space or tab at the start or end. A properties file keeps a trailing " +
+                "space as part of the value: remove it."
         }
     }
-    val raw = signingKeys.getValue("storeFile")!!
-    val expanded = if (raw == "~" || raw.startsWith("~/")) System.getProperty("user.home") + raw.removePrefix("~") else raw
-    val f = File(expanded).let { if (it.isAbsolute) it else rootProject.file(expanded) }
-    if (!f.isFile) {
-        throw GradleException(
-            "teambayes.signing.storeFile does not point at an existing file. Write the full path. " +
-                "In a .properties file a backslash must be doubled (C:\\\\keys\\\\upload.jks) or use forward slashes."
-        )
+    if (signingStoreFile?.isFile != true) {
+        return "teambayes.signing.storeFile does not point at an existing file. Write the full path, and check the drive is " +
+            "connected. In a .properties file a backslash must be doubled (C:\\\\keys\\\\upload.jks) or use forward slashes."
     }
-    f
+    return null
 }
 
 // Room writes each database version's schema as JSON here. The files are committed, and
@@ -293,16 +305,21 @@ androidComponents.onVariants { variant ->
     }
 }
 
-// A release bundle can only go to Google Play if it is signed, so refuse to build an
-// unsigned one, and say how to fix it. This runs as soon as Gradle has worked out which
-// tasks will run, before any of them (so before compiling). Unsigned release *APKs* are
-// allowed, for size checks. (Half-set keys are already refused at configuration time.)
+// Checked as soon as Gradle has worked out which tasks will run, before any of them (so
+// before compiling), and only if something is going to package a release. Unsigned release
+// *APKs* are allowed when no property is set, for size checks; an unsigned bundle isn't.
 gradle.taskGraph.whenReady {
-    if (!hasSigningKey && allTasks.any { it.path == ":app:bundleRelease" || it.path == ":app:packageReleaseBundle" }) {
-        throw GradleException(
-            "Can't build a signed release bundle: the signing properties are not set. Put all four " +
-                "(teambayes.signing.storeFile, storePassword, keyAlias, keyPassword) in ~/.gradle/gradle.properties, " +
-                "outside the repo. docs/release.md explains how to create the key."
-        )
+    val paths = allTasks.map { it.path }.toSet()
+    val packagesRelease = paths.any { it == ":app:packageRelease" || it == ":app:packageReleaseBundle" || it == ":app:assembleRelease" || it == ":app:bundleRelease" }
+    if (packagesRelease) {
+        signingProblem()?.let { throw GradleException(it) }
+        val wantsBundle = ":app:bundleRelease" in paths || ":app:packageReleaseBundle" in paths
+        if (wantsBundle && !hasSigningKey) {
+            throw GradleException(
+                "Can't build a signed release bundle: the signing properties are not set. Put all four " +
+                    "(teambayes.signing.storeFile, storePassword, keyAlias, keyPassword) in ~/.gradle/gradle.properties, " +
+                    "outside the repo. docs/release.md explains how to create the key."
+            )
+        }
     }
 }

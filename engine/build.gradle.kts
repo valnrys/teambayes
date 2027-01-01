@@ -30,10 +30,16 @@ dependencies {
     testImplementation(libs.kotlinx.serialization.json)
 }
 
-// AppVersion (build logic for the app's versionCode) is plain Kotlin, so the engine's tests
-// compile the very file the build uses and test it here.
+// AppVersion (the build logic that turns a version name into the app's versionCode) lives in
+// buildSrc. To test that very file without making one folder a source root of two modules,
+// a Sync task copies just that file into this module's build folder, and only that copy is
+// a test source root.
+val copyAppVersionForTest = tasks.register<Sync>("copyAppVersionForTest") {
+    from("../buildSrc/src/main/kotlin/AppVersion.kt")
+    into(layout.buildDirectory.dir("generated/appversion/kotlin"))
+}
 kotlin.sourceSets.named("test") {
-    kotlin.srcDir("../buildSrc/src/main/kotlin")
+    kotlin.srcDir(copyAppVersionForTest)
 }
 
 tasks.test {
