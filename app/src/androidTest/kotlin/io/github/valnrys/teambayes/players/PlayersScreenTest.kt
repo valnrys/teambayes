@@ -1,6 +1,12 @@
 package io.github.valnrys.teambayes.players
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -110,6 +116,40 @@ class PlayersScreenTest {
         assertEquals(0, composeRule.onAllNodesWithText("Ottoline").fetchSemanticsNodes().size)
         composeRule.onNodeWithText("Search players…").performTextReplacement("zzz")
         composeRule.onNodeWithText("No players found.").assertIsDisplayed()
+    }
+
+    private val newPlayerField get() = composeRule.onNode(hasSetTextAction() and hasText("+ New player"))
+    private val ottolineRenameField get() = composeRule.onNode(hasSetTextAction() and hasText("Ottoline"))
+
+    @Test
+    fun newPlayer_focusesWhenTappedButNotWhenTheTabIsShownAgain() {
+        // Stands in for switching tabs: the screen leaves and comes back, its ViewModel kept.
+        var shown by mutableStateOf(true)
+        composeRule.setContent {
+            TeamBayesTheme {
+                if (shown) PlayersRoute(container = container, openPlayerRequest = null, onOpenPlayerRequestHandled = {}, onLeavePlayerDetail = {})
+            }
+        }
+        waitForText("Show inactive")
+        composeRule.onNodeWithText("+ New player").performClick()
+        newPlayerField.assertIsFocused()
+
+        shown = false
+        composeRule.waitForIdle()
+        shown = true
+        waitForText("Show inactive")
+        newPlayerField.assertIsDisplayed().assertIsNotFocused()
+    }
+
+    @Test
+    fun rename_takesFocusFromTheNewPlayerField() {
+        showScreen()
+        composeRule.onNodeWithText("+ New player").performClick()
+        newPlayerField.assertIsFocused()
+
+        composeRule.onNodeWithContentDescription("Rename Ottoline").performClick()
+        ottolineRenameField.assertIsFocused()
+        newPlayerField.assertIsNotFocused()
     }
 
     @Test

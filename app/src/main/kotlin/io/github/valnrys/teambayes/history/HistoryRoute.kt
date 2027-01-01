@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,7 +34,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -239,22 +236,19 @@ private fun GameList(
     contentPadding: PaddingValues,
 ) {
     LazyColumn(
-        // The status bar's inset is padding outside the list, not inside it, so cards
-        // scroll out of sight below the clock rather than behind it.
+        // Every inset is padding outside the list, not inside it: at the top so cards
+        // scroll out of sight below the clock rather than behind it, at the sides for a
+        // camera cutout in landscape, and at the bottom so the keyboard shrinks the list
+        // and the focused field is kept in view above it.
         modifier = Modifier
-            .padding(
-                top = contentPadding.calculateTopPadding(),
-                // The sides too: a camera cutout in landscape.
-                start = contentPadding.calculateStartPadding(LocalLayoutDirection.current),
-                end = contentPadding.calculateEndPadding(LocalLayoutDirection.current),
-            )
+            .padding(contentPadding)
             .testTag(HISTORY_LIST_TAG)
             .fillMaxWidth(),
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
             top = 16.dp,
-            bottom = contentPadding.calculateBottomPadding() + 16.dp,
+            bottom = 16.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

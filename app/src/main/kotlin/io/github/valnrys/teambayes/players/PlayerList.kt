@@ -1,19 +1,22 @@
 package io.github.valnrys.teambayes.players
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -32,18 +35,23 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -79,23 +87,37 @@ internal const val PLAYERS_LIST_TAG = "players-list"
 @Composable
 internal fun PlayerList(state: PlayersUiState, actions: PlayersActions, contentPadding: PaddingValues) {
     val visible = state.visiblePlayers
+    // Which field to focus next: a player's id for a rename, or NEW_PLAYER_FIELD. Set
+    // only by a tap, and deliberately not saved, so coming back to the tab, rotating or
+    // scrolling the field back into view never pops the keyboard by itself.
+    var focusNext by remember { mutableStateOf<String?>(null) }
+    val focusManager = LocalFocusManager.current
+    // Leaving the tab (or opening a player) drops focus, so the keyboard goes with it.
+    DisposableEffect(Unit) { onDispose { focusManager.clearFocus(force = true) } }
+    val rowFocus = RowFocus(
+        next = focusNext,
+        request = { key ->
+            // Let go of whichever field has focus (say the new-player name) first, so
+            // the keyboard's typing can't keep going into it.
+            focusManager.clearFocus(force = true)
+            focusNext = key
+        },
+        done = { focusNext = null },
+    )
     LazyColumn(
-        // The status bar's inset is padding outside the list, not inside it, so rows
-        // scroll out of sight below the clock rather than behind it.
+        // Every inset is padding outside the list, not inside it: at the top so rows
+        // scroll out of sight below the clock rather than behind it, at the sides for a
+        // camera cutout in landscape, and at the bottom so the keyboard shrinks the list
+        // and the focused field is kept in view above it.
         modifier = Modifier
             .fillMaxSize()
-            .padding(
-                top = contentPadding.calculateTopPadding(),
-                // The sides too: a camera cutout in landscape.
-                start = contentPadding.calculateStartPadding(LocalLayoutDirection.current),
-                end = contentPadding.calculateEndPadding(LocalLayoutDirection.current),
-            )
+            .padding(contentPadding)
             .testTag(PLAYERS_LIST_TAG),
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
             top = 8.dp,
-            bottom = contentPadding.calculateBottomPadding() + 16.dp,
+            bottom = 16.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -120,12 +142,12 @@ internal fun PlayerList(state: PlayersUiState, actions: PlayersActions, contentP
             item(key = "failed") { ProblemText(R.string.players_load_failed) }
         }
         items(visible, key = { it.id }) { player ->
-            PlayerRow(player, state, actions)
+            PlayerRow(player, state, actions, rowFocus)
         }
         if (!state.failed && visible.isEmpty()) {
             item(key = "empty") { HintText(stringResource(R.string.players_none_found)) }
         }
-        item(key = "new-player") { NewPlayerSection(state, actions) }
+        item(key = "new-player") { NewPlayerSection(state, actions, rowFocus) }
     }
 }
 
@@ -157,11 +179,11 @@ private fun ShowInactiveToggle(checked: Boolean, onChange: (Boolean) -> Unit) {
  * name rather than squeezing it to a letter or two (see [BesideOrBelow]).
  */
 @Composable
-private fun PlayerRow(player: StoredPlayer, state: PlayersUiState, actions: PlayersActions) {
+private fun PlayerRow(player: StoredPlayer, state: PlayersUiState, actions: PlayersActions, rowFocus: RowFocus) {
     Surface(shape = TeamBayesShapes.card, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
         val renaming = state.renaming?.takeIf { it.id == player.id }
         if (renaming != null) {
-            RenameRow(player, renaming, actions)
+            RenameRow(player, renaming, actions, rowFocus)
             return@Surface
         }
         val canDelete = state.canDelete(player.id)
@@ -190,6 +212,7 @@ private fun PlayerRow(player: StoredPlayer, state: PlayersUiState, actions: Play
             },
             actions = {
                 RowIconButton(R.drawable.ic_players_rename, stringResource(R.string.players_rename_action, player.name)) {
+                    rowFocus.request(player.id)
                     actions.startRename(player.id)
                 }
                 if (player.active) {
@@ -205,7 +228,7 @@ private fun PlayerRow(player: StoredPlayer, state: PlayersUiState, actions: Play
                     RowIconButton(
                         R.drawable.ic_players_delete,
                         stringResource(R.string.players_delete_action, player.name),
-                        MaterialTheme.teamBayesColors.red,
+                        tint = MaterialTheme.teamBayesColors.red,
                     ) { actions.requestDelete(player.id) }
                 }
             },
@@ -223,14 +246,16 @@ private fun PlayerRow(player: StoredPlayer, state: PlayersUiState, actions: Play
  * rotating, switching tab), and a half-typed name would be saved.
  */
 @Composable
-private fun RenameRow(player: StoredPlayer, renaming: Renaming, actions: PlayersActions) {
+private fun RenameRow(player: StoredPlayer, renaming: Renaming, actions: PlayersActions, rowFocus: RowFocus) {
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    rowFocus.FocusWhenAsked(player.id, focus)
     BesideOrBelow(
         actionsWidth = MinTouchTarget * 2,
         minMainWidth = 160.dp,
         alignment = Alignment.Top,
-        modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+        modifier = Modifier
+            .keepInViewWhileFocused()
+            .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         main = { mainModifier ->
             OutlinedTextField(
                 value = renaming.text,
@@ -297,8 +322,8 @@ private fun BesideOrBelow(
 private fun RowIconButton(
     @DrawableRes icon: Int,
     description: String,
-    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     modifier: Modifier = Modifier,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     onClick: () -> Unit,
 ) {
     IconButton(onClick = onClick, modifier = modifier.size(MinTouchTarget)) {
@@ -312,11 +337,14 @@ private fun RowIconButton(
  * long name at any text size.
  */
 @Composable
-private fun NewPlayerSection(state: PlayersUiState, actions: PlayersActions) {
+private fun NewPlayerSection(state: PlayersUiState, actions: PlayersActions, rowFocus: RowFocus) {
     if (!state.adding) {
         GhostButton(
             text = stringResource(R.string.new_player),
-            onClick = actions::startAdding,
+            onClick = {
+                rowFocus.request(NEW_PLAYER_FIELD)
+                actions.startAdding()
+            },
             modifier = Modifier.fillMaxWidth(),
         )
         return
@@ -324,8 +352,8 @@ private fun NewPlayerSection(state: PlayersUiState, actions: PlayersActions) {
     val keyboard = LocalSoftwareKeyboardController.current
     val duplicate = state.duplicateName
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    rowFocus.FocusWhenAsked(NEW_PLAYER_FIELD, focus)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.keepInViewWhileFocused()) {
         OutlinedTextField(
             value = state.newPlayerName,
             onValueChange = actions::setNewPlayerName,
@@ -401,4 +429,42 @@ private fun PlayerListPreview() {
             actions = NoPlayersActions,
         )
     }
+}
+
+/** [RowFocus] key for the new-player name field. Player ids are UUIDs, so it can't clash. */
+private const val NEW_PLAYER_FIELD = "new-player"
+
+/**
+ * A one-off "focus this field" asked for by a tap (the pencil, or "+ New player"), and
+ * done once the field appears. Fields never focus themselves on appearing: that used to
+ * pop the keyboard on every return to the tab.
+ */
+private class RowFocus(val next: String?, val request: (String) -> Unit, val done: () -> Unit) {
+    @Composable
+    fun FocusWhenAsked(key: String, focus: FocusRequester) {
+        val asked = next == key
+        LaunchedEffect(asked) {
+            if (asked) {
+                focus.requestFocus()
+                done()
+            }
+        }
+    }
+}
+
+/**
+ * While a field inside has focus, scrolls the whole of this (the field and its buttons)
+ * into view, again each time the keyboard's height changes. A focused text field only
+ * brings itself into view, which left Cancel and Add hidden behind the keyboard.
+ */
+@OptIn(ExperimentalFoundationApi::class) // bringIntoViewRequester, on older Compose
+@Composable
+private fun Modifier.keepInViewWhileFocused(): Modifier {
+    val requester = remember { BringIntoViewRequester() }
+    var focused by remember { mutableStateOf(false) }
+    val keyboardHeight = WindowInsets.ime.getBottom(LocalDensity.current)
+    LaunchedEffect(focused, keyboardHeight) {
+        if (focused) requester.bringIntoView()
+    }
+    return bringIntoViewRequester(requester).onFocusChanged { focused = it.hasFocus }
 }

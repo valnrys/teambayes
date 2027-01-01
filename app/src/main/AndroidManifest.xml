@@ -29,9 +29,13 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.TeamBayes">
 
+        <!-- adjustResize: the keyboard shrinks the space screens lay out in (they read it
+             as an inset), rather than the system sliding the whole window up, which
+             pushed lists under the status bar and hid the buttons below a field. -->
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
