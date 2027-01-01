@@ -150,6 +150,55 @@ class GoldenTest(Base):
         self.assertEqual(got, want)
 
 
+class GitIgnoreTest(unittest.TestCase):
+    """The .gitignore is the second net under real data: every real-data name the
+    README mentions is ignored wherever it lands, and the invented test data isn't."""
+
+    REAL = [
+        "web-dump.json",
+        "web-import.json",
+        "teambayes-backup.json",
+        "teambayes-backup-2027-01-01.json",
+        "reference-tallies.json",
+        "before-restore.json",
+    ]
+    PLACES = ["", "tools/webimport/", "tools/webimport/testdata/", "app/"]
+    TRACKED = [
+        "tools/webimport/testdata/web-dump-invented.json",
+        "tools/webimport/testdata/expected-backup.json",
+        "tools/webimport/testdata/expected-reference-tallies.json",
+        "app/src/test/resources/backup/expected-backup.json",
+        "app/src/test/resources/backup/expected-reference-tallies.json",
+        "app/src/test/resources/fixtures/webimport-replay.json",
+    ]
+
+    def ignored(self, path):
+        import shutil
+        import subprocess
+        git = shutil.which("git")
+        if git is None:
+            self.skipTest("git isn't installed")
+        root = HERE.parents[1]
+        result = subprocess.run(
+            [git, "check-ignore", "--no-index", "-q", path],
+            cwd=root, capture_output=True, check=False,
+        )
+        if result.returncode not in (0, 1):
+            self.skipTest("not inside the git checkout")
+        return result.returncode == 0
+
+    def test_real_data_names_are_ignored_everywhere(self):
+        for place in self.PLACES:
+            for name in self.REAL:
+                with self.subTest(path=place + name):
+                    self.assertTrue(self.ignored(place + name))
+
+    def test_invented_test_data_is_not_ignored(self):
+        for path in self.TRACKED:
+            with self.subTest(path=path):
+                self.assertFalse(self.ignored(path))
+
+
 class KotlinCopyTest(unittest.TestCase):
     def test_the_phone_tests_use_identical_copies_of_the_expected_files(self):
         for name in ("expected-backup.json", "expected-reference-tallies.json"):

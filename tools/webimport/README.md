@@ -41,8 +41,9 @@ or the connection failed; fix that before going on.
 
 **Keep the dump in `~/teambayes-private/`, never inside the repo.** It has real
 names. The converter refuses any input or output path inside a git repository,
-and `.gitignore` blocks `web-dump*.json`, `web-import*.json` and
-`teambayes-backup-*.json` as a second net, so a slip can't end up in a commit.
+and `.gitignore` blocks `web-dump*.json`, `web-import*.json`,
+`teambayes-backup*.json` and `reference-tallies*.json` anywhere in the repo as a
+second net, so a slip can't end up in a commit.
 The same goes for the two files the converter writes: keep them there too.
 
 ## 2. Convert

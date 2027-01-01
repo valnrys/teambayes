@@ -16,10 +16,14 @@ captures/
 *.aab
 *.hprof
 
-# Real web-version dumps and real backups hold real names: never commit them.
-# The invented test data under tools/webimport/testdata/ is the only exception.
+# Real web-version dumps, real backups, the converter's tallies and the phone's safety
+# copy hold real names: never commit them. The invented test data (expected-*.json and
+# web-dump-invented.json) doesn't match these and stays tracked.
+# tools/webimport/test_convert.py checks these rules with git check-ignore.
 web-dump*.json
 web-import*.json
-teambayes-backup-*.json
+teambayes-backup*.json
+reference-tallies*.json
+before-restore.json
 /tools/webimport/out/
 !/tools/webimport/testdata/web-dump-invented.json
