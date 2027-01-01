@@ -1,3 +1,5 @@
+import java.io.StringReader
+import java.util.Properties
 import com.android.build.api.artifact.SingleArtifact
 import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
@@ -57,9 +59,17 @@ val signingLine = Regex("""^\s*teambayes\.signing\.""")
 val projectPropertyFiles = (listOf(rootProject.file("local.properties")) +
     rootProject.allprojects.map { it.file("gradle.properties") }).distinct()
 projectPropertyFiles.filter { it.isFile }.forEach { f ->
-    val offending = f.readLines().any { line ->
-        val t = line.trimStart()
-        !t.startsWith("#") && !t.startsWith("!") && signingLine.containsMatchIn(line)
+    // Read it as Gradle would: a byte-order mark is skipped and \uXXXX escapes are decoded, by
+    // loading it with java.util.Properties. A file that can't be loaded that way (a broken
+    // escape) falls back to scanning its lines.
+    val text = f.readText().removePrefix("\uFEFF")
+    val offending = try {
+        Properties().apply { load(StringReader(text)) }.stringPropertyNames().any { it.startsWith("teambayes.signing.") }
+    } catch (_: Exception) {
+        text.lines().any { line ->
+            val t = line.trimStart()
+            !t.startsWith("#") && !t.startsWith("!") && signingLine.containsMatchIn(line)
+        }
     }
     if (offending) {
         throw GradleException(
@@ -69,8 +79,8 @@ projectPropertyFiles.filter { it.isFile }.forEach { f ->
     }
 }
 
-val setSigningKeys = signingKeys.filterValues { !it.isNullOrBlank() }
-val hasSigningKey = setSigningKeys.size == signingKeys.size
+val presentSigningKeys = signingKeys.filterValues { it != null }
+val hasSigningKey = signingKeys.values.all { !it.isNullOrBlank() }
 val signingStoreFile: File? = signingKeys["storeFile"]?.takeIf { it.isNotBlank() }?.let { raw ->
     val expanded = if (raw.trim() == "~" || raw.trim().startsWith("~/")) System.getProperty("user.home") + raw.trim().removePrefix("~") else raw.trim()
     File(expanded).let { if (it.isAbsolute) it else rootProject.file(expanded) }
@@ -78,10 +88,14 @@ val signingStoreFile: File? = signingKeys["storeFile"]?.takeIf { it.isNotBlank()
 
 /** What is wrong with the signing setup, or null if it is unset or fine. Never names the path. */
 fun signingProblem(): String? {
-    if (setSigningKeys.isEmpty()) return null
-    val missing = signingKeys.keys - setSigningKeys.keys
-    if (missing.isNotEmpty()) {
-        return "Release signing is half set up: missing " + missing.joinToString { "teambayes.signing.$it" } +
+    if (presentSigningKeys.isEmpty()) return null
+    val missing = signingKeys.keys - presentSigningKeys.keys
+    val empty = presentSigningKeys.filterValues { it!!.isBlank() }.keys
+    if (missing.isNotEmpty() || empty.isNotEmpty()) {
+        return "Release signing is half set up: " +
+            (if (missing.isNotEmpty()) "missing " + missing.joinToString { "teambayes.signing.$it" } else "") +
+            (if (missing.isNotEmpty() && empty.isNotEmpty()) "; " else "") +
+            (if (empty.isNotEmpty()) "empty " + empty.joinToString { "teambayes.signing.$it" } else "") +
             ". Set all four (storeFile, storePassword, keyAlias, keyPassword) or none. See docs/release.md."
     }
     signingKeys.forEach { (name, value) ->

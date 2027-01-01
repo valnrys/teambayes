@@ -6,7 +6,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
-/** Tests the app's version-name rules (buildSrc/src/main/kotlin/AppVersion.kt, compiled here too). */
+/**
+ * Tests the app's version-name rules. The real file is `buildSrc/src/main/kotlin/AppVersion.kt`.
+ * The copy this test compiles against is generated into `engine/build/generated/appversion/`
+ * by the `copyAppVersionForTest` task: edits there are overwritten, so edit the buildSrc file.
+ * Run `./gradlew :engine:test` once so the IDE can see the generated copy.
+ */
 class AppVersionTest {
 
     @Test
