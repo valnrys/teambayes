@@ -84,6 +84,10 @@ The converter prints to the terminal (stderr):
   games, finished games with no winner, games where only one side's score is
   filled in, games with an empty team, and line-ups naming a player or game
   that isn't in the dump. These are left out, not fatal.
+- **`Left out the score` lines**: games whose recorded score says a different result
+  from the web's recorded winner (a 1-3 marked as a win for team a, say). The winner
+  is kept, since it's what the web's rankings counted, and the score is left out, so
+  the phone shows "Score not recorded" with any scorers. The summary counts them.
 - **`Nudged` lines**: two games on the same day that the web stored within the
   same millisecond; the later one is moved by 1 ms so they replay in the web's order.
 - **The table** of games / won / drawn / lost / goals per player. Compare it with

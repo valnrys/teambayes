@@ -105,5 +105,59 @@
   "badStartingMu": [
     -0.5,
     50.5
+  ],
+  "scoreContradictsWinner": [
+    {
+      "winner": "bibs",
+      "bibs": 1,
+      "nonBibs": 3
+    },
+    {
+      "winner": "nonBibs",
+      "bibs": 2,
+      "nonBibs": 0
+    },
+    {
+      "winner": "bibs",
+      "bibs": 2,
+      "nonBibs": 2
+    },
+    {
+      "winner": "nonBibs",
+      "bibs": 0,
+      "nonBibs": 0
+    },
+    {
+      "winner": "draw",
+      "bibs": 3,
+      "nonBibs": 1
+    },
+    {
+      "winner": "draw",
+      "bibs": 0,
+      "nonBibs": 4
+    }
+  ],
+  "scoreMatchesWinner": [
+    {
+      "winner": "bibs",
+      "bibs": 3,
+      "nonBibs": 1
+    },
+    {
+      "winner": "nonBibs",
+      "bibs": 0,
+      "nonBibs": 2
+    },
+    {
+      "winner": "draw",
+      "bibs": 2,
+      "nonBibs": 2
+    },
+    {
+      "winner": "draw",
+      "bibs": 0,
+      "nonBibs": 0
+    }
   ]
 }

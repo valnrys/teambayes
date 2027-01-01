@@ -274,6 +274,7 @@ def convert(dump, zone_name, now, default_mu=DEFAULT_MU, mu_overrides=None):
         raise ConvertError(f"There are {len(rows)} games; the phone accepts at most {MAX_GAMES}.")
     games = {}      # every web game id seen -> converted game, or None if skipped
     skipped = []
+    dropped = []    # scores left out because they contradict the recorded winner
     for row in rows:
         gid = _field(row, "id", str, "A game")
         _check_id(gid, f"Game {gid}")
@@ -302,6 +303,12 @@ def convert(dump, zone_name, now, default_mu=DEFAULT_MU, mu_overrides=None):
         for s_ in (score_a, score_b):
             if s_ is not None and not 0 <= s_ <= MAX_GOALS:
                 raise ConvertError(f"The {what} has a score outside 0-{MAX_GOALS}.")
+        if score_a is not None and score_winner(score_a, score_b) != winner:
+            # The recorded winner is the truth; a score that says otherwise isn't a score
+            # anyone can trust. Left out, the game shows "Score not recorded" on the phone.
+            dropped.append(f"Left out the score of the {what}: {score_a}-{score_b} doesn't match "
+                           f"its recorded winner ({WINNER_WORDS[winner]}).")
+            score_a = score_b = None
         selection = _field(row, "selection", str, what, nullable=True) if "selection" in row else None
         if selection is None:
             selection = "unknown"
@@ -389,7 +396,7 @@ def convert(dump, zone_name, now, default_mu=DEFAULT_MU, mu_overrides=None):
             _check_range(ms, latest, f"{game['label']}: created_at")
     ordered = sorted(kept.values(), key=lambda g: (g["playedMs"], g["createdMs"], g["id"]))
     out_players = sorted(players.values(), key=lambda p: (p["createdAt"], p["id"]))
-    report = {"skipped": skipped, "bumps": bumps}
+    report = {"skipped": skipped, "bumps": bumps, "dropped": dropped}
     return out_players, ordered, report
 
 
@@ -440,6 +447,14 @@ def render(backup):
     return json.dumps(backup, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
 
 
+WINNER_WORDS = {"a": "team a", "b": "team b", "draw": "a draw"}
+
+
+def score_winner(score_a, score_b):
+    """Who a score says won, in the web's letters: a, b or draw."""
+    return "a" if score_a > score_b else "b" if score_b > score_a else "draw"
+
+
 def reference_tallies(players, games):
     """Per player id: games, wins, draws, losses, goals, form (last 5 results, oldest first, w/d/l).
 
@@ -480,6 +495,8 @@ def summary_lines(players, games, report):
     lines.append(f"{unscored} game(s) have no score recorded; {unknown} have no team-selection record; "
                  f"{imported} came from the original import.")
     lines.append(f"Skipped {len(report['skipped'])} row(s). Nudged {len(report['bumps'])} same-day tie(s).")
+    lines.append(f"Left out {len(report['dropped'])} score(s) that didn't match the recorded winner; "
+                 "those games show \"Score not recorded\".")
     lines.append("")
     lines.append("Check these against the web version (games / won / drawn / lost / goals):")
     tally = reference_tallies(players, games)
@@ -572,6 +589,8 @@ def run(argv, now=None, stderr=None):
         return 1
     for line in report["skipped"]:
         print(f"Warning: {line}", file=stderr)
+    for line in report["dropped"]:
+        print(f"Note: {line}", file=stderr)
     for line in report["bumps"]:
         print(f"Note: {line}", file=stderr)
     for line in summary_lines(players, games, report):

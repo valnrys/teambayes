@@ -60,7 +60,7 @@ class WebImportContractTest {
         val ok = assertOk(String(backupBytes, Charsets.UTF_8))
         assertEquals(14, ok.snapshot.players.size)
         assertEquals(27, ok.snapshot.games.size)
-        assertEquals(19, ok.summary.gamesWithoutScore)
+        assertEquals(20, ok.summary.gamesWithoutScore)
     }
 
     @Test

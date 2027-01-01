@@ -24,7 +24,7 @@ class BackupGoldenTest {
         val ok = assertOk(golden)
         assertEquals(14, ok.summary.players)
         assertEquals(27, ok.summary.games)
-        assertEquals(19, ok.summary.gamesWithoutScore)
+        assertEquals(20, ok.summary.gamesWithoutScore)
         assertEquals(Instant.parse("2026-03-05T12:00:00Z"), ok.summary.firstPlayed)
         assertEquals(Instant.parse("2026-12-17T12:00:00Z"), ok.summary.lastPlayed)
         assertEquals(Instant.parse("2027-01-01T18:30:05.120Z"), ok.summary.exportedAt)

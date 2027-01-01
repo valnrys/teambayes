@@ -1365,10 +1365,7 @@
       "selection": "manual",
       "source": "app",
       "winner": "bibs",
-      "score": {
-        "bibs": 1,
-        "nonBibs": 3
-      },
+      "score": null,
       "bibs": [
         {
           "player": "0b1f7c52-1111-4a10-8a01-000000000005",

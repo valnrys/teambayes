@@ -93,6 +93,9 @@ class GoldenTest(Base):
             self.assertIn("one team has no players", err)
             self.assertIn("that game isn't in the dump", err)
             self.assertIn("Skipped 8 row(s). Nudged 1 same-day tie(s).", err)
+            self.assertIn("Note: Left out the score of the game on 2026-12-10", err)
+            self.assertIn("doesn't match its recorded winner (team a)", err)
+            self.assertIn("Left out 1 score(s) that didn't match the recorded winner", err)
             self.assertIn("Hyacinth", err)
 
     def test_keys_in_order_and_source_and_uuids_carry_through(self):
@@ -301,8 +304,12 @@ class InventedDataCoverageTest(Base):
         days = [g["playedAt"][:10] for g in games]
         self.assertTrue(len(days) != len(set(days)), "two games on one day")
         self.assertEqual({g["playedAt"][19:] for g in games}, {"Z", "+01:00"})
-        self.assertTrue(any(g["score"] and g["winner"] == "bibs" and g["score"]["bibs"] < g["score"]["nonBibs"]
-                            for g in games), "winner disagrees with the score")
+        # The web recorded team a winning 1-3 on 2026-12-10: the score is left out, the winner kept.
+        self.assertFalse(any(g["score"] and convert.score_winner(g["score"]["bibs"], g["score"]["nonBibs"])
+                             != {"bibs": "a", "nonBibs": "b", "draw": "draw"}[g["winner"]] for g in games),
+                         "no score contradicts its winner")
+        self.assertEqual(len(report["dropped"]), 1)
+        self.assertIn("game on 2026-12-10", report["dropped"][0])
         played = {a["player"] for g in games for a in g["bibs"] + g["nonBibs"]}
         counts = {pid: sum(a["player"] == pid for g in games for a in g["bibs"] + g["nonBibs"]) for pid in played}
         self.assertIn(1, counts.values())
@@ -527,11 +534,59 @@ class GamesTest(Base):
 
     def test_score_selection_and_source_carried(self):
         d = small_dump()
-        d["social_games"] = [game(1, winner="b", score=(4, 2), selection="manual", source="app")]
+        d["social_games"] = [game(1, winner="b", score=(2, 4), selection="manual", source="app")]
         g = run_convert(d)[0]["games"][0]
-        self.assertEqual(g["score"], {"bibs": 4, "nonBibs": 2})
+        self.assertEqual(g["score"], {"bibs": 2, "nonBibs": 4})
         self.assertEqual((g["selection"], g["source"]), ("manual", "app"))
-        self.assertEqual(g["winner"], "nonBibs")  # the phone allows a winner that disagrees with the score
+        self.assertEqual(g["winner"], "nonBibs")
+
+    def test_a_score_that_contradicts_the_recorded_winner_is_left_out(self):
+        # The web's recorded winner is the truth; a score that says otherwise is dropped.
+        shapes = [
+            ("a", (1, 3), "the score says team b won"),
+            ("b", (2, 0), "the score says team a won"),
+            ("a", (2, 2), "the score says draw, the result says a win"),
+            ("b", (0, 0), "a 0-0 where a side won"),
+            ("draw", (3, 1), "a win where the result says draw"),
+            ("draw", (0, 4), "a win for b where the result says draw"),
+        ]
+        for winner, score, why in shapes:
+            with self.subTest(why=why):
+                d = small_dump()
+                d["social_games"] = [game(1, winner=winner, score=score)]
+                d["social_appearances"] = [app(1, 1, "a", score[0]), app(1, 2, "b", score[1])]
+                backup, report = run_convert(d)
+                g = backup["games"][0]
+                self.assertIsNone(g["score"])
+                self.assertEqual(g["winner"], {"a": "bibs", "b": "nonBibs", "draw": "draw"}[winner])
+                # The scorers stay: the phone shows them under "Score not recorded".
+                self.assertEqual([p["goals"] for p in g["bibs"] + g["nonBibs"]], list(score))
+                self.assertEqual(len(report["dropped"]), 1)
+                self.assertIn("doesn't match its recorded winner", report["dropped"][0])
+
+    def test_a_score_that_matches_the_recorded_winner_is_kept(self):
+        for winner, score in [("a", (3, 1)), ("b", (0, 2)), ("draw", (2, 2)), ("draw", (0, 0))]:
+            with self.subTest(winner=winner, score=score):
+                d = small_dump()
+                d["social_games"] = [game(1, winner=winner, score=score)]
+                backup, report = run_convert(d)
+                self.assertEqual(backup["games"][0]["score"], {"bibs": score[0], "nonBibs": score[1]})
+                self.assertEqual(report["dropped"], [])
+
+    def test_the_shared_score_and_winner_rules(self):
+        """shared-rules.json: pairs the phone refuses, which the converter must never write."""
+        letters = {"bibs": "a", "nonBibs": "b", "draw": "draw"}
+        rules = shared_rules()
+        for case in rules["scoreContradictsWinner"]:
+            with self.subTest(case=case):
+                d = small_dump()
+                d["social_games"] = [game(1, winner=letters[case["winner"]], score=(case["bibs"], case["nonBibs"]))]
+                self.assertIsNone(run_convert(d)[0]["games"][0]["score"])
+        for case in rules["scoreMatchesWinner"]:
+            with self.subTest(case=case):
+                d = small_dump()
+                d["social_games"] = [game(1, winner=letters[case["winner"]], score=(case["bibs"], case["nonBibs"]))]
+                self.assertEqual(run_convert(d)[0]["games"][0]["score"], {"bibs": case["bibs"], "nonBibs": case["nonBibs"]})
 
     def test_zero_zero_score_is_a_score(self):
         d = small_dump()
