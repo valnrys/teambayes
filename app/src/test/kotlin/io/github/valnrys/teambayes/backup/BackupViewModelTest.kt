@@ -238,7 +238,9 @@ class BackupViewModelTest {
         val vm = viewModel()
         vm.prepareBackUp()
         vm.backUpTo("content://older")
-        assertEquals(BackupOutcome.SaveFailed, vm.state.value.outcome)
+        assertEquals(BackupOutcome.SaveNotOpened, vm.state.value.outcome)
+        assertEquals(R.string.backup_save_not_opened, (BackupOutcome.SaveNotOpened.sentence { "" } as Words.Text).id)
+        assertTrue(BackupOutcome.SaveNotOpened.isProblem)
         assertTrue(documents.deleted.isEmpty())
         assertEquals("an older backup", String(documents.files.getValue("content://older")))
     }

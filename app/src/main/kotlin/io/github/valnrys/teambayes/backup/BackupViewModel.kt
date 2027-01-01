@@ -68,6 +68,13 @@ sealed interface BackupOutcome {
     data object SaveFailedFileLeft : BackupOutcome
 
     /**
+     * The picked file couldn't be opened, so it was never written. The picker may have made
+     * an empty file there; an older backup chosen to be saved over is untouched. Nothing is
+     * deleted, since this app can't tell which.
+     */
+    data object SaveNotOpened : BackupOutcome
+
+    /**
      * The phone's data would make a file that can't be restored, for this reason. This is
      * found before the file picker opens, so no file is made. Only if Android closed the
      * app while the picker was open is it found after: then the picked file is deleted,
@@ -378,7 +385,7 @@ class BackupViewModel(
                         } catch (_: DocumentNotOpenedException) {
                             // Never opened, so never emptied: an older backup chosen to be
                             // saved over is still whole. Leave it.
-                            BackupOutcome.SaveFailed
+                            BackupOutcome.SaveNotOpened
                         } catch (_: Exception) {
                             // Opened (which emptied it), then the write failed part-way.
                             if (deleteQuietly(document)) BackupOutcome.SaveFailed else BackupOutcome.SaveFailedFileLeft
