@@ -631,12 +631,36 @@ or may not be:
   put the copy back but can't remove it ("put back"); an undo notes "undoing" before it
   replaces anything.
 
+**An interrupted restore or undo is worked out, not guessed.** If the app dies during
+an undo's replace (swiped away, or a flat battery), the transaction rolls back: the
+phone still holds the restored data and the note says "undoing". If that read as unsure
+for good, the undo could never be done, and the only button would throw away the
+earlier history. So the in-progress notes carry a fingerprint: the SHA-256 of the
+data's backup file written with no date or app name, which lists everything in a fixed
+order, so the same data always gives the same fingerprint.
+- An undo notes the phone's fingerprint just before it. If the leftover check later finds
+  the phone still has it (and the copy differs), the undo never committed and nothing
+  has changed since, so the copy is an undo again. A game finished meanwhile changes the
+  fingerprint, and nothing is inferred. After a committed undo the phone can't come back
+  to exactly that data except by a restore, which a kept copy blocks; and an edit undone
+  by hand gives the same data, so the conclusion still holds.
+- A restore notes the fingerprint of the data it will put on the phone. If the phone has
+  it and the copy differs, the restore committed, and nothing has changed since: the
+  copy is an undo. (Had it not committed, the phone would still hold the copy's data.)
+- Anything else stays remove-only, as does an old note with no fingerprint.
+
+This runs in the leftover check, which already reads the whole database: at process
+start, when the activity is made fresh, and on every page visit. An interrupted restore
+or undo means the process died, so the start-up run always comes before any screen. It
+isn't repeated on every read of the copy's status, which would read and fingerprint the
+database each time.
+
 `SafetyCopy.status()` reads the note with the copy, on io and under the lock, so a new
 screen after Android closes the app still knows. Only a copy with no note (as from
 before the note existed) is offered as "Undo restore". Any other copy is offered only for
 removing ("Remove the copy", shown as "Removing the copy…"), worded for what it is. When
-the note can't be read or was left by work that never said how it ended, the wording is
-true either way: "A copy of this phone's data from an earlier restore is kept. This app
+the note can't be read, or was left by work that never said how it ended and can't be
+worked out (below), the wording is true either way: "A copy of this phone's data from an earlier restore is kept. This app
 can't tell whether putting it back would be right, so it only offers to remove it." Being
 wrong that way can cost an undo, never a game. An undo that can't remove its copy says
 "Put back … from before the restore, but the copy couldn't be removed afterwards. Remove

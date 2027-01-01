@@ -127,14 +127,40 @@ open class SafetyCopy(private val dir: File, private val io: CoroutineDispatcher
     /**
      * An undo is about to replace the phone's data with the copy. Until it ends the copy is
      * [Kind.UNSURE], so if the app stops half-way nothing offers to put it back a second time.
+     * [phoneNow] is the fingerprint of the phone's data just before the undo
+     * ([BackupCodec.fingerprint]), so the leftover check can prove later that the undo never
+     * happened ([forgetIfNothingToUndo]).
      *
      * @throws IOException if the note can't be written: the undo must not start.
      */
-    suspend fun markUndoing(): Unit = withContext(io) {
+    suspend fun markUndoing(phoneNow: String?): Unit = withContext(io) {
         try {
-            writeNote(NOTE_UNDOING)
+            writeNote(NOTE_UNDOING + (phoneNow?.let { ":$it" } ?: ""))
         } finally {
             _changes.update { it + 1 }
+        }
+    }
+
+    /** A restore or undo the note says was under way, and the fingerprint it wrote down. */
+    data class Interrupted(val undoing: Boolean, val fingerprint: String)
+
+    /**
+     * The restore or undo the note says was under way, if it wrote down a fingerprint; `null`
+     * otherwise (no note, another note, a note from before fingerprints, or one that can't
+     * be read). Call holding [lock].
+     */
+    suspend fun interrupted(): Interrupted? = withContext(io) {
+        try {
+            if (!note.exists()) return@withContext null
+            val text = note.readText(Charsets.UTF_8)
+            val (kind, print) = text.split(':', limit = 2).takeIf { it.size == 2 } ?: return@withContext null
+            when (kind) {
+                NOTE_RESTORING -> Interrupted(undoing = false, fingerprint = print)
+                NOTE_UNDOING -> Interrupted(undoing = true, fingerprint = print)
+                else -> null
+            }?.takeIf { it.fingerprint.isNotEmpty() }
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -149,16 +175,18 @@ open class SafetyCopy(private val dir: File, private val io: CoroutineDispatcher
 
     /**
      * Stores [json] as the copy, for a restore about to run. Returns only once it's safely on
-     * disk. Until [markUndo] the copy is [Kind.UNSURE]: the note saying so is written first.
+     * disk. Until [markUndo] the copy is [Kind.UNSURE]: the note saying so is written first,
+     * with [restoring], the fingerprint of the data the restore will put on the phone, so the
+     * leftover check can prove later that the restore went ahead ([forgetIfNothingToUndo]).
      *
      * @throws IOException if it couldn't be written (or its note couldn't), or if a copy
      *   already exists (which is never touched).
      */
-    suspend fun save(json: String): Unit = withContext(io) {
+    suspend fun save(json: String, restoring: String? = null): Unit = withContext(io) {
         if (file.exists()) throw IOException("A safety copy is already kept")
         if (!dir.isDirectory && !dir.mkdirs()) throw IOException("Couldn't make the folder for the safety copy")
         try {
-            writeNote(NOTE_RESTORING)
+            writeNote(NOTE_RESTORING + (restoring?.let { ":$it" } ?: ""))
             FileOutputStream(temp).use { out ->
                 out.write(json.toByteArray(Charsets.UTF_8))
                 out.fd.sync()
@@ -250,34 +278,55 @@ suspend fun SafetyCopy.forgetLeftover(backup: BackupRepository, now: Instant): B
     lock.withLock { forgetIfNothingToUndo(backup, now) }
 
 /**
- * Deletes a kept copy that holds exactly what's on the phone now, so the app never offers
- * to "undo" a restore that changed nothing. That happens when Android closed the app after
+ * The leftover check. Deletes a kept copy that holds exactly what's on the phone now, so the
+ * app never offers to "undo" a restore that changed nothing: Android closed the app after
  * the copy was written but before the restore replaced anything (the replace is one
- * transaction, so it either happened or it didn't), or after an undo whose own delete
- * failed. A copy that differs, or can't be read, is left for the organiser to decide.
+ * transaction, so it either happened or it didn't), or an undo committed but its copy
+ * couldn't be removed.
  *
- * The caller must hold [SafetyCopy.lock] ([forgetLeftover] takes it). Runs as the process
- * starts and each time the activity is made fresh (before a game can be finished on the
- * leftover data and make the two differ), on every visit to the Backup page, and at once
- * when an undo or a failed restore can't remove its copy. Never throws, apart from
- * cancellation.
+ * Otherwise, if the note says a restore or undo was under way and wrote down a
+ * fingerprint ([SafetyCopy.Interrupted]), it works out where that got to, and when it can
+ * prove it, clears the note so the copy is an undo again:
+ * - **An undo, and the phone's data still has the fingerprint taken just before it.** The
+ *   undo never committed (had it committed, the phone would hold the copy's data, which
+ *   differs, as the first check showed), and nothing has changed since. So the copy is
+ *   still the way back. A game finished meanwhile changes the fingerprint, and then nothing
+ *   is inferred. The phone can't come back to exactly that data after a committed undo
+ *   except by a restore, which a kept copy blocks; and an edit exactly undone by hand gives
+ *   the same data, so the conclusion still holds.
+ * - **A restore, and the phone's data has the fingerprint of the data being restored.**
+ *   The restore committed: before it the phone held the copy's data, which differs. And
+ *   nothing has changed since (or only changed and changed back, which is the same data).
+ *   So the copy is what was there before it: an undo.
+ *
+ * Anything else stays as the note says ([SafetyCopy.Kind.UNSURE] for an unfinished one):
+ * remove only. An old note with no fingerprint is never resolved.
+ *
+ * The caller must hold [SafetyCopy.lock] ([forgetLeftover] takes it). It reads and
+ * fingerprints the whole database, so it runs only at the points where a leftover can have
+ * appeared: as the process starts and each time the activity is made fresh (an
+ * interrupted restore or undo always means the process died, so one of those runs before
+ * any screen), on every visit to the Backup page, and at once when an undo or a failed
+ * restore can't remove its copy. Never throws, apart from cancellation.
  *
  * @return true if a copy was deleted.
  */
 suspend fun SafetyCopy.forgetIfNothingToUndo(backup: BackupRepository, now: Instant): Boolean {
     return try {
         val text = read() ?: return false
-        val copy = BackupCodec.decode(text, now)
-        if (copy is DecodeResult.Ok && sameData(copy.snapshot, backup.snapshot())) {
+        val copy = BackupCodec.decode(text, now) as? DecodeResult.Ok ?: return false
+        val phone = backup.snapshot()
+        if (sameData(copy.snapshot, phone)) {
             delete()
-            true
-        } else {
-            false
+            return true
         }
+        val under = interrupted() ?: return false
+        if (BackupCodec.fingerprint(phone) == under.fingerprint) markUndo()
+        false
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {
-        false // Leave it: the offer stays, and undoing puts back what's already here.
+        false // Leave it, as the note says.
     }
 }
 

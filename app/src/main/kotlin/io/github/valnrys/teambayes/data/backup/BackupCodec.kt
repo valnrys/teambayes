@@ -6,6 +6,7 @@ import io.github.valnrys.teambayes.data.Snapshot
 import io.github.valnrys.teambayes.data.StoredPlayer
 import io.github.valnrys.teambayes.data.replayOrder
 import io.github.valnrys.teambayes.data.toCode
+import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -81,6 +82,20 @@ object BackupCodec {
      *
      * @throws IllegalArgumentException as [encode] does.
      */
+    /**
+     * A short, fixed summary of [snapshot]'s data: the SHA-256 of its backup file written
+     * with no date or app name, as hex. The file lists players, games and each side in a
+     * fixed order, so the same players and games always give the same fingerprint, however
+     * they were read; any changed field gives a different one. `null` if it can't be written
+     * (a value no backup can hold). Used to prove where an interrupted restore or undo got to.
+     */
+    fun fingerprint(snapshot: Snapshot): String? = try {
+        val text = encode(snapshot, Instant.EPOCH, ZoneOffset.UTC, "")
+        MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+
     fun export(snapshot: Snapshot, exportedAt: Instant, zone: ZoneId, exportedBy: String): ExportResult {
         // A number JSON can't hold (a corrupt row) is refused like any other bad value,
         // numbered as the file would list the players, rather than thrown.

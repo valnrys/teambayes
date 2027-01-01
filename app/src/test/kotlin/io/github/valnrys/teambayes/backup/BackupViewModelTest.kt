@@ -921,6 +921,124 @@ class BackupViewModelTest {
         assertRemoveOnly(afterProcessDeath(), SafetyCopy.Kind.UNSURE)
     }
 
+    // --- An interrupted restore or undo is worked out from fingerprints ---
+
+    private fun fingerprintNow(): String = assertNotNullText(BackupCodec.fingerprint(phoneNow()))
+
+    /** Restores [inFile] fully, so an UNDO copy of [onPhone] is kept; then "Android closes the app". */
+    private fun restoredWithUndo() {
+        val vm = viewModel()
+        vm.restore()
+        assertEquals(SafetyCopy.Kind.UNDO, vm.state.value.copyKind)
+    }
+
+    private fun suspended(block: suspend () -> Unit) = kotlinx.coroutines.test.runTest(dispatcher) { block() }
+
+    @Test fun anUndoStoppedBeforeItCommitted_isOfferedAgain_andWorks() {
+        restoredWithUndo()
+        // The undo wrote its note, then the app died inside the replace (which rolled back).
+        suspended { SafetyCopy(safetyDir, dispatcher).markUndoing(fingerprintNow()) }
+        val next = afterProcessDeath()
+        assertEquals("Proven never to have happened", SafetyCopy.Kind.UNDO, next.state.value.copyKind)
+        next.askUndo()
+        assertNotNull(next.state.value.undoQuestion)
+        next.confirmUndo()
+        assertEquals(BackupOutcome.Undone(2, 1), next.state.value.outcome)
+        assertEquals(onPhone.players.toSet(), players.storedNow().toSet())
+        assertFalse(note.exists())
+    }
+
+    @Test fun anUndoStoppedBeforeItCommitted_thenAGameFinished_isRemoveOnly() {
+        restoredWithUndo()
+        suspended { SafetyCopy(safetyDir, dispatcher).markUndoing(fingerprintNow()) }
+        games.replaceAllFinals(inFile.games + game("g-new", listOf("p-perpetua"), listOf("p-kazimir"), day = 6))
+        assertRemoveOnly(afterProcessDeath(), SafetyCopy.Kind.UNSURE)
+    }
+
+    @Test fun anUndoThatCommitted_thenTheAppStoppedBeforeRemovingTheCopy_forgetsIt() {
+        restoredWithUndo()
+        suspended { SafetyCopy(safetyDir, dispatcher).markUndoing(fingerprintNow()) }
+        players.replaceAllStored(onPhone.players) // the undo's replace committed
+        games.replaceAllFinals(onPhone.games)
+        val next = afterProcessDeath()
+        assertFalse(next.state.value.copyKept)
+        assertNull(safetyCopyText())
+        assertFalse(note.exists())
+    }
+
+    @Test fun aRestoreThatCommitted_thenTheAppStoppedBeforeClearingTheNote_isAnUndo() {
+        val exported = String((BackupCodec.export(onPhone, NOW, LONDON, "TeamBayes test") as ExportResult.Ready).bytes)
+        val restored = decodedInFile()
+        suspended { SafetyCopy(safetyDir, dispatcher).save(exported, restoring = BackupCodec.fingerprint(restored)) }
+        players.replaceAllStored(restored.players) // the replace committed
+        games.replaceAllFinals(restored.games)
+        val next = afterProcessDeath()
+        assertEquals(SafetyCopy.Kind.UNDO, next.state.value.copyKind)
+        next.askUndo()
+        assertEquals(2, next.state.value.undoQuestion!!.players)
+    }
+
+    @Test fun aRestoreThatCommitted_thenAGameFinished_beforeTheNoteWasCleared_isRemoveOnly() {
+        val exported = String((BackupCodec.export(onPhone, NOW, LONDON, "TeamBayes test") as ExportResult.Ready).bytes)
+        val restored = decodedInFile()
+        suspended { SafetyCopy(safetyDir, dispatcher).save(exported, restoring = BackupCodec.fingerprint(restored)) }
+        players.replaceAllStored(restored.players)
+        games.replaceAllFinals(restored.games + game("g-new", listOf("p-perpetua"), listOf("p-kazimir"), day = 6))
+        assertRemoveOnly(afterProcessDeath(), SafetyCopy.Kind.UNSURE)
+    }
+
+    @Test fun aRestoreStoppedBeforeItCommitted_isForgotten() {
+        val exported = String((BackupCodec.export(onPhone, NOW, LONDON, "TeamBayes test") as ExportResult.Ready).bytes)
+        suspended { SafetyCopy(safetyDir, dispatcher).save(exported, restoring = BackupCodec.fingerprint(decodedInFile())) }
+        assertFalse(afterProcessDeath().state.value.copyKept)
+        assertNull(safetyCopyText())
+        assertFalse(note.exists())
+    }
+
+    @Test fun anOldNoteWithNoFingerprint_isNeverResolved() {
+        restoredWithUndo()
+        note.writeText("undoing")
+        assertRemoveOnly(afterProcessDeath(), SafetyCopy.Kind.UNSURE)
+    }
+
+    @Test fun theRealRestoreAndUndo_writeTheFingerprintsTheCheckLooksFor() {
+        var noteDuringReplace: String? = null
+        val watching = object : BackupRepository by backup {
+            override suspend fun replaceAll(snapshot: Snapshot) {
+                noteDuringReplace = note.takeIf { it.isFile }?.readText()
+                backup.replaceAll(snapshot)
+            }
+        }
+        val vm = BackupViewModel(watching, games, safety(), documents, { NOW }, { LONDON }, "TeamBayes test", dispatcher).also { it.pageOpened() }
+        vm.restore()
+        assertEquals("restoring:" + BackupCodec.fingerprint(decodedInFile()), noteDuringReplace)
+        assertEquals("The phone now has that fingerprint", BackupCodec.fingerprint(decodedInFile()), BackupCodec.fingerprint(phoneNow()))
+
+        val before = fingerprintNow()
+        vm.askUndo()
+        vm.confirmUndo()
+        assertEquals("undoing:$before", noteDuringReplace)
+        assertEquals(BackupOutcome.Undone(2, 1), vm.state.value.outcome)
+    }
+
+    @Test fun theFingerprint_isTheSameForTheSameData_andChangesWithAnyField() {
+        val one = BackupCodec.fingerprint(inFile)
+        val shuffled = inFile.copy(
+            players = inFile.players.reversed(),
+            games = inFile.games.reversed().map { it.copy(teamB = it.teamB.reversed()) },
+        )
+        assertEquals(one, BackupCodec.fingerprint(shuffled))
+        assertEquals(one, BackupCodec.fingerprint(inFile))
+        val renamed = inFile.copy(players = inFile.players.map { if (it.id == "p-zephyra") it.copy(name = "Zephyrine") else it })
+        assertFalse(one == BackupCodec.fingerprint(renamed))
+        val oneGoal = inFile.copy(games = inFile.games.map { g -> if (g.id == "g-2") g.copy(teamA = g.teamA.map { it.copy(goals = 1) }) else g })
+        assertFalse(one == BackupCodec.fingerprint(oneGoal))
+        assertEquals(64, one!!.length)
+    }
+
+    /** [inFile] as a restore would put it on the phone: read back from its own file. */
+    private fun decodedInFile(): Snapshot = (BackupCodec.decodeBytes(fileOf(inFile), NOW) as DecodeResult.Ok).snapshot
+
     @Test fun aCopyFromBeforeTheNote_isAnUndo() {
         safetyDir.mkdirs()
         File(safetyDir, SafetyCopy.FILE_NAME).writeBytes(fileOf(another))

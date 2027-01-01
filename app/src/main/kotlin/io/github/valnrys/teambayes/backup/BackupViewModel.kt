@@ -568,7 +568,7 @@ class BackupViewModel(
                     // the copy's status, in whichever ViewModel asks next.
                     withContext(NonCancellable) {
                         val madeCopy = try {
-                            keepSafetyCopy(current, withoutCopy)
+                            keepSafetyCopy(current, withoutCopy, restoring = snapshot)
                         } catch (e: CopyNotPossibleException) {
                             // The phone's data changed since the question, and now can't be
                             // copied: ask again, plainly, rather than restore without a yes to that.
@@ -681,12 +681,15 @@ class BackupViewModel(
                     val now = undoQuestionFromCopy() ?: return@withCopy Step.Finish(BackupOutcome.UndoCopyUnreadable)
                     if (!sameData(now.snapshot, snapshot)) return@withCopy now
                     if (pendingGameNow()) throw PendingGameBlocksRestoreException()
+                    // What's on the phone just before the undo, so that if the app stops
+                    // mid-undo the leftover check can prove it never happened.
+                    val before = withContext(io) { BackupCodec.fingerprint(backup.snapshot()) }
                     // Carried out to the end even if this ViewModel is cleared meanwhile, so
                     // a committed undo never leaves its copy behind.
                     withContext(NonCancellable) {
                         // Noted first, so if the app stops half-way the copy can't be put
                         // back twice. If the note can't be written, nothing is changed.
-                        safety.markUndoing()
+                        safety.markUndoing(before)
                         // The copy is deleted only once this has committed; if it throws, the
                         // copy is an undo again and the offer stays.
                         try {
@@ -909,7 +912,7 @@ class BackupViewModel(
      *
      * @throws SafetyCopyException if the copy couldn't be written; the restore must stop.
      */
-    private suspend fun keepSafetyCopy(current: Snapshot, withoutCopy: Boolean): Boolean {
+    private suspend fun keepSafetyCopy(current: Snapshot, withoutCopy: Boolean, restoring: Snapshot): Boolean {
         if (current.players.isEmpty()) return false
         val copy = try {
             withContext(io) { exportNow(current) }
@@ -921,7 +924,7 @@ class BackupViewModel(
         when (copy) {
             is ExportResult.Refused -> if (withoutCopy) return false else throw CopyNotPossibleException(copy.problem)
             is ExportResult.Ready -> try {
-                safety.save(copy.bytes.toString(Charsets.UTF_8))
+                safety.save(copy.bytes.toString(Charsets.UTF_8), restoring = BackupCodec.fingerprint(restoring))
                 return true
             } catch (e: CancellationException) {
                 throw e
