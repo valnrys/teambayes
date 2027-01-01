@@ -876,7 +876,6 @@ class BackupViewModel(
         result
     }
 
-    /** True if a safety copy is kept (or if that can't be told). Call holding the lock. */
     /** What to say if a kept copy blocks a restore, worded for its kind; `null` if none does. Call holding the lock. */
     private suspend fun blockedBy(): BackupOutcome? {
         val status = withContext(io) { safety.status() }
