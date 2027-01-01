@@ -20,25 +20,70 @@ plugins {
 // Limits: minor and patch must stay below 100.
 // ---------------------------------------------------------------------------------------
 val appVersionName = "0.1.0"
-val appVersionCode = appVersionName.split(".").map { it.toInt() }.let { (major, minor, patch) ->
-    require(minor < 100 && patch < 100) { "versionName parts must stay below 100" }
-    major * 10_000 + minor * 100 + patch
+val appVersionCode = try {
+    AppVersion.code(appVersionName)
+} catch (e: IllegalArgumentException) {
+    throw GradleException("${e.message} (appVersionName is near the top of app/build.gradle.kts.)")
 }
 
 // Names the outputs `teambayes-<version>-<variant>.apk/.aab` (e.g. teambayes-0.1.0-release.apk).
 base.archivesName.set("teambayes-$appVersionName")
 
 // ---------------------------------------------------------------------------------------
-// Release signing. The key never lives in the repo. It is read from Gradle properties,
-// normally in ~/.gradle/gradle.properties (outside the repo) or given with -P on the
-// command line; see docs/release.md. With no key, everything still configures, debug
-// builds and tests are unaffected, `assembleRelease` makes an unsigned APK (named
-// ...-release-unsigned.apk, handy for checking size), and `bundleRelease` stops with a
-// plain-English message, because an unsigned bundle can't be uploaded to Play.
+// Release signing. The key never lives in the repo. It is read from four Gradle properties,
+// which belong in the user-level ~/.gradle/gradle.properties (outside the repo); see
+// docs/release.md. Don't pass the passwords with -P: they would sit in shell history and
+// in the process list. (ORG_GRADLE_PROJECT_<name> environment variables also work.)
+//   - none set: everything still configures, debug builds and tests are unaffected,
+//     `assembleRelease` makes an unsigned APK (...-release-unsigned.apk, handy for checking
+//     size), and `bundleRelease` stops before compiling, because an unsigned bundle can't
+//     go to Play;
+//   - one to three set: the build stops at once and names the missing ones;
+//   - all four set: the keystore must be an existing file. A leading `~/` is expanded
+//     (Gradle doesn't do that itself).
+// The project's own gradle.properties and local.properties must never hold them.
 // ---------------------------------------------------------------------------------------
 val signingKeys = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
     .associateWith { providers.gradleProperty("teambayes.signing.$it").orNull }
-val hasSigningKey = signingKeys.values.all { !it.isNullOrBlank() }
+
+listOf("gradle.properties", "local.properties").map { rootProject.file(it) }.filter { it.isFile }.forEach { f ->
+    if (f.readText().contains("teambayes.signing.")) {
+        throw GradleException(
+            "${f.name} in the project holds teambayes.signing.* values. Signing details must never be in the repo's folder: " +
+                "move them to ~/.gradle/gradle.properties (docs/release.md)."
+        )
+    }
+}
+
+val setSigningKeys = signingKeys.filterValues { !it.isNullOrBlank() }
+val missingSigningKeys = signingKeys.keys - setSigningKeys.keys
+if (setSigningKeys.isNotEmpty() && missingSigningKeys.isNotEmpty()) {
+    throw GradleException(
+        "Release signing is half set up: missing " + missingSigningKeys.joinToString { "teambayes.signing.$it" } +
+            ". Set all four (storeFile, storePassword, keyAlias, keyPassword) or none. See docs/release.md."
+    )
+}
+val hasSigningKey = setSigningKeys.size == signingKeys.size
+val signingStoreFile: File? = if (!hasSigningKey) null else {
+    signingKeys.forEach { (name, value) ->
+        if (value != value!!.trim()) {
+            throw GradleException(
+                "teambayes.signing.$name has a space or tab at the start or end. A properties file keeps a trailing " +
+                    "space as part of the value: remove it."
+            )
+        }
+    }
+    val raw = signingKeys.getValue("storeFile")!!
+    val expanded = if (raw == "~" || raw.startsWith("~/")) System.getProperty("user.home") + raw.removePrefix("~") else raw
+    val f = File(expanded).let { if (it.isAbsolute) it else rootProject.file(expanded) }
+    if (!f.isFile) {
+        throw GradleException(
+            "teambayes.signing.storeFile does not point at an existing file. Write the full path. " +
+                "In a .properties file a backslash must be doubled (C:\\\\keys\\\\upload.jks) or use forward slashes."
+        )
+    }
+    f
+}
 
 // Room writes each database version's schema as JSON here. The files are committed, and
 // the migration tests (src/androidTest) read them to open old versions of the database.
@@ -70,7 +115,7 @@ android {
     signingConfigs {
         if (hasSigningKey) {
             create("release") {
-                storeFile = file(signingKeys.getValue("storeFile")!!)
+                storeFile = signingStoreFile
                 storePassword = signingKeys.getValue("storePassword")
                 keyAlias = signingKeys.getValue("keyAlias")
                 keyPassword = signingKeys.getValue("keyPassword")
@@ -228,6 +273,8 @@ androidComponents.onVariants { variant ->
         .use(verify)
         .wiredWithFiles(VerifyPermissions::inputManifest, VerifyPermissions::outputManifest)
         .toTransform(SingleArtifact.MERGED_MANIFEST)
+    // `check` runs the guard for every variant, so a forbidden permission can't slip past it.
+    tasks.named("check") { dependsOn(verify) }
 
     variant.androidTest?.let { test ->
         val verifyTest = tasks.register<VerifyPermissions>("verifyAllowedPermissions${variantName}AndroidTest") {
@@ -242,29 +289,20 @@ androidComponents.onVariants { variant ->
             .use(verifyTest)
             .wiredWithFiles(VerifyPermissions::inputManifest, VerifyPermissions::outputManifest)
             .toTransform(SingleArtifact.MERGED_MANIFEST)
+        tasks.named("check") { dependsOn(verifyTest) }
     }
 }
 
 // A release bundle can only go to Google Play if it is signed, so refuse to build an
-// unsigned one, and say how to fix it. (Unsigned release *APKs* are allowed, for size checks.)
-val requireReleaseSigningKey by tasks.registering {
-    group = "verification"
-    description = "Fails with instructions if the release signing key isn't configured."
-    val missing = signingKeys.filterValues { it.isNullOrBlank() }.keys.map { "teambayes.signing.$it" }
-    val keystore = signingKeys["storeFile"]
-    doLast {
-        if (missing.isNotEmpty()) {
-            throw GradleException(
-                "Can't build a signed release: these Gradle properties are not set: " +
-                    missing.joinToString() + ". Put all four (teambayes.signing.storeFile, " +
-                    "storePassword, keyAlias, keyPassword) in ~/.gradle/gradle.properties, " +
-                    "outside the repo. docs/release.md explains how to create the key."
-            )
-        }
-        if (!file(keystore!!).isFile) {
-            throw GradleException("The keystore named by teambayes.signing.storeFile does not exist: $keystore")
-        }
+// unsigned one, and say how to fix it. This runs as soon as Gradle has worked out which
+// tasks will run, before any of them (so before compiling). Unsigned release *APKs* are
+// allowed, for size checks. (Half-set keys are already refused at configuration time.)
+gradle.taskGraph.whenReady {
+    if (!hasSigningKey && allTasks.any { it.path == ":app:bundleRelease" || it.path == ":app:packageReleaseBundle" }) {
+        throw GradleException(
+            "Can't build a signed release bundle: the signing properties are not set. Put all four " +
+                "(teambayes.signing.storeFile, storePassword, keyAlias, keyPassword) in ~/.gradle/gradle.properties, " +
+                "outside the repo. docs/release.md explains how to create the key."
+        )
     }
 }
-tasks.matching { it.name == "bundleRelease" || it.name == "packageReleaseBundle" }
-    .configureEach { dependsOn(requireReleaseSigningKey) }

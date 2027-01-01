@@ -33,4 +33,7 @@ before-restore.json
 *.jks
 *.keystore
 *.p12
+*.pfx
+*.pk8
+*.pem
 keystore.properties
