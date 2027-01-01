@@ -1784,7 +1784,26 @@ class BackupViewModelTest {
         assertEquals(BackupOutcome.UndoFailed, vm.state.value.outcome)
         assertEquals(inFile.players.toSet(), players.storedNow().toSet())
         assertNotNull(safetyCopyText())
-        assertNotNull(vm.state.value.undoSince)
+        assertEquals("Still an undo", SafetyCopy.Kind.UNDO, vm.state.value.copyKind)
+        backup.failReplace = false
+        vm.askUndo()
+        assertNotNull("And offered as one", vm.state.value.undoQuestion)
+    }
+
+    @Test fun undo_whoseNoteCantBeWritten_changesNothing_andStaysOnOffer() = folderStuck {
+        val vm = viewModel()
+        vm.restore()
+        vm.askUndo()
+        temp.root.setWritable(false) // the note, beside the copy's folder, can't be written
+        vm.confirmUndo()
+        assertEquals(BackupOutcome.UndoFailed, vm.state.value.outcome)
+        assertEquals("Nothing put back", inFile.players.toSet(), players.storedNow().toSet())
+        assertEquals(SafetyCopy.Kind.UNDO, vm.state.value.copyKind)
+        temp.root.setWritable(true)
+        vm.askUndo()
+        assertNotNull(vm.state.value.undoQuestion)
+        vm.confirmUndo()
+        assertEquals(BackupOutcome.Undone(2, 1), vm.state.value.outcome)
     }
 
     @Test fun undo_aPendingGameBlocksIt() {
