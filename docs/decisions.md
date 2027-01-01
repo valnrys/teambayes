@@ -912,12 +912,32 @@ bundle is useless to Google Play and failing early beats failing at upload.
 
 This replaces "Release shrinking is deferred" above. Release builds turn on R8 code
 shrinking and resource shrinking. `app/proguard-rules.pro` holds no keep rules beyond
-stack-trace attributes, and says why. The libraries ship their own: Room 3 keeps the
-generated database class, the bundled SQLite driver keeps its JNI methods, and coroutines
-and Compose bring theirs. The app has no reflection or serialization library, and stores
-its enums as text read back with `valueOf`, which R8's default rules protect. The release
-APK is about 7.0 MB against 18.1 MB for debug. It was built and inspected, but the shrunk
-build has not yet been run on a phone; that smoke test is still to do.
+stack-trace attributes, and says why. The libraries ship their own (read in the build's
+`configuration.txt`): Room 3 keeps the generated database class, the bundled SQLite
+driver keeps its JNI methods, kotlinx-serialization brings its own, and so do coroutines
+and Compose. The app reads and writes backup files with kotlinx-serialization-json's tree
+API only (no `@Serializable` classes), and stores its enums as text read back with
+`valueOf`, which R8 leaves working.
+
+**This was tested, not assumed.** A signed release APK (about 7.2 MB against 18.4 MB for
+debug; the bundle is about 7.5 MB) was run on an emulator through first run, a full match
+day, closing and reopening the app mid-game and after finishing, Players, Rankings,
+History edit and delete, and Back up & restore (saving a file, restoring it, undoing it,
+restoring the invented converter file). Landscape was tried on match day and on the
+restore confirmation. Nothing crashed and the log held no class-not-found, no-such-method,
+serialization or SQLite errors, so no rule was added.
+
+## Every release gets an upgrade test
+
+Shrunk code can open a database fine on a fresh install and still fail on one created by
+an older build. So before a release: install the previous signed release, make data
+(players, a finished game, an unfinished game with a goal), install the new one over it
+with `adb install -r`, and check it all is still there. For 0.1.0 this was done twice: a
+milestone 49 release build (database version 1, built with the same throwaway key)
+upgraded to this one, which runs the 1 to 2 migration on a shrunk build, and then 0.1.0
+upgraded to a 0.1.1 test build. Both kept every player, the finished game and the
+unfinished game with its goal. A downgrade (101 over 100) was refused by Android, as
+intended. The throwaway key stayed outside the repo.
 
 ## Versions come from one string, and outputs carry it in their names
 *2027-01-01*

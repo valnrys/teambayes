@@ -8,9 +8,14 @@
 #   - The bundled SQLite driver keeps its JNI `native` methods, which the native library
 #     libsqliteJni.so looks up by name.
 #   - Kotlin coroutines and Compose (androidx) bring their own rules too.
-# The app itself uses no reflection and no serialization library. Its enums are stored as
-# text and read back with valueOf, which R8's default Android rules already protect.
+#   - kotlinx-serialization ships its own rules too. The app uses only its JSON tree API
+#     (JsonElement, buildJsonObject, Json.parseToJsonElement) for backup files: no
+#     @Serializable classes, no compiler plugin, nothing looked up by name.
+# The app's own code uses no reflection. Its enums (Step, Selection, Outcome, the tabs...) are
+# stored as text and read back with valueOf; R8 keeps an enum's constant names and
+# valueOf, and this was checked on a shrunk build (resuming a saved match day, History edit).
 # Adding rules the build doesn't need would only make the APK bigger.
+# The release build was run on an emulator end to end with no rule added; see docs/decisions.md.
 
 # Keep file names and line numbers in crash stack traces. Play Console uses the mapping
 # file inside the bundle to turn the renamed classes back into readable ones, and
