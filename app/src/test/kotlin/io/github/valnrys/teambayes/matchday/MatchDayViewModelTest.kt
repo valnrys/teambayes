@@ -1498,4 +1498,73 @@ class MatchDayViewModelTest {
         vm.continueToConfirm()
         assertEquals(today, vm.now.today)
     }
+
+    // ---- Players changed on another tab -------------------------------------------------
+
+    @Test
+    fun deactivatingATickedPlayer_unticksThemOnTheRoster() = runTest(mainDispatcher) {
+        val vm = viewModel(4)
+        val gone = players[0].id
+        playerRepository.setActive(gone, false)
+        assertEquals(Step.ROSTER, vm.now.step)
+        assertEquals(players.drop(1).take(3).map { it.id }.toSet(), vm.now.selectedIds)
+        assertFalse(vm.now.players.any { it.id == gone })
+        assertNull(vm.now.notice) // Nothing was on screen to clear.
+    }
+
+    @Test
+    fun deactivatingAPlayerInTheProposals_clearsTheTeamsWithANotice() = runTest(mainDispatcher) {
+        val vm = generated(5)
+        assertEquals(Step.GENERATE, vm.now.step)
+        playerRepository.setActive(players[0].id, false)
+        assertEquals(Step.ROSTER, vm.now.step)
+        assertTrue(vm.now.splits.isEmpty())
+        assertNull(vm.now.workingCopy)
+        assertEquals(4, vm.now.selectedIds.size)
+        assertEquals(R.string.notice_teams_cleared, vm.now.notice)
+    }
+
+    @Test
+    fun deletingAPlayerOnTheManualBoard_clearsTheBoard() = runTest(mainDispatcher) {
+        val vm = viewModel(4)
+        vm.makeTeamsManually()
+        playerRepository.deletePlayer(players[1].id)
+        assertEquals(Step.ROSTER, vm.now.step)
+        assertNull(vm.now.workingCopy)
+        assertEquals(3, vm.now.selectedIds.size)
+    }
+
+    @Test
+    fun deactivatingATickedPlayerWhileGenerating_stopsTheRun() = runTest(mainDispatcher) {
+        val vm = viewModel(5)
+        vm.generate()
+        assertTrue(vm.now.generating)
+        playerRepository.setActive(players[0].id, false)
+        assertFalse(vm.now.generating)
+        advanceUntilIdle()
+        assertEquals(Step.ROSTER, vm.now.step)
+        assertTrue(vm.now.splits.isEmpty())
+    }
+
+    @Test
+    fun renamingAPlayer_keepsTheTeamsAndShowsTheNewName() = runTest(mainDispatcher) {
+        val vm = generated(4)
+        playerRepository.renamePlayer(players[0].id, "Augustina")
+        assertEquals(Step.GENERATE, vm.now.step)
+        assertEquals("Augustina", vm.now.namesById[players[0].id])
+    }
+
+    @Test
+    fun deactivatingAPlayerInThePendingGame_keepsRecordingWithTheirName() = runTest(mainDispatcher) {
+        val vm = generated(4)
+        vm.continueToConfirm()
+        vm.confirm()
+        assertEquals(Step.RECORD, vm.now.step)
+        val inGame = players[0].id
+        playerRepository.setActive(inGame, false)
+        assertEquals(Step.RECORD, vm.now.step)
+        assertEquals(players[0].name, vm.now.namesById[inGame])
+        vm.changeGoals(inGame, +1)
+        assertEquals(1, (gameRepository.pendingNow!!.teamA + gameRepository.pendingNow!!.teamB).single { it.playerId == inGame }.goals)
+    }
 }

@@ -127,6 +127,7 @@
     <string name="start_another">Start another match day</string>
     <string name="notice_pending_game_exists">There\'s already an unfinished match day</string>
     <string name="notice_game_save_failed">Couldn\'t save the game. Please try again.</string>
+    <string name="notice_teams_cleared">A player in these teams is no longer active, so the teams were cleared.</string>
 
     <!-- Reasons the balancer can refuse -->
     <string name="problem_too_few">Generating teams needs at least 4 players. With fewer, make teams manually.</string>

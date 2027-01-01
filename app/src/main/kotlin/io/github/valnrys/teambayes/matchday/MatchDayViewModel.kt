@@ -399,7 +399,14 @@ class MatchDayViewModel(
                 inactiveNames = roster.filterNot { it.stored.active }.associate { it.stored.id to it.stored.name }
                 (roster.filter { it.stored.active }.map { it.toPlayer() } + awaitingStorage.values)
                     .sortedBy { it.name.lowercase() }
-            }.collect { players -> showPlayers(players, resultStep) }
+            }.collect { players ->
+                // A ticked player was deactivated or deleted on another tab: a run for them is out of date.
+                val current = _state.value
+                if (current.generating && !players.map { it.id }.toSet().containsAll(current.selectedIds)) {
+                    cancelGenerating()
+                }
+                showPlayers(players, resultStep)
+            }
         }
         viewModelScope.launch {
             gameRepository.pendingGame.collect { pending ->
@@ -450,16 +457,22 @@ class MatchDayViewModel(
             }
         } else {
             val ratings = players.associate { it.id to it.rating }
-            current.copy(
+            val cleaned = current.withoutMissingPlayers(ratings.keys)
+            // Teams that still hold a player who has just left the roster (possible only
+            // while Confirm is saving, or on later steps) keep their old meter.
+            fun meterOrNull(a: List<String>, b: List<String>) =
+                if (ratings.keys.containsAll(a + b)) meterFor(ratings, a, b) else null
+            cleaned.copy(
                 players = players,
                 otherNames = inactiveNames,
-                splits = current.splits.map { it.copy(meter = meterFor(ratings, it.teamA, it.teamB) ?: it.meter) },
-                liveMeter = current.workingCopy?.let { meterFor(ratings, it.teamA, it.teamB) },
+                splits = cleaned.splits.map { it.copy(meter = meterOrNull(it.teamA, it.teamB) ?: it.meter) },
+                liveMeter = cleaned.workingCopy?.let { meterOrNull(it.teamA, it.teamB) ?: cleaned.liveMeter },
             )
         }
     }
 
     private fun today(): LocalDate = LocalDate.now(clock)
+
 
     /** A record or done step read back from storage after process death. */
     private sealed interface ResultStep {
@@ -1216,4 +1229,44 @@ private fun BalanceResult.Reason.message(): Int = when (this) {
     BalanceResult.Reason.UNKNOWN_LOCKED_PLAYER,
     BalanceResult.Reason.DUPLICATE_PLAYER,
     -> R.string.problem_unexpected
+}
+
+/**
+ * Lets go of players who are no longer on the roster: deactivated or deleted on the
+ * Players tab while match day was open. [known] is the ids now on the roster.
+ *
+ * - A ticked player who has gone is unticked (and loses any lock), so the count on
+ *   Generate matches the ticks you can see.
+ * - If teams not yet saved (the proposals, the board or the confirm step) include someone
+ *   who has gone, those teams are dropped and the organiser lands back on the roster with
+ *   a notice. It's the rule used when a saved match day comes back after process death
+ *   (see [SavedMatchDay.restore]): better than a crash, or a chip with no name or rating.
+ *   Not while Confirm is saving: that save finishes or fails on its own.
+ * - The record and done steps are left alone. Their game is in storage, it shows
+ *   inactive players by name, and a player in it can't be deleted.
+ */
+internal fun MatchDayUiState.withoutMissingPlayers(known: Set<String>): MatchDayUiState {
+    val unsavedTeams = step == Step.GENERATE || step == Step.MANUAL || step == Step.CONFIRM
+    val teamIds = splits.flatMap { it.teamA + it.teamB } +
+        workingCopy?.let { it.teamA + it.teamB + it.pool }.orEmpty() +
+        chosen?.let { it.teamA + it.teamB }.orEmpty()
+    val teamsBroken = unsavedTeams && !saving && !known.containsAll(teamIds)
+    val ticksBroken = !known.containsAll(selectedIds)
+    if (!teamsBroken && !ticksBroken) return this
+
+    val ticked = selectedIds.filterTo(LinkedHashSet()) { it in known }
+    if (!teamsBroken) return copy(selectedIds = ticked, locks = locks.filterKeys { it in known })
+    return copy(
+        step = Step.ROSTER,
+        selectedIds = ticked,
+        locks = emptyMap(),
+        splits = emptyList(),
+        selectedSplit = 0,
+        workingCopy = null,
+        liveMeter = null,
+        chosen = null,
+        problem = null,
+        discardPrompt = null,
+        notice = R.string.notice_teams_cleared,
+    )
 }
