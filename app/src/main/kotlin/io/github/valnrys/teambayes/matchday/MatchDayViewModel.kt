@@ -27,6 +27,7 @@ import io.github.valnrys.teambayes.data.PlayerGoals
 import io.github.valnrys.teambayes.data.keepWatching
 import io.github.valnrys.teambayes.data.retryDelayMs
 import io.github.valnrys.teambayes.data.Team
+import io.github.valnrys.teambayes.data.cutName
 import io.github.valnrys.teambayes.data.normaliseName
 import io.github.valnrys.teambayes.engine.BalanceResult
 import io.github.valnrys.teambayes.engine.Balancer
@@ -575,7 +576,7 @@ class MatchDayViewModel(
 
     /** Updates the "+ New player" text, cut to [MAX_NAME_LENGTH] characters. */
     override fun setNewPlayerName(text: String) =
-        _state.update { it.copy(newPlayerName = text.take(MAX_NAME_LENGTH), duplicateName = null) }
+        _state.update { it.copy(newPlayerName = cutName(text, MAX_NAME_LENGTH), duplicateName = null) }
 
     /**
      * "Add" next to "+ New player": opens "Where do they fit?" so the organiser can place

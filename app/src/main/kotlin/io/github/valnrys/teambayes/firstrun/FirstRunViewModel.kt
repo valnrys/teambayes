@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.valnrys.teambayes.R
 import io.github.valnrys.teambayes.data.DuplicateNameException
 import io.github.valnrys.teambayes.data.PlayerRepository
+import io.github.valnrys.teambayes.data.cutName
 import io.github.valnrys.teambayes.data.normaliseName
 import io.github.valnrys.teambayes.matchday.MAX_NAME_LENGTH
 import io.github.valnrys.teambayes.matchday.SamplePlayers
@@ -128,7 +129,7 @@ class FirstRunViewModel(
 
     /** Updates the name field, cutting the text at [MAX_NAME_LENGTH] characters and clearing any duplicate warning. */
     override fun setDraft(text: String) =
-        change { it.copy(draft = text.take(MAX_NAME_LENGTH), duplicateName = null) }
+        change { it.copy(draft = cutName(text, MAX_NAME_LENGTH), duplicateName = null) }
 
     /**
      * Adds the typed name, tidied by `normaliseName` (one Unicode form, no spaces at the ends,

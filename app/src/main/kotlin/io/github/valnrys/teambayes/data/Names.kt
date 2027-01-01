@@ -17,3 +17,15 @@ private val whitespaceRun = Regex("[\\s\\p{Z}]+")
  */
 fun normaliseName(name: String): String =
     Normalizer.normalize(name, Normalizer.Form.NFC).trim().replace(whitespaceRun, " ")
+
+/**
+ * [text] cut to at most [max] UTF-16 units (the unit a backup's 60-character limit counts),
+ * never in the middle of a character. An emoji or other character outside the basic range
+ * takes two units; if the cut would split one, it's left out whole. A split one would be a
+ * broken name that a backup refuses to hold.
+ */
+fun cutName(text: String, max: Int): String {
+    if (text.length <= max) return text
+    val end = if (max > 0 && Character.isHighSurrogate(text[max - 1]) && Character.isLowSurrogate(text[max])) max - 1 else max
+    return text.substring(0, end)
+}
