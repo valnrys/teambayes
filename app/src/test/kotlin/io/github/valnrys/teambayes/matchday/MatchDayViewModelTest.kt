@@ -1552,6 +1552,25 @@ class MatchDayViewModelTest {
         assertEquals(LocalDate.of(2026, 11, 10), vm.now.pendingGameDate)
     }
 
+    /**
+     * The pending game can arrive after the roster has loaded: here its first read fails
+     * and is tried again a second later. Meanwhile the roster shows without the card (the
+     * screen must then still bring the card into view: see PendingCardTest on a device).
+     */
+    @Test
+    fun pendingGame_arrivingAfterTheRosterStillShowsTheCard() = runTest(mainDispatcher) {
+        seedPending()
+        gameRepository.failNextReads = 1
+        val vm = newViewModel()
+        assertFalse(vm.now.loading)
+        assertFalse(vm.now.showPendingCard)
+
+        advanceTimeBy(1_100)
+        assertTrue(vm.now.showPendingCard)
+        assertEquals(Step.ROSTER, vm.now.step)
+        assertEquals(LocalDate.of(2026, 11, 10), vm.now.pendingGameDate)
+    }
+
     @Test
     fun resume_opensRecordWithTheStoredGoalsAndAdjustedScore() {
         seedPending(scoreOverride = Score(3, 1))

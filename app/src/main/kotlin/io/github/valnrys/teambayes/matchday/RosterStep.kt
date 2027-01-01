@@ -70,10 +70,18 @@ internal fun RosterStep(state: MatchDayUiState, actions: MatchDayActions, conten
                     .testTag(ROSTER_LIST_TAG),
                 contentPadding = PaddingValues(bottom = 12.dp),
             ) {
-                if (state.showPendingCard) {
-                    item(key = "pending") { PendingGameCard(state.pendingGameDate, actions) }
+                // The card shares the header's item rather than having its own. At start-up
+                // storage can report the players before the pending game, so the card may
+                // arrive once the list is already drawn. As a new item above the header it
+                // would land just out of sight (a lazy list keeps its first visible item in
+                // place when items are added before it); inside the top item it simply grows
+                // into view.
+                item(key = "header") {
+                    Column {
+                        if (state.showPendingCard) PendingGameCard(state.pendingGameDate, actions)
+                        RosterHeader(selectedCount = state.selectedIds.size)
+                    }
                 }
-                item(key = "header") { RosterHeader(selectedCount = state.selectedIds.size) }
                 // The list below may be out of date while reading the players keeps failing.
                 if (state.failed) item(key = "failed") { ProblemText(R.string.notice_load_failed) }
                 item(key = "search") {
