@@ -117,12 +117,15 @@ sealed interface BackupOutcome {
  * @property noCopy set when what's on the phone can't be written as a backup, so no safety
  *   copy can be kept and the restore can't be undone: the reason. The question then asks
  *   "Replace anyway?", and a yes restores with no copy and no undo offer.
+ * @property askedAt this phone's clock when the question was asked, so the wording never
+ *   claims a date in the future was "saved on" (`null`: not known, plain wording).
  */
 data class RestoreQuestion(
     val summary: BackupSummary,
     val phonePlayers: Int,
     val phoneGames: Int,
     val noCopy: BackupProblem? = null,
+    val askedAt: Instant? = null,
 ) {
     /** True when the phone has data that the restore would replace. */
     val replacesData: Boolean get() = phonePlayers > 0
@@ -443,7 +446,7 @@ class BackupViewModel(
                     _state.update {
                         it.copy(
                             work = null,
-                            restoreQuestion = RestoreQuestion(decoded.summary, onPhone.players.size, onPhone.games.size, noCopy),
+                            restoreQuestion = RestoreQuestion(decoded.summary, onPhone.players.size, onPhone.games.size, noCopy, askedAt = clock()),
                         )
                     }
                 }

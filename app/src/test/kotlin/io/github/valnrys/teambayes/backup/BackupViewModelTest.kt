@@ -544,6 +544,13 @@ class BackupViewModelTest {
         assertEquals(inFile.players.toSet(), players.storedNow().toSet())
     }
 
+    @Test fun theRestoreQuestion_knowsThisPhonesClock_soItsWordingStaysTrue() {
+        val vm = viewModel()
+        documents.files["content://picked"] = fileOf(inFile)
+        vm.restoreFrom("content://picked")
+        assertEquals(NOW, vm.state.value.restoreQuestion!!.askedAt)
+    }
+
     // --- A question never outlives the page, and is never acted on once untrue ---
 
     @Test fun leavingThePageWhileAFileIsRead_leavesNoQuestionForNextTime() {

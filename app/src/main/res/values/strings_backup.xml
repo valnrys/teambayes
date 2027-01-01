@@ -67,6 +67,8 @@
     <string name="backup_summary_one_day">This backup has %1$s and %2$s, played on %3$s.</string>
     <string name="backup_summary_no_games">This backup has %1$s and no games.</string>
     <string name="backup_summary_exported">It was saved on %1$s.</string>
+    <string name="backup_summary_file_dated">The file is dated %1$s.</string>
+    <string name="backup_summary_games_ahead">Some games are dated after today. A phone\'s clock was probably wrong.</string>
     <plurals name="backup_summary_unscored">
         <item quantity="one">%1$d game has no recorded score.</item>
         <item quantity="other">%1$d games have no recorded score.</item>

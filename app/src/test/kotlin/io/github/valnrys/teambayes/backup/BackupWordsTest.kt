@@ -7,6 +7,7 @@ import io.github.valnrys.teambayes.data.backup.GameReason
 import java.time.Instant
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -117,6 +118,32 @@ class BackupWordsTest {
             BackupOutcome.Saved(12, 34).sentence(::day),
         )
         assertEquals(setOf(BackupOutcome.Saved(12, 34), BackupOutcome.Restored(17, 26), BackupOutcome.Undone(2, 1)), all.filterNot { it.isProblem }.toSet())
+    }
+
+    @Test fun confirmation_neverSaysSavedOnADateStillToCome_andFlagsGamesAhead() {
+        val zone = ZoneId.of("Europe/London")
+        val summary = BackupSummary(
+            players = 2,
+            games = 1,
+            firstPlayed = Instant.parse("2027-03-01T11:00:00Z"),
+            lastPlayed = Instant.parse("2027-03-01T11:00:00Z"),
+            exportedAt = Instant.parse("2027-03-01T12:00:00Z"),
+            gamesWithoutScore = 0,
+        )
+        // Made on a phone whose clock ran two months ahead, opened on 1 January.
+        val ahead = RestoreQuestion(summary, 0, 0, askedAt = Instant.parse("2027-01-01T12:00:00Z")).lines(zone)
+        assertEquals(R.string.backup_summary_file_dated, (ahead[1] as Words.Text).id)
+        assertEquals(Words.Text(R.string.backup_summary_games_ahead), ahead[2])
+
+        // Opened in March: all as normal.
+        val inTime = RestoreQuestion(summary, 0, 0, askedAt = Instant.parse("2027-03-01T12:00:05Z")).lines(zone)
+        assertEquals(R.string.backup_summary_exported, (inTime[1] as Words.Text).id)
+        assertFalse(Words.Text(R.string.backup_summary_games_ahead) in inTime)
+
+        // A game less than a day ahead (time zones, a slightly fast clock) isn't flagged.
+        val slightly = RestoreQuestion(summary, 0, 0, askedAt = Instant.parse("2027-03-01T00:00:00Z")).lines(zone)
+        assertEquals(R.string.backup_summary_file_dated, (slightly[1] as Words.Text).id)
+        assertFalse(Words.Text(R.string.backup_summary_games_ahead) in slightly)
     }
 
     @Test fun confirmation_listsTheSummary_andWhatIsReplaced() {

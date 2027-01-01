@@ -8,6 +8,7 @@ import androidx.compose.ui.res.stringResource
 import io.github.valnrys.teambayes.R
 import io.github.valnrys.teambayes.data.backup.BackupProblem
 import io.github.valnrys.teambayes.data.backup.GameReason
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -151,7 +152,12 @@ fun RestoreQuestion.lines(zone: ZoneId, day: (Instant) -> String = { it.asDay(zo
             else -> Words.Text(R.string.backup_summary_range, listOf(who, what, first.asDay(zone), last.asDay(zone)))
         },
     )
-    add(Words.Text(R.string.backup_summary_exported, listOf(summary.exportedAt.asDayAndTime(zone))))
+    // Only "saved on" a date that has happened by this phone's clock. A later one is a clock
+    // that was wrong (the file's or this phone's): say what the file says, and no more.
+    val now = askedAt
+    val datedAhead = now != null && summary.exportedAt.isAfter(now)
+    add(Words.Text(if (datedAhead) R.string.backup_summary_file_dated else R.string.backup_summary_exported, listOf(summary.exportedAt.asDayAndTime(zone))))
+    if (now != null && last != null && last.isAfter(now.plus(Duration.ofDays(1)))) add(Words.Text(R.string.backup_summary_games_ahead))
     if (summary.gamesWithoutScore > 0) add(Words.Count(R.plurals.backup_summary_unscored, summary.gamesWithoutScore))
     val noCopy = noCopy
     when {
