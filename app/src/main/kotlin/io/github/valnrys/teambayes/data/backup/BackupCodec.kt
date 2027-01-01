@@ -1,0 +1,225 @@
+package io.github.valnrys.teambayes.data.backup
+
+import io.github.valnrys.teambayes.data.FinalGame
+import io.github.valnrys.teambayes.data.PlayerGoals
+import io.github.valnrys.teambayes.data.Snapshot
+import io.github.valnrys.teambayes.data.StoredPlayer
+import io.github.valnrys.teambayes.data.replayOrder
+import io.github.valnrys.teambayes.data.toCode
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+
+/**
+ * Writes and reads backup files (format [BACKUP_FORMAT], version [BACKUP_VERSION]).
+ * Pure Kotlin: no Android, no files, no clock of its own.
+ */
+object BackupCodec {
+
+    /**
+     * [snapshot] as a backup file's text. The same data always gives the same text, apart
+     * from [exportedAt] and [exportedBy]: players sorted by creation time then id, games in
+     * replay order, each side's players by id; keys in a fixed order, two-space indent, one
+     * key per line, non-ASCII written as is, LF line ends and a final newline.
+     *
+     * Every time (including `playedAt`) is written in UTC with exactly three millisecond
+     * digits and `Z`. So [zone] is not used by version 1; it stays in the signature for a
+     * later version that may want local dates.
+     *
+     * The snapshot is written as given; [decode] is what checks the rules. A snapshot the
+     * repository stored always decodes, except times before 2000 from a wrong phone clock.
+     *
+     * @throws IllegalArgumentException if a player's starting mu isn't finite (JSON has no
+     *   way to write it). The repository never stores one.
+     */
+    fun encode(snapshot: Snapshot, exportedAt: Instant, @Suppress("UNUSED_PARAMETER") zone: ZoneId, exportedBy: String): String {
+        val root = buildJsonObject {
+            put("format", BACKUP_FORMAT)
+            put("version", BACKUP_VERSION)
+            put("exportedAt", utcMillis(exportedAt.toEpochMilli()))
+            put("exportedBy", exportedBy)
+            putJsonArray("players") {
+                snapshot.players.sortedWith(compareBy<StoredPlayer>({ it.createdAt }, { it.id })).forEach { add(it.toJson()) }
+            }
+            putJsonArray("games") {
+                snapshot.games.sortedWith(replayOrder).forEach { add(it.toJson()) }
+            }
+        }
+        return StringBuilder().apply { write(root, 0) }.append('\n').toString()
+    }
+
+    /**
+     * Reads a backup file's [text], checking all of it, as of [now] (for the "not in the
+     * future" rule). Never throws: anything wrong gives [DecodeResult.Invalid] with the
+     * first problem found. A valid file gives a [Snapshot] with names tidied as the
+     * repository tidies them, players sorted by creation time then id, games in replay
+     * order and each side by player id (the order the repository reads them in).
+     *
+     * Reads every version up to [BACKUP_VERSION]; a newer one is refused with
+     * [BackupProblem.NewerVersion]. One leading byte order mark is allowed.
+     */
+    fun decode(text: String, now: Instant): DecodeResult {
+        if (text.length > MAX_BACKUP_BYTES || utf8Length(text) > MAX_BACKUP_BYTES) {
+            return DecodeResult.Invalid(BackupProblem.TooBig)
+        }
+        val body = text.removePrefix("\uFEFF")
+        if (!isStrictJson(body)) return DecodeResult.Invalid(BackupProblem.NotJson)
+        val root = try {
+            Json.parseToJsonElement(body)
+        } catch (_: Exception) {
+            // The strict check should have caught anything the library refuses; be safe.
+            return DecodeResult.Invalid(BackupProblem.NotJson)
+        }
+        return validateBackup(root, now)
+    }
+
+    /**
+     * Reads a backup file's raw [bytes] (as [readLimited] returns them): more than
+     * [MAX_BACKUP_BYTES] is [BackupProblem.TooBig], text that isn't strict UTF-8 is
+     * [BackupProblem.NotJson], and the rest is as [decode]. Never throws.
+     */
+    fun decodeBytes(bytes: ByteArray, now: Instant): DecodeResult {
+        if (bytes.size > MAX_BACKUP_BYTES) return DecodeResult.Invalid(BackupProblem.TooBig)
+        val text = strictUtf8(bytes) ?: return DecodeResult.Invalid(BackupProblem.NotJson)
+        return decode(text, now)
+    }
+}
+
+private fun StoredPlayer.toJson(): JsonObject {
+    require(startingMu.isFinite()) { "Player $id has a starting mu of $startingMu, which a backup can't hold" }
+    return buildJsonObject {
+        put("id", id)
+        put("name", name)
+        put("active", active)
+        // Kotlin's Double.toString: digits that read back to the same bits, always with a
+        // decimal point or exponent ("25.0", never "25").
+        put("startingMu", startingMu)
+        put("createdAt", utcMillis(createdAt))
+    }
+}
+
+private fun FinalGame.toJson(): JsonObject = buildJsonObject {
+    put("id", id)
+    put("playedAt", utcMillis(playedAt))
+    put("createdAt", utcMillis(createdAt))
+    put("selection", selection.toCode())
+    put("source", source.toCode())
+    put("winner", outcome.toFileCode())
+    val score = score
+    if (score == null) {
+        put("score", JsonNull)
+    } else {
+        putJsonObject("score") {
+            put("bibs", score.a)
+            put("nonBibs", score.b)
+        }
+    }
+    put("bibs", side(teamA))
+    put("nonBibs", side(teamB))
+}
+
+private fun side(players: List<PlayerGoals>): JsonArray = buildJsonArray {
+    players.sortedBy { it.playerId }.forEach { (playerId, goals) ->
+        addJsonObject {
+            put("player", playerId)
+            put("goals", goals)
+        }
+    }
+}
+
+private val utcFormat: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ROOT).withZone(ZoneOffset.UTC)
+
+/** Epoch [ms] as `2026-07-22T14:03:24.665Z`. */
+internal fun utcMillis(ms: Long): String = utcFormat.format(Instant.ofEpochMilli(ms))
+
+// The printer. Written here rather than using the library's pretty-printer so the layout
+// is fixed exactly (and matches the web-import converter's Python json.dumps(indent=2,
+// ensure_ascii=False)): every object and array expanded, empty ones as {} and [].
+
+private fun StringBuilder.write(element: JsonElement, indent: Int) {
+    when (element) {
+        is JsonObject -> if (element.isEmpty()) {
+            append("{}")
+        } else {
+            append("{\n")
+            var first = true
+            for ((key, value) in element) {
+                if (!first) append(",\n")
+                first = false
+                pad(indent + 1)
+                quoted(key)
+                append(": ")
+                write(value, indent + 1)
+            }
+            append('\n')
+            pad(indent)
+            append('}')
+        }
+        is JsonArray -> if (element.isEmpty()) {
+            append("[]")
+        } else {
+            append("[\n")
+            element.forEachIndexed { i, value ->
+                if (i > 0) append(",\n")
+                pad(indent + 1)
+                write(value, indent + 1)
+            }
+            append('\n')
+            pad(indent)
+            append(']')
+        }
+        is JsonPrimitive -> if (element.isString) quoted(element.content) else append(element.content)
+    }
+}
+
+private fun StringBuilder.pad(level: Int) {
+    repeat(level) { append("  ") }
+}
+
+/**
+ * [text] as a JSON string, escaped as Python's json.dumps does with ensure_ascii off:
+ * quote, backslash and control characters only (`\n` style where there is one, otherwise
+ * `\u00xx` in lower case). A lone surrogate is escaped too, so the text stays valid UTF-8.
+ */
+private fun StringBuilder.quoted(text: String) {
+    append('"')
+    for ((i, c) in text.withIndex()) {
+        when {
+            c == '"' -> append("\\\"")
+            c == '\\' -> append("\\\\")
+            c == '\n' -> append("\\n")
+            c == '\r' -> append("\\r")
+            c == '\t' -> append("\\t")
+            c == '\b' -> append("\\b")
+            c == '\u000C' -> append("\\f")
+            c.code < 0x20 || isLoneSurrogate(text, i) -> append("\\u").append(String.format(Locale.ROOT, "%04x", c.code))
+            else -> append(c)
+        }
+    }
+    append('"')
+}
+
+private fun isLoneSurrogate(text: String, i: Int): Boolean {
+    val c = text[i]
+    return when {
+        Character.isHighSurrogate(c) -> i + 1 >= text.length || !Character.isLowSurrogate(text[i + 1])
+        Character.isLowSurrogate(c) -> i == 0 || !Character.isHighSurrogate(text[i - 1])
+        else -> false
+    }
+}

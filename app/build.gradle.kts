@@ -75,10 +75,10 @@ dependencies {
 
     // Instrumented tests, which run on a phone (app/src/androidTest).
     androidTestImplementation(libs.androidx.room.testing)
-    // MigrationTestHelper needs a newer kotlinx.serialization than the app's own libraries
-    // pull in, and androidTest must resolve to the same versions as the debug app. Debug
-    // builds only: the release app is unaffected.
-    debugImplementation(libs.kotlinx.serialization.json)
+    // JSON for backup files (data/backup), through its tree API only: no compiler plugin,
+    // no reflection. It declares no permissions. MigrationTestHelper needs this newer
+    // version too, and androidTest must resolve to the same versions as the app.
+    implementation(libs.kotlinx.serialization.json)
     androidTestImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)
