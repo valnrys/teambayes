@@ -923,7 +923,10 @@ class BackupViewModel(
         when (copy) {
             is ExportResult.Refused -> if (withoutCopy) return false else throw CopyNotPossibleException(copy.problem)
             is ExportResult.Ready -> try {
-                safety.save(copy.bytes.toString(Charsets.UTF_8), restoring = BackupCodec.fingerprint(restoring))
+                // Decoding the text and a full encode and hash of the file to restore: off
+                // the main thread.
+                val (text, after) = withContext(io) { copy.bytes.toString(Charsets.UTF_8) to BackupCodec.fingerprint(restoring) }
+                safety.save(text, restoring = after)
                 return true
             } catch (e: CancellationException) {
                 throw e
