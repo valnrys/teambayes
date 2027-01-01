@@ -107,11 +107,20 @@ class BackupWordsTest {
     }
 
     @Test fun outcomes_successAndProblems() {
-        val all = listOf(
-            BackupOutcome.Saved(12, 34), BackupOutcome.SaveFailed, BackupOutcome.SaveFailedFileLeft, BackupOutcome.UndoFirst, BackupOutcome.CantBackUp(BackupProblem.NoPlayers), BackupOutcome.ReadFailed, BackupOutcome.NoFilePicker,
-            BackupOutcome.Restored(17, 26), BackupOutcome.RestoreFailed, BackupOutcome.SafetyCopyFailed,
-            BackupOutcome.PendingGame, BackupOutcome.Undone(2, 1), BackupOutcome.UndoFailed, BackupOutcome.UndoCopyUnreadable,
+        // Every case of the sealed type, read from the class itself, so a new outcome can't be
+        // left out: objects are used as they are, and each data class needs a sample here.
+        val samples = mapOf<Class<*>, BackupOutcome>(
+            BackupOutcome.Saved::class.java to BackupOutcome.Saved(12, 34),
+            BackupOutcome.CantBackUp::class.java to BackupOutcome.CantBackUp(BackupProblem.NoPlayers),
+            BackupOutcome.Restored::class.java to BackupOutcome.Restored(17, 26),
+            BackupOutcome.Undone::class.java to BackupOutcome.Undone(2, 1),
         )
+        val all = BackupOutcome::class.java.permittedSubclasses.map { case ->
+            samples[case] ?: (runCatching { case.getField("INSTANCE").get(null) }.getOrNull() as? BackupOutcome)
+                ?: throw AssertionError("Add a sample of ${case.simpleName} to this test")
+        }
+        assertTrue("Read the cases", all.size >= 16)
+        assertTrue(BackupOutcome.SaveNotOpened in all)
         assertEquals(all.size, all.map { it.sentence(::day) }.toSet().size)
         assertEquals(
             Words.Text(R.string.backup_saved, listOf(Words.Count(R.plurals.backup_players, 12), Words.Count(R.plurals.backup_games, 34))),
