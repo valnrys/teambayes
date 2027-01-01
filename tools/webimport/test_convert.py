@@ -564,6 +564,22 @@ class GamesTest(Base):
                 self.assertEqual(len(report["dropped"]), 1)
                 self.assertIn("doesn't match its recorded winner", report["dropped"][0])
 
+    def test_a_contradicting_game_that_is_skipped_is_reported_as_skipped_only(self):
+        d = small_dump()
+        d["social_games"] = [game(1, winner="a", score=(1, 3)), game(2, played="2026-05-21")]
+        d["social_appearances"] = [app(2, 1, "a"), app(2, 2, "b")]  # game 1 has no line-up
+        backup, report = run_convert(d)
+        self.assertEqual([g["id"] for g in backup["games"]], ["g-2"])
+        self.assertEqual(report["dropped"], [])
+        self.assertTrue(any("g-1" in line and "no players" in line for line in report["skipped"]))
+        with tempfile.TemporaryDirectory() as tmp:
+            dump = os.path.join(tmp, "dump.json")
+            Path(dump).write_text(json.dumps(d), encoding="utf-8")
+            code, err = self.cli([dump, os.path.join(tmp, "out.json"), "--zone", ZONE, "--exported-at", EXPORTED_AT])
+            self.assertEqual(code, 0, err)
+            self.assertNotIn("Left out the score of", err)
+            self.assertIn("Left out 0 score(s)", err)
+
     def test_a_score_that_matches_the_recorded_winner_is_kept(self):
         for winner, score in [("a", (3, 1)), ("b", (0, 2)), ("draw", (2, 2)), ("draw", (0, 0))]:
             with self.subTest(winner=winner, score=score):

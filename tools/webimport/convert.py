@@ -274,7 +274,6 @@ def convert(dump, zone_name, now, default_mu=DEFAULT_MU, mu_overrides=None):
         raise ConvertError(f"There are {len(rows)} games; the phone accepts at most {MAX_GAMES}.")
     games = {}      # every web game id seen -> converted game, or None if skipped
     skipped = []
-    dropped = []    # scores left out because they contradict the recorded winner
     for row in rows:
         gid = _field(row, "id", str, "A game")
         _check_id(gid, f"Game {gid}")
@@ -303,11 +302,13 @@ def convert(dump, zone_name, now, default_mu=DEFAULT_MU, mu_overrides=None):
         for s_ in (score_a, score_b):
             if s_ is not None and not 0 <= s_ <= MAX_GOALS:
                 raise ConvertError(f"The {what} has a score outside 0-{MAX_GOALS}.")
+        dropped_note = None
         if score_a is not None and score_winner(score_a, score_b) != winner:
             # The recorded winner is the truth; a score that says otherwise isn't a score
             # anyone can trust. Left out, the game shows "Score not recorded" on the phone.
-            dropped.append(f"Left out the score of the {what}: {score_a}-{score_b} doesn't match "
-                           f"its recorded winner ({WINNER_WORDS[winner]}).")
+            # Reported only if the game itself makes it into the backup (see below).
+            dropped_note = (f"Left out the score of the {what}: {score_a}-{score_b} doesn't match "
+                            f"its recorded winner ({WINNER_WORDS[winner]}).")
             score_a = score_b = None
         selection = _field(row, "selection", str, what, nullable=True) if "selection" in row else None
         if selection is None:
@@ -332,6 +333,7 @@ def convert(dump, zone_name, now, default_mu=DEFAULT_MU, mu_overrides=None):
             "source": source,
             "winner": {"a": "bibs", "b": "nonBibs", "draw": "draw"}[winner],
             "score": None if score_a is None else {"bibs": score_a, "nonBibs": score_b},
+            "droppedNote": dropped_note,
             "bibs": [],
             "nonBibs": [],
         }
@@ -396,6 +398,8 @@ def convert(dump, zone_name, now, default_mu=DEFAULT_MU, mu_overrides=None):
             _check_range(ms, latest, f"{game['label']}: created_at")
     ordered = sorted(kept.values(), key=lambda g: (g["playedMs"], g["createdMs"], g["id"]))
     out_players = sorted(players.values(), key=lambda p: (p["createdAt"], p["id"]))
+    # Only games that are in the backup: a skipped game's score isn't "left out", it's gone.
+    dropped = [g["droppedNote"] for g in ordered if g["droppedNote"]]
     report = {"skipped": skipped, "bumps": bumps, "dropped": dropped}
     return out_players, ordered, report
 
