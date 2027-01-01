@@ -78,9 +78,9 @@ object BackupCodec {
      * The repository can still hold things a backup can't: a name over 60 characters or
      * with a control character (no screen can type one, but the repository doesn't refuse
      * it), a player with more than 99 goals, or more players or games than a file allows.
-     * These are refused here rather than written into a file that won't restore.
-     *
-     * @throws IllegalArgumentException as [encode] does.
+     * These are refused here rather than written into a file that won't restore, as is a
+     * starting skill that isn't a finite number (only a corrupt row could hold one). Never
+     * throws for the data it's given.
      */
     /**
      * A short, fixed summary of [snapshot]'s data: the SHA-256 of its backup file written

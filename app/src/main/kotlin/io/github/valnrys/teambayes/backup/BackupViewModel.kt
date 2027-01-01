@@ -176,8 +176,9 @@ data class UndoQuestion(val players: Int, val games: Int, val savedAt: Instant?)
  *   dialog), or `null`.
  * @property undoQuestion the "Undo the restore?" dialog, or `null`.
  * @property outcome how the last request ended, or `null`.
- * @property copyKept true while a safety copy is kept: the page offers "Undo restore" and
- *   "Keep restored data", and Restore is off. Comes from the same check that blocks a
+ * @property copyKept true while a safety copy is kept: the page offers to deal with it
+ *   ("Undo restore" and "Keep restored data" for an undo, "Remove the copy" for any other
+ *   [copyKind]), and Restore is off. Comes from the same check that blocks a
  *   restore ([SafetyCopy.status]), made under the copy's lock, so the two always agree.
  * @property undoSince when that copy was written, if that can be told; `null` otherwise
  *   (and always `null` when no copy is kept). The offer is worded without a date then.
@@ -279,7 +280,8 @@ interface BackupActions {
  *
  * And always:
  * - A kept copy is never replaced ([SafetyCopy.save] refuses) and blocks every restore
- *   ([BackupOutcome.UndoFirst]) until the organiser decides.
+ *   until the organiser decides ([BackupOutcome.UndoFirst] for an undo,
+ *   [BackupOutcome.RemoveCopyFirst] for a copy that can only be removed).
  * - The page's offer ([BackupUiState.copyKept]) shows exactly when a copy is kept: every
  *   operation on the copy runs inside [withCopy], which holds the one process-wide lock
  *   ([SafetyCopy.lock]) and publishes [SafetyCopy.status] before letting go.
@@ -875,8 +877,6 @@ class BackupViewModel(
     }
 
     /** True if a safety copy is kept (or if that can't be told). Call holding the lock. */
-    private suspend fun copyKept(): Boolean = withContext(io) { safety.status().kept }
-
     /** What to say if a kept copy blocks a restore, worded for its kind; `null` if none does. Call holding the lock. */
     private suspend fun blockedBy(): BackupOutcome? {
         val status = withContext(io) { safety.status() }

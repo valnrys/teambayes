@@ -322,8 +322,9 @@ private fun UndoOffer(since: Instant?, enabled: Boolean, actions: BackupActions,
 }
 
 /**
- * A restore failed and its safety copy couldn't be removed. Nothing was restored, so there's
- * nothing to undo: offer only to remove the copy (which "Keep restored data" does).
+ * A kept copy that can't be put back: its restore failed, its undo is done, or this app
+ * can't tell ([SafetyCopy.Kind]). Worded for which, and offered only for removing (the same
+ * action as "Keep restored data").
  */
 @Composable
 private fun LeftCopyOffer(kind: SafetyCopy.Kind, enabled: Boolean, actions: BackupActions) {
