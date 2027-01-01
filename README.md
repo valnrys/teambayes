@@ -19,7 +19,7 @@ You need the Android SDK with platform 37 (`compileSdk 37`), either through Andr
 
 ```sh
 ./gradlew :app:assembleDebug   # builds the APK
-./gradlew :app:installDebug    # installs it on a connected phone or emulator
+ANDROID_SERIAL=<serial> ./gradlew :app:installDebug    # installs it on that one device (see `adb devices`)
 ```
 
 **Careful with your real phone.** A build you install this way is signed differently from the one Google Play will deliver, and Android won't install one over the other: you have to uninstall first, which **deletes every player and game on that phone**. Before switching between a self-installed build and a Play build, first finish or discard any unfinished game on Match day (a backup file holds only finished games), then use Players → Back up & restore → Back up to a file, copy the file off the phone, and restore it afterwards. [docs/release.md](docs/release.md) has the details.
@@ -40,7 +40,7 @@ Release builds are shrunk with R8 and named with the version, e.g. `teambayes-0.
 ```sh
 ./gradlew test                          # engine and app unit tests
 python3 -I -m unittest discover -s tools/webimport   # the web-history converter's tests
-./gradlew :app:connectedDebugAndroidTest # needs an emulator or a spare phone; includes an on-device timing check
+ANDROID_SERIAL=<emulator serial> ./gradlew :app:connectedDebugAndroidTest # needs an emulator or a spare phone; includes an on-device timing check
 ```
 
 Run the instrumented tests on an emulator or a spare phone, never on the phone that holds your group's games. They use an in-memory database and leave the app installed, but installing a debug build over your real app could still cost data.

@@ -929,8 +929,11 @@ and failing early beats failing at upload.
 These signing checks run only when a release is going to be packaged, so a half-edited user
 file or an unplugged drive never blocks tests, the debug build or opening the project in the
 IDE. The one check that always runs is that no `gradle.properties` (root or any module) or
-`local.properties` in the project has a real `teambayes.signing.` line; a comment naming the
-properties is fine, and the error names the file relative to the repo root.
+`local.properties` in the project defines a `teambayes.signing.` property. Files are loaded the
+way Gradle loads them (a byte-order mark skipped, `\uXXXX` escapes decoded), with a line scan as
+the fallback; a comment naming the properties is fine, and the error names the file relative
+to the repo root. A signing property that is present but empty counts as set-but-empty: a
+release build fails naming it, rather than quietly making an unsigned APK.
 
 ## Releases are shrunk with R8, and the app needs no keep rules of its own
 *2027-01-01*

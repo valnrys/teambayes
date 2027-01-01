@@ -19,13 +19,16 @@ screen over this page.
 >    finished games.** (The app says so when you back up with a game unfinished.)
 > 2. Open **Players → Back up & restore → Back up to a file.**
 > 3. **Copy the file off the phone** (to your computer or a drive), then check it is real:
->    restore it on a spare phone or an emulator and look at the players and History.
+>    restore it on a spare phone or an emulator and look at the players and History. Get
+>    the app onto that spare device with the signed smoke-test APK from step 6, installed
+>    with `adb -s <that device's serial> install <apk>` (never a Gradle install task, and
+>    never with the phone that holds your real games connected or selected).
 >    **That leaves your real players' names on the spare device: clear the app's data on it
 >    afterwards** (Settings → Apps → TeamBayes → Storage → Clear data), and always before
 >    taking store screenshots, which must use invented names. No spare device? A weaker
 >    check: open the file as text, see that it isn't empty, starts with `{` and ends with
->    `}`. Only a real restore proves the file is good, though the app already re-reads each
->    file it writes before handing it over.
+>    `}`. Only a real restore proves the file is good. (The app does check the backup's contents
+>    in memory before it writes them, but it does not read the written file back.)
 > 4. Only then uninstall TeamBayes from the real phone.
 > 5. Install from Play, open it, choose **Restore from a backup** and pick the file.
 >
@@ -37,13 +40,16 @@ screen over this page.
 - [ ] A computer with this repo, JDK 21 and the Android SDK set up (see the README).
 - [ ] A Google account you are happy to keep for this app for years.
 - [ ] A spare phone or an emulator, **not** the phone holding your real games.
-- [ ] **Start the Play Console sign-up now, even before making the key.** Identity checks can
-      take days. (Step 8 says what to do once you're in.)
-- [ ] **Decide what kind of Play developer account you will use, now.** A new *personal*
+- [ ] **Decide what kind of Play developer account you will use, now** (the sign-up below is
+      where you choose). A new *personal*
       account must run a closed test with a number of testers for a number of days before it
       can publish to everyone (see step 10, "Testing tracks and the closed-test rule": it was 12 testers for 14
       days when this was written). That takes weeks to arrange, so decide early whether to
-      recruit testers or use an organisation account. Confirm the current rule in Play Console.
+      recruit testers or use an organisation account. An organisation account needs a
+      D-U-N-S number, which has its own wait (check Play Console for what it asks). Confirm the
+      current rules in Play Console.
+- [ ] **Then start the Play Console sign-up straight away, even before making the key.**
+      Identity checks can take days. (Step 8 says what to do once you're in.)
 
 ## 1. Make your upload key, once **(you)**
 
@@ -119,13 +125,15 @@ Things that trip people up in a `.properties` file:
 
 **Never put the passwords on the command line** (no `-Pteambayes.signing.storePassword=...`):
 they would stay in your shell history and show in the process list. Never put these lines
-in a file inside the repo: the build refuses if it finds `teambayes.signing.` in the repo's
-own `gradle.properties` or `local.properties`. (`.gitignore` also blocks `*.jks`,
+in a file inside the repo: every build refuses if it finds a `teambayes.signing.` property in
+the root or any module's `gradle.properties`, or in `local.properties` (it reads them the way
+Gradle does, so a byte-order mark or a `\u0074` escape doesn't hide one; a comment that merely
+names them is fine). (`.gitignore` also blocks `*.jks`,
 `*.keystore`, `*.p12`, `*.pfx`, `*.pk8`, `*.pem` and `keystore.properties`.) There is no safe
 one-off form: use the user-level file.
 
-If you set some of the four properties but not all, a release build stops at once and names
-the missing ones. With none set you get an unsigned release APK, which is fine for checking,
+If you set some of the four properties but not all (or leave one empty), a release build stops at
+once and names the missing or empty ones. With none set you get an unsigned release APK, which is fine for checking,
 and `bundleRelease` stops because an unsigned bundle is no use to Play.
 
 - [ ] Four properties set in the user-level file, file mode 600.
@@ -140,11 +148,16 @@ refused (Play rejects code 0). The build says what's wrong if the name doesn't f
 
 Play rejects an upload whose `versionCode` isn't higher than every earlier upload, and a
 phone refuses to install a lower one over a higher one. **So for every upload, raise
-`appVersionName`, even for a fix.** Commit the bump.
+`appVersionName`, even for a fix.** You commit it in step 5, before building.
 
 - [ ] `appVersionName` raised since the last upload (skip for the very first upload).
 
 ## 5. Build and check
+
+**Commit first, and build from a clean tree.** Commit the version bump (and the final
+`docs/privacy-policy.md` if it lives in the repo; push it too, because its public address
+goes into Play Console), check `git status` shows nothing uncommitted, and write down the
+commit with `git rev-parse HEAD`. That hash is what you'll tag after Play accepts the bundle.
 
 ```sh
 ./gradlew test :app:check :app:lintRelease
@@ -168,8 +181,10 @@ the key you get `...-release-unsigned.apk`, which can't be installed.)
 R8 shrinks and renames code, which can break things that tests on the debug build never
 see, and tests can't fully replace a run on a real build.
 
-1. Use a spare phone or an emulator. **Check which device `adb` is talking to** (`adb devices`,
-   then `adb -s <serial> ...` on every command) so you never touch the phone with real games.
+1. Use a spare phone or an emulator. **Never have the phone with your real games connected
+   while you do this.** Run `adb devices`, note the spare device's serial, and put
+   `adb -s <serial>` on **every** adb command (or set `ANDROID_SERIAL=<serial>` for any Gradle
+   install or connected-test task). A bare `adb install` goes to whatever is connected.
 2. If a debug build or a Play-installed copy is there, uninstall it first (the signatures differ).
    Install: `adb -s <serial> install app/build/outputs/apk/release/teambayes-<version>-release.apk`.
 3. Walk through: first run (add players, rank them); a full match day (tick, generate, pick,
@@ -177,12 +192,15 @@ see, and tests can't fully replace a run on a real build.
    screen mid-game and reopen (the unfinished game comes back); Rankings; Players (rename,
    deactivate, open a player's page and its chart); History (edit a score, delete a game);
    Back up & restore (save a file, restore it, undo); rotate the phone on match day.
-4. **For an update, also the upgrade test.** Install the previous release's **locally signed
-   APK** (you kept it, see the list below), make some data (players, a finished game, an
-   unfinished game with a goal), then install the new APK over it with
-   `adb -s <serial> install -r <new apk>`. Check the data is still there. This must use two
-   local APKs on a spare device: a copy installed from Play is signed by Google's key, so
-   a locally signed APK won't install over it.
+4. **For an update, do the upgrade test first, before the walk-through above** (Android refuses
+   to put an older version over a newer one, so it can't be done afterwards without
+   uninstalling). Uninstall TeamBayes from the spare device
+   (`adb -s <serial> uninstall io.github.valnrys.teambayes`), install the previous release's
+   **locally signed APK** (you kept it, see the list below) with `adb -s <serial> install <old apk>`,
+   make some data (players, a finished game, an unfinished game with a goal), then install the
+   new APK over it with `adb -s <serial> install -r <new apk>`. Check the data is still there.
+   This must use two local APKs on a spare device: a copy installed from Play is signed by
+   Google's key, so a locally signed APK won't install over it.
 5. Confirm there is no "Load sample players" button (debug builds only) and that the
    permissions list is only the app's own one:
    `$ANDROID_HOME/build-tools/<version>/aapt2 dump permissions <apk>`.
@@ -203,7 +221,7 @@ The bundle is `app/build/outputs/bundle/release/teambayes-<version>-release.aab`
 any compiling it stops with a plain message if the key isn't set up.
 
 **Keep, for every release you ship** (and **tag the release only after Play has accepted
-the bundle**: see "After Play accepts it" below):
+the bundle**, using the hash you noted in step 5: see "After Play accepts it" below):
 
 - [ ] the signed APK, **copied out of `app/build/`** to somewhere safe under the version's
       name (a `clean` wipes that folder), for the next upgrade test;
@@ -264,7 +282,10 @@ Drafts of the words are in [docs/store-listing-draft.md](store-listing-draft.md)
 > without uninstalling, which deletes your games.
 
 - **Internal testing**: up to 100 testers you list by email, live within minutes, no
-  review. Best first stop. Try it on a spare phone first.
+  review. Best first stop. Try it on a spare phone first. A tester joins through the
+  opt-in link from Internal testing → Testers in Play Console, opened on that phone while
+  signed in with the listed account; the app won't show up in Play Store search. *Check in
+  the Console.*
 - **Closed testing**: a wider invited group.
 - **Production**: everyone, after Google's review.
 
@@ -286,15 +307,16 @@ differently). Recruit testers early; the days can't be shortened.
 
 **After Play accepts it:**
 
-- [ ] Commit anything still uncommitted (the version bump, and `docs/privacy-policy.md` if it
-      lives in the repo), then tag the exact source: `git tag v0.1.0 && git push origin v0.1.0`.
+- [ ] Tag the commit the bundle was built from (the hash from step 5), not whatever is checked
+      out now: `git tag v<version> <hash> && git push origin v<version>`.
 
 ## Every later upload
 
 1. Raise `appVersionName` (step 4). Repeat the build and check (5), smoke-test (6) and
    bundle (7) steps. Then, in Play Console, upload the new `.aab` to a testing track
-   and roll it out (step 10), and promote it to production when you're happy.
-2. The upgrade test in step 6 uses your kept APK of the previous release.
+   and roll it out (step 10), and promote it to production when you're happy. Once Play
+   accepts it, tag it: `git tag v<version> <hash from step 5> && git push origin v<version>`.
+2. The upgrade test in step 6 (done first) uses your kept APK of the previous release.
 3. **On your real phone: Back up to a file before you switch between a self-installed build
    and a Play build** (box at the top). Plain Play-to-Play updates keep your data and need
    no backup, but a backup now and then is a good habit anyway.
