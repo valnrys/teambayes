@@ -37,6 +37,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import io.github.valnrys.teambayes.R
 import io.github.valnrys.teambayes.data.FormResult
 import io.github.valnrys.teambayes.data.PlayerStanding
@@ -79,10 +86,11 @@ fun RankingsScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item { StepHeading(stringResource(R.string.rankings_title)) }
+            if (state.ranked.isNotEmpty()) item { FormLegend() }
             if (state.failed) item { ProblemText(R.string.rankings_load_failed) }
             // While loading, show the heading alone: an "empty" message would be a lie.
             if (!state.loading && !state.failed && state.ranked.isEmpty()) {
-                item { HintText(stringResource(R.string.rankings_empty)) }
+                item { Box(Modifier.testTag(RANKINGS_EMPTY_TAG)) { HintText(stringResource(R.string.rankings_empty)) } }
             }
             items(state.ranked, key = { "ranked-" + it.standing.player.id }) { row ->
                 RankedCard(row, onClick = { onOpenPlayer(row.standing.player.id) })
@@ -91,7 +99,9 @@ fun RankingsScreen(
                 item {
                     SectionLabel(
                         stringResource(R.string.rankings_provisional),
-                        modifier = Modifier.padding(top = 16.dp),
+                        modifier = Modifier
+                            .padding(top = 16.dp)
+                            .semantics { heading() },
                     )
                 }
                 items(state.provisional, key = { "prov-" + it.player.id }) { standing ->
@@ -112,10 +122,15 @@ private fun RankedCard(row: RankedRow, onClick: () -> Unit) {
         row.rank, s.player.name, s.skill, s.wins, s.draws, s.losses, s.goals, s.gamesPlayed, formText,
     )
     val openLabel = stringResource(R.string.rankings_open_player)
+    // Wide enough for "99" whatever the font size, so names line up once ranks reach 10.
+    val rankWidth = with(LocalDensity.current) {
+        rememberTextMeasurer().measure("99", TeamBayesTypography.numbers).size.width.toDp()
+    }
     Surface(
         shape = TeamBayesShapes.card,
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier
+            .fillMaxWidth()
             .testTag(RANKINGS_ROW_TAG_PREFIX + s.player.id)
             .clickable(onClickLabel = openLabel, role = Role.Button, onClick = onClick)
             // One spoken line per row; the visible pieces inside are hidden from TalkBack.
@@ -134,6 +149,8 @@ private fun RankedCard(row: RankedRow, onClick: () -> Unit) {
                     text = row.rank.toString(),
                     style = TeamBayesTypography.numbers,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.widthIn(min = rankWidth),
                 )
                 Text(
                     text = s.player.name,
@@ -175,7 +192,7 @@ private fun Labelled(label: String, value: String) {
 private fun ProvisionalCard(standing: PlayerStanding, onClick: () -> Unit) {
     val description = stringResource(
         R.string.rankings_provisional_row_description,
-        standing.player.name, standing.gamesPlayed, standing.skill,
+        standing.player.name, standing.gamesPlayed,
     )
     val openLabel = stringResource(R.string.rankings_open_player)
     // The web version fades this shelf with opacity; that fails contrast rules, so the
@@ -184,6 +201,7 @@ private fun ProvisionalCard(standing: PlayerStanding, onClick: () -> Unit) {
         shape = TeamBayesShapes.card,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier
+            .fillMaxWidth()
             .testTag(RANKINGS_PROVISIONAL_TAG_PREFIX + standing.player.id)
             .clickable(onClickLabel = openLabel, role = Role.Button, onClick = onClick)
             .clearAndSetSemantics {
@@ -217,31 +235,61 @@ private fun FormStrip(form: List<FormResult>) {
         Text(stringResource(R.string.rankings_form_none), style = MaterialTheme.typography.bodyMedium)
         return
     }
-    val colors = MaterialTheme.teamBayesColors
     Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-        form.forEach { result ->
-            val color: Color = when (result) {
-                FormResult.WIN -> colors.green
-                FormResult.DRAW -> colors.amber
-                FormResult.LOSS -> colors.red
+        form.forEach { FormMark(it) }
+    }
+}
+
+/** One result's mark: a filled circle (win), a filled square (draw) or an empty ring (loss). */
+@Composable
+private fun FormMark(result: FormResult) {
+    val colors = MaterialTheme.teamBayesColors
+    val color: Color = when (result) {
+        FormResult.WIN -> colors.green
+        FormResult.DRAW -> colors.amber
+        FormResult.LOSS -> colors.red
+    }
+    Canvas(Modifier.size(14.dp)) {
+        when (result) {
+            FormResult.WIN -> drawCircle(color)
+            FormResult.DRAW -> drawRoundRect(color, cornerRadius = CornerRadius(2.dp.toPx()))
+            FormResult.LOSS -> {
+                val w = 2.dp.toPx()
+                drawRoundRect(
+                    color,
+                    topLeft = Offset(w / 2, w / 2),
+                    size = Size(size.width - w, size.height - w),
+                    cornerRadius = CornerRadius(size.width),
+                    style = Stroke(w),
+                )
             }
-            Box(Modifier.size(14.dp)) {
-                Canvas(Modifier.size(14.dp)) {
-                    when (result) {
-                        FormResult.WIN -> drawCircle(color)
-                        FormResult.DRAW -> drawRoundRect(color, cornerRadius = CornerRadius(2.dp.toPx()))
-                        FormResult.LOSS -> {
-                            val w = 2.dp.toPx()
-                            drawRoundRect(
-                                color,
-                                topLeft = Offset(w / 2, w / 2),
-                                size = Size(size.width - w, size.height - w),
-                                cornerRadius = CornerRadius(size.width),
-                                style = Stroke(w),
-                            )
-                        }
-                    }
-                }
+        }
+    }
+}
+
+/**
+ * The key to the form marks, once under the heading: "● win ■ draw ○ loss". The web table
+ * relies on colour alone; here the shapes differ too, and this says which is which. Hidden
+ * from TalkBack, which hears each row's form as words.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FormLegend() {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.clearAndSetSemantics { },
+    ) {
+        SectionLabel(stringResource(R.string.rankings_form))
+        listOf(
+            FormResult.WIN to R.string.rankings_form_win,
+            FormResult.DRAW to R.string.rankings_form_draw,
+            FormResult.LOSS to R.string.rankings_form_loss,
+        ).forEach { (result, word) ->
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                FormMark(result)
+                Text(stringResource(word), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

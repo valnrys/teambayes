@@ -26,6 +26,7 @@
     <string name="rankings_form_description">Form, oldest first: %1$s</string>
     <string name="rankings_form_description_none">Form: no games</string>
     <string name="rankings_row_description">Rank %1$d. %2$s. Skill %3$d. Won %4$d, drawn %5$d, lost %6$d. Goals %7$d. Games played %8$d. %9$s</string>
-    <string name="rankings_provisional_row_description">%1$s. Provisional, %2$d of 3 games played. Skill %3$d.</string>
+    <!-- No Skill: the card doesn't show one (it isn't settled yet), so TalkBack doesn't read one either. -->
+    <string name="rankings_provisional_row_description">%1$s. Provisional, %2$d of 3 games played.</string>
     <string name="rankings_open_player">Open player</string>
 </resources>
