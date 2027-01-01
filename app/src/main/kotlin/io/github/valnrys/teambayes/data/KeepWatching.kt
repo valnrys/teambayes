@@ -29,13 +29,20 @@ internal const val MAX_RETRY_DELAY_MS = 30_000L
  * ends the collection, as Flow's rules require. Cancellation is never retried: the screen
  * has gone.
  */
+/**
+ * How long to wait before the next try, after [failedTries] failures in a row (0 for the
+ * first): [FIRST_RETRY_DELAY_MS], doubling each time, at most [MAX_RETRY_DELAY_MS].
+ */
+internal fun retryDelayMs(failedTries: Long): Long =
+    (FIRST_RETRY_DELAY_MS shl failedTries.coerceAtMost(5).toInt()).coerceAtMost(MAX_RETRY_DELAY_MS)
+
 fun <T> Flow<T>.keepWatching(onFailure: (cause: Throwable, failedTries: Long) -> Unit): Flow<T> = flow {
     var failedTries = 0L
     emitAll(
         onEach { failedTries = 0 }.retryWhen { cause, _ ->
             if (cause is CancellationException) return@retryWhen false
             onFailure(cause, failedTries)
-            delay((FIRST_RETRY_DELAY_MS shl failedTries.coerceAtMost(5).toInt()).coerceAtMost(MAX_RETRY_DELAY_MS))
+            delay(retryDelayMs(failedTries))
             failedTries++
             true
         },

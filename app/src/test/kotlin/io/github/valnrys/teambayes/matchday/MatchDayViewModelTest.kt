@@ -1198,8 +1198,19 @@ class MatchDayViewModelTest {
      * [reads] counts every time the Skill changes are worked out.
      */
     private inner class RatingsGames : GameRepository by gameRepository {
+        private val MAX_FAILURES = 50
+
         var reads = 0
-        var failing = false
+
+        /**
+         * Fails every read while set. It gives up failing after [MAX_FAILURES] reads, so a
+         * test whose assertion fails mid-way ends rather than leaving the ViewModel
+         * retrying forever, which runTest's clean-up would spin through without end.
+         */
+        var failing: Boolean
+            get() = failuresLeft > 0
+            set(value) { failuresLeft = if (value) MAX_FAILURES else 0 }
+        private var failuresLeft = 0
         /** Reads, by number (the first is 1), that fail. */
         var failReadNumbers = emptySet<Int>()
         var gateNext: CompletableDeferred<Unit>? = null
@@ -1209,7 +1220,10 @@ class MatchDayViewModelTest {
                 gateNext = null
                 gate.await()
             }
-            if (failing) error("Read failed")
+            if (failuresLeft > 0) {
+                failuresLeft--
+                error("Read failed")
+            }
             if (reads in failReadNumbers) error("Read failed")
             emitAll(gameRepository.finalGames)
         }
@@ -1298,6 +1312,63 @@ class MatchDayViewModelTest {
         advanceTimeBy(1_001) // the retry works, and agrees
         assertEquals(followUp + 1, ratingsGames.reads)
         assertEquals(worked, vm.now.finished!!.movements)
+    }
+
+    @Test
+    fun done_aFailedReadAfterAPlayerChangesSidesDropsTheOldMovement() = runTest(mainDispatcher) {
+        val ratingsGames = RatingsGames()
+        val vm = newViewModel(ratingsGames = ratingsGames).toRecording()
+        vm.changeGoals(nonBib, +1) // 0–1
+        vm.finalise()
+        assertEquals(4, vm.now.finished!!.movements.size)
+
+        // History swaps a goalless Bib with a goalless Non-bib: same score, same four
+        // players, but two of them are now on the other side.
+        val gameId = vm.now.finished!!.gameId
+        val stored = gameRepository.finalGames.value.single { it.id == gameId }
+        val fromA = stored.teamA.single { it.playerId == otherBib }
+        val fromB = stored.teamB.single { it.playerId == players[3].id }
+        ratingsGames.failing = true
+        gameRepository.updateFinalGame(
+            stored.toEdit().copy(
+                teamA = stored.teamA - fromA + fromB,
+                teamB = stored.teamB - fromB + fromA,
+            ),
+        )
+
+        assertEquals(MatchResult(0, 1, Outcome.B_WINS), vm.now.finished!!.result)
+        assertTrue("The old movement no longer fits, so it isn't shown", vm.now.finished!!.movements.isEmpty())
+
+        ratingsGames.failing = false
+        advanceTimeBy(1_001)
+        val after = vm.now.finished!!.movements.associate { it.playerId to it.change }
+        assertTrue("Now on the winning side, so went up", after.getValue(otherBib) > 0)
+    }
+
+    @Test
+    fun done_anEditDuringARetryPauseShowsAtOnce() = runTest(mainDispatcher) {
+        val ratingsGames = RatingsGames()
+        val vm = newViewModel(ratingsGames = ratingsGames).toRecording()
+        vm.changeGoals(nonBib, +1)
+        vm.finalise()
+        val gameId = vm.now.finished!!.gameId
+        ratingsGames.failing = true
+        editToBibsWin(gameId) // 2–1; the movement fails, a retry waits 1s
+        advanceTimeBy(500)
+
+        val stored = gameRepository.finalGames.value.single { it.id == gameId }
+        gameRepository.updateFinalGame(
+            stored.toEdit().copy(
+                teamA = stored.teamA.mapIndexed { i, p -> p.copy(goals = if (i == 0) 1 else 0) },
+                scoreA = 1,
+                scoreB = 1,
+                outcome = Outcome.DRAW,
+            ),
+        )
+        assertEquals("Shown without waiting for the pause", MatchResult(1, 1, Outcome.DRAW), vm.now.finished!!.result)
+
+        gameRepository.deleteFinalGame(gameId)
+        assertEquals("A delete too", Step.ROSTER, vm.now.step)
     }
 
     @Test

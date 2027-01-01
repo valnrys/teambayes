@@ -23,7 +23,9 @@ import io.github.valnrys.teambayes.data.RatedPlayer
 import io.github.valnrys.teambayes.data.RatingsRepository
 import io.github.valnrys.teambayes.data.Score
 import io.github.valnrys.teambayes.data.Selection
+import io.github.valnrys.teambayes.data.PlayerGoals
 import io.github.valnrys.teambayes.data.keepWatching
+import io.github.valnrys.teambayes.data.retryDelayMs
 import io.github.valnrys.teambayes.data.Team
 import io.github.valnrys.teambayes.data.normaliseName
 import io.github.valnrys.teambayes.engine.BalanceResult
@@ -43,6 +45,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -441,7 +444,7 @@ class MatchDayViewModel(
         // pipeline, re-run whenever the done step's game changes (entering or leaving the
         // step) or the final games do; a newer run cancels an older one still working, so
         // an out-of-date result can't land last. A failed read is tried again, after a
-        // pause that grows each time (see keepWatching), until it works.
+        // pause that grows each time, until it works (see readFinished).
         viewModelScope.launch {
             val doneGameId = state.map { it.finished?.gameId?.takeIf { _ -> it.step == Step.DONE } }.distinctUntilChanged()
             @OptIn(ExperimentalCoroutinesApi::class) // mapLatest
@@ -533,6 +536,7 @@ class MatchDayViewModel(
                 } catch (e: Exception) {
                     emptyMap() // The done screen says the movement isn't available.
                 }
+                movementBasis = MovementBasis(game).takeIf { changes.isNotEmpty() }
                 ResultStep.Done(game.id, MatchResult(game.scoreA, game.scoreB, game.outcome), changes)
             }
         else -> null
@@ -1022,6 +1026,7 @@ class MatchDayViewModel(
         val shown = recording.result
         updateRecording { it.copy(finalising = true) }
         viewModelScope.launch {
+            var finalisedAs: MovementBasis? = null
             val gameId = try {
                 storageWrites.withLock {
                     val pending = gameRepository.pendingGame.first()
@@ -1031,7 +1036,9 @@ class MatchDayViewModel(
                         _state.update { it.copy(notice = Notice(R.string.notice_record_save_failed)) }
                         null
                     } else {
-                        gameRepository.finalise(stored.result.winner, stored.result.scoreA, stored.result.scoreB)
+                        gameRepository.finalise(stored.result.winner, stored.result.scoreA, stored.result.scoreB).also { id ->
+                            finalisedAs = MovementBasis(id, pending.teamA, pending.teamB, stored.result, pending.playedAt)
+                        }
                     }
                 }
             } catch (e: CancellationException) {
@@ -1050,6 +1057,7 @@ class MatchDayViewModel(
             } catch (e: Exception) {
                 emptyMap()
             }
+            movementBasis = finalisedAs.takeIf { changes.isNotEmpty() && it?.gameId == gameId }
             _state.update {
                 it.copy(
                     step = Step.DONE,
@@ -1064,9 +1072,36 @@ class MatchDayViewModel(
 
     /**
      * Game [gameId] as storage holds it now (`null` if deleted), with what it did to each
-     * player's rating (`null` if that couldn't be worked out this time).
+     * player's rating.
      */
-    private class FinishedRead(val gameId: String, val game: FinalGame?, val changes: Map<String, Pair<Rating, Rating>>?)
+    private class FinishedRead(
+        val gameId: String,
+        val game: FinalGame?,
+        // null: couldn't be worked out this time. A deleted game has emptyMap(), unused.
+        val changes: Map<String, Pair<Rating, Rating>>?,
+    )
+
+    /**
+     * Exactly the game the done step's movement was worked out from: who was on each
+     * side, the result and the day. Kept beside the state, not in it, so the saved form
+     * of [FinishedGame] doesn't change.
+     */
+    private data class MovementBasis(
+        val gameId: String,
+        val teamA: Set<String>,
+        val teamB: Set<String>,
+        val result: MatchResult,
+        val playedAt: Long,
+    ) {
+        constructor(gameId: String, teamA: List<PlayerGoals>, teamB: List<PlayerGoals>, result: MatchResult, playedAt: Long) :
+            this(gameId, teamA.map { it.playerId }.toSet(), teamB.map { it.playerId }.toSet(), result, playedAt)
+
+        constructor(game: FinalGame) :
+            this(game.id, game.teamA, game.teamB, MatchResult(game.scoreA, game.scoreB, game.outcome), game.playedAt)
+    }
+
+    /** What the movement on the done step was worked out from; `null` if none or not known. */
+    private var movementBasis: MovementBasis? = null
 
     /**
      * Reads the done step's game afresh. The History tab can edit the game just finished
@@ -1075,30 +1110,38 @@ class MatchDayViewModel(
      * list that triggered this, which can be a moment behind a game just finalised.
      *
      * If the Skill changes can't be worked out, the result is shown at once anyway, and
-     * then the failure is passed on so the watcher tries again. It isn't returned as a
-     * success: that would leave "not available" showing until some unrelated edit, and
-     * would reset the watcher's growing pause between tries.
+     * they're tried again here, after a pause that grows as keepWatching's does, until
+     * they work. Waiting here rather than in the watcher means a newer edit, a delete or
+     * leaving the done step still cancels the wait the moment it happens. A failure to
+     * read the game itself goes to the watcher, as before.
      */
     private suspend fun readFinished(gameId: String): FinishedRead {
         val game = gameRepository.getFinalGame(gameId) ?: return FinishedRead(gameId, null, emptyMap())
-        val changes = try {
-            ratingsRepository.ratingChange(game.id)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            showFinished(FinishedRead(gameId, game, changes = null))
-            throw e
+        var failedTries = 0L
+        while (true) {
+            try {
+                return FinishedRead(gameId, game, ratingsRepository.ratingChange(game.id))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (failedTries == 0L) showFinished(FinishedRead(gameId, game, changes = null))
+                delay(retryDelayMs(failedTries))
+                failedTries++
+            }
         }
-        return FinishedRead(gameId, game, changes)
     }
 
     /**
      * Shows [read] on the done step, if that game is still the one showing. A deleted game
      * leaves nothing to show: match day starts afresh, with a notice saying why.
      *
-     * With no Skill changes in [read], the movement already showing stays if it's for the
-     * same result and the same players (say finalise worked it out a moment ago); otherwise
-     * the screen says the movement isn't available.
+     * With no Skill changes in [read], the movement already showing stays only if it was
+     * worked out from exactly this game: the same players on the same sides, the same
+     * result and the same day (say finalise worked it out a moment ago). Otherwise the
+     * screen says the movement isn't available until a retry works. An edit to an
+     * *earlier* game also moves this game's Skill changes without changing this game;
+     * that isn't caught here, so the kept movement can be out of date until the retry
+     * works. Spotting it would mean comparing every earlier game, for a rare case.
      */
     private fun showFinished(read: FinishedRead) = _state.update {
         val game = read.game
@@ -1107,15 +1150,19 @@ class MatchDayViewModel(
             it.step != Step.DONE || shown?.gameId != read.gameId -> it // moved on meanwhile
             game == null -> it.freshRoster().copy(notice = Notice(R.string.notice_finished_game_deleted))
             else -> {
-                val result = MatchResult(game.scoreA, game.scoreB, game.outcome)
+                val basis = MovementBasis(game)
                 val movements = when {
-                    read.changes != null -> movementsFrom(read.changes, it.namesById)
-                    shown.result == result &&
-                        shown.movements.map { m -> m.playerId }.toSet() == (game.teamA + game.teamB).map { p -> p.playerId }.toSet() ->
-                        shown.movements
-                    else -> emptyList()
+                    read.changes != null -> {
+                        movementBasis = basis
+                        movementsFrom(read.changes, it.namesById)
+                    }
+                    movementBasis == basis -> shown.movements
+                    else -> {
+                        movementBasis = null
+                        emptyList()
+                    }
                 }
-                it.copy(finished = FinishedGame(game.id, result, movements))
+                it.copy(finished = FinishedGame(game.id, basis.result, movements))
             }
         }
     }
