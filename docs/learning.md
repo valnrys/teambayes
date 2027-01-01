@@ -486,3 +486,301 @@ db = Room.inMemoryDatabaseBuilder(context, TeamBayesDatabase::class.java)
 ```
 An in-memory database disappears when it's closed, so each test starts empty. See
 [DatabaseTestSupport.kt](../app/src/androidTest/kotlin/io/github/valnrys/teambayes/data/DatabaseTestSupport.kt).
+
+## Milestone 4: players, history and rankings
+
+This milestone adds a bottom bar with four tabs and three screens that look at, and tidy,
+the group's results. The full tour is in
+[walkthrough/04-players-history-rankings.md](walkthrough/04-players-history-rankings.md).
+
+### Tabs without a navigation library
+Android has a library for moving between screens (Navigation Compose), with routes and a
+back stack. For four tabs and one request between them, an enum and a small class of rules
+do the job, and the rules can be tested on the laptop like any other code:
+
+```kotlin
+fun openPlayer(playerId: String) {
+    returnTab = tab.takeIf { it != Tab.PLAYERS }
+    openPlayerRequest = playerId
+    tab = Tab.PLAYERS
+}
+```
+The class holds Compose state (`mutableStateOf`), so the screen redraws when a value
+changes. A library earns its place once there are real back stacks: deep links, or screens
+several levels deep. See [AppShell.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/AppShell.kt).
+
+### `SaveableStateHolder` for tabs
+Compose forgets a screen's `remember` values the moment the screen leaves the display, so
+switching tabs would reset every scroll position. A `SaveableStateHolder` is a shelf that
+puts a screen's `rememberSaveable` values away when it leaves and hands them back when it
+returns. Each tab gets its own slot, named by a key:
+
+```kotlin
+val tabStates = rememberSaveableStateHolder()
+tabStates.SaveableStateProvider(tab.name) {
+    when (tab) { /* ...the tab's screen... */ }
+}
+```
+(Simplified: the `when` is cut short.) It is a different tool from a ViewModel: the holder
+keeps small UI values such as a scroll position; the ViewModel keeps the screen's data. See
+[AppShell.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/AppShell.kt).
+
+### Activity-scoped ViewModels
+A ViewModel lives as long as its **owner**. Asked for from inside a screen's composable
+with plain `viewModel(...)`, the owner is the nearest one, which here is the activity. So
+all four tabs' ViewModels live as long as the app is open, whichever tab shows. That is
+what keeps a half-typed name, or an edit in progress, while you look at another tab:
+
+```kotlin
+viewModel: PlayersViewModel = viewModel(factory = PlayersViewModel.factory(container)),
+```
+A ViewModel that lived only while its tab was on screen would lose all of that. See
+[PlayersRoute.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/players/PlayersRoute.kt).
+
+### Insets under a bottom bar
+The system bars take space at the top and bottom of the screen, and the keyboard takes
+more. Compose calls these **insets**. With a bottom bar, the bar handles the bottom inset
+and then tells the content it has been dealt with, so each tab's own `Scaffold` adds only
+what is left (the status bar, and the keyboard's excess):
+
+```kotlin
+Box(
+    modifier = Modifier
+        .fillMaxSize()
+        .padding(innerPadding)
+        .consumeWindowInsets(innerPadding),
+)
+```
+`WindowInsets.isImeVisible` says whether the keyboard is up, so the bar can hide while you
+type. See [AppShell.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/AppShell.kt).
+
+### `listSaver`
+`rememberSaveable` can keep any value that fits in a bundle. For your own class, you give
+it a **saver**: how to turn the class into a list of simple values, and back. `listSaver`
+makes that a few lines:
+
+```kotlin
+val Saver = listSaver<AppNavigation, String?>(
+    save = { listOf(it.tab.name, it.openPlayerRequest, it.returnTab?.name, it.showPlayerListRequest.toString()) },
+    restore = { (tab, request, returnTab, showList) ->
+        AppNavigation(Tab.valueOf(tab!!), request, returnTab?.let(Tab::valueOf), showList.toBoolean())
+    },
+)
+```
+Everything is written as text, which any bundle can hold. See
+[AppShell.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/AppShell.kt).
+
+### `BackHandler` order
+`BackHandler(enabled = ...) { ... }` says "I want the back gesture while I'm on". If
+several are on at once, the **most recently registered** one wins. So the app's own
+handler ("go to Match day") is registered first, before any tab is drawn, and each tab's
+handler, being newer, gets the gesture first while its inner page is open:
+
+```kotlin
+// Declared before the tabs, so a tab's own BackHandler is newer and gets the gesture first.
+BackHandler(enabled = navigation.handlesBack, onBack = navigation::back)
+```
+A handler only exists while its screen is in the composition, so a tab that isn't showing
+can't take the gesture. See [AppShell.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/AppShell.kt).
+
+### `combine` and flow consistency
+`combine(a, b)` makes a flow of pairs, one new pair whenever either input changes. The trap
+is that two database queries report their own changes separately, so for a moment the pair
+can hold a new answer from one query and a stale one from the other. Here, a game could
+still name a player who had just been deleted. The fix is to check the pair is consistent
+and skip it if not; the matching pair arrives a moment later:
+
+```kotlin
+combine(playerRepository.players, gameRepository.finalGames, ::Snapshot).filter { it.fitsTogether() }
+```
+`::Snapshot` passes the constructor as the function that builds each pair. See
+[Ratings.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/data/Ratings.kt).
+
+### `flatMapLatest`
+Sometimes the flow you want depends on a value that changes: here, the record of
+whichever player's page is open. `flatMapLatest` turns each new value into a flow, and
+when the value changes it drops the old flow and starts the new one, so you never listen
+to a player who is no longer open:
+
+```kotlin
+val detail = openId.flatMapLatest { id ->
+    if (id == null) flowOf(null) else combine(ratingsRepository.standings, ratingsRepository.ratingHistory(id)) { standings, history -> /* ... */ }
+}
+```
+(Simplified: the lambda's body is cut short.) It needs `@OptIn(ExperimentalCoroutinesApi::class)`.
+`mapLatest` is the same idea for a suspending step: match day's done step re-reads its
+game whenever the game list changes, and a newer change cancels a read still working, so an
+out-of-date result can't land last.
+See [PlayersViewModel.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/players/PlayersViewModel.kt).
+
+### Retrying a flow with `retryWhen`
+A flow that throws ends for good. For a screen that watches storage for as long as the app
+runs, that turns one bad read into a dead tab. `retryWhen` runs code when the flow fails
+and decides whether to collect it again; here it reports the failure, waits, and doubles the
+wait each time up to 30 seconds:
+
+```kotlin
+onEach { failedTries = 0 }.retryWhen { cause, _ ->
+    if (cause is CancellationException) return@retryWhen false
+    onFailure(cause, failedTries)
+    delay((FIRST_RETRY_DELAY_MS shl failedTries.coerceAtMost(5).toInt()).coerceAtMost(MAX_RETRY_DELAY_MS))
+    failedTries++
+    true
+}
+```
+Cancellation is never retried: it means the screen has gone. Tell the user, too: a
+snackbar that fades leaves "No games yet" on screen, which wrongly says the data has gone,
+so each screen keeps a `failed` flag that shows "Couldn't load… Trying again…" until a read
+works. If a step inside the flow can fail (match day's done step working out Skill
+changes), show what you do have, then **retry in place** with the same growing pause
+(`retryDelayMs`, shared with `keepWatching`): waiting inside the suspending step means a
+newer edit, a delete or leaving the screen cancels the wait at once, which a wait in the
+outer watcher can't promise. Don't return an empty result as if it had worked: that hides
+the failure. See [KeepWatching.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/data/KeepWatching.kt).
+
+### One-off messages and snackbars
+A snackbar message held in state has two traps. The same message twice in a row looks like
+no change, so the second never shows. And a message still held when you leave the tab
+shows again when you come back. The cure is to give every message its own **id**, show it
+from a `LaunchedEffect`, and report it shown in a `finally`, which runs however the effect
+ends (timed out, swiped, or cancelled by leaving the tab):
+
+```kotlin
+try {
+    val result = host.showSnackbar(message = text, actionLabel = actionLabel, duration = ...)
+    if (result == SnackbarResult.ActionPerformed) onAction(notice)
+} finally {
+    onShown(notice.id)
+}
+```
+(Simplified: the duration is cut short; the real `finally` also skips reporting when the
+activity is only being rotated, because the same screen comes straight back and should
+show the message again, Undo button and all.) The ViewModel clears only the notice with
+that id, so a newer message isn't wiped by an older one finishing. See
+[Notice.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/ui/Notice.kt).
+
+### Drawing with `Canvas`
+`Canvas` gives you a drawing area and a function to draw into it, in pixels, with no chart
+library. You work out where each point goes, build a `Path`, and draw:
+
+```kotlin
+fun x(i: Int) = plotLeft + plotWidth * i / (points.size - 1)
+fun y(skill: Int) = plotTop + plotHeight * (top - skill) / (top - bottom)
+// ...
+drawPath(path, line, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+```
+(Simplified: the loop that builds the path is left out.) `2.dp.toPx()` converts density-
+independent units to pixels on this phone. Text inside a canvas is drawn with a
+`TextMeasurer`, which measures it first so the plot can leave room. Rankings' form marks
+(circle, square, ring) are tiny canvases too. See
+[RatingChart.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/players/RatingChart.kt) and
+[RankingsScreen.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/rankings/RankingsScreen.kt).
+
+### Semantics for a chart and a card
+A picture has no text, so TalkBack has nothing to read. Give the whole chart one spoken
+summary and hide its parts, so nothing is read twice:
+
+```kotlin
+.clearAndSetSemantics { contentDescription = summary },
+```
+The same tool turns a Rankings card, made of a dozen pieces, into one sentence and one
+button ("Rank 1. Ottoline. Skill 351…"). `Modifier.semantics(mergeDescendants = true)` is
+the gentler version: it joins the pieces instead of replacing them. A `liveRegion` makes
+TalkBack speak a line whenever it changes, which is how History's edit page announces the
+new result after a goal. See
+[RatingChart.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/players/RatingChart.kt) and
+[RankingsScreen.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/rankings/RankingsScreen.kt).
+
+### `SavedStateHandle` for an edit in progress
+Milestone 3 used the handle for a match day. An edit form has more parts, but the idea is
+the same: write each part of the draft under its own key, and rebuild the draft from the
+keys on restart. Lists of pairs become two matching lists, and a date becomes its day
+number:
+
+```kotlin
+handle[KEY_DAY] = draft.date.toEpochDay()
+handle[KEY_GOAL_IDS] = ArrayList(draft.goals.keys)
+handle[KEY_GOAL_COUNTS] = ArrayList(draft.goals.values)
+```
+(Simplified: the other keys are left out.) "Is an edit open?" is just "is there a game id
+in the handle". Names are never saved: they come back from storage. See
+[SavedEdit.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/history/SavedEdit.kt).
+
+### A date picker speaks UTC
+Material's `DatePicker` reads and reports a day as milliseconds at midnight **UTC**,
+whatever the phone's time zone. Convert with UTC, or in a zone west of Greenwich the
+picker shows the day before:
+
+```kotlin
+private fun LocalDate.toUtcMidnightMillis(): Long = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+```
+The picker can also be told which days to offer (`SelectableDates`), which is how History
+refuses a day after today. See
+[GameEditPage.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/history/GameEditPage.kt).
+
+### A clock that follows the phone's zone
+`Clock.systemDefaultZone()` reads the time zone once, when it's made. A ViewModel lives as
+long as the app, so a clock made that way would keep the zone the app started in, and after
+a flight "today" would be worked out in the old one. A `Clock` is an abstract class, so you
+can write one that asks each time:
+
+```kotlin
+object PhoneClock : Clock() {
+    override fun getZone(): ZoneId = ZoneId.systemDefault()
+    override fun instant(): Instant = Instant.now()
+    // ...
+}
+```
+(Simplified: `millis` and `withZone` are left out.) Tests pass a fixed clock instead, which
+is why the ViewModels take a `Clock` rather than calling the system directly. See
+[PhoneClock.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/data/PhoneClock.kt).
+
+### Keeping a field above the keyboard
+Three small settings decide whether a text field behaves on a phone.
+
+**How the window reacts to the keyboard.** `android:windowSoftInputMode="adjustResize"` on
+the activity in the manifest tells Android to make the space the app lays out in *smaller*
+when the keyboard opens. Compose reads that as an inset, so a list with its inset padding
+outside it simply gets shorter. The other mode, `adjustPan`, slides the whole window up,
+which pushed a list under the status bar and hid the buttons below a field.
+
+**Focus only from a tap.** A field that calls `focusRequester.requestFocus()` in a
+`LaunchedEffect(Unit)` grabs focus every time it appears, including when you come back to
+the tab, and the keyboard pops up by itself. Instead the tap records "focus this field
+next" in plain `remember`ed state (not saved, so rotation doesn't repeat it), the field
+asks once when it sees its own key, and the request is cleared:
+
+```kotlin
+LaunchedEffect(asked) {
+    if (asked) { focus.requestFocus(); done() }
+}
+```
+(Simplified: the surrounding class is left out.) To drop focus when a screen leaves, use
+`DisposableEffect(Unit) { onDispose { focusManager.clearFocus(force = true) } }`: `onDispose`
+runs when the composable leaves the screen, and clearing focus takes the keyboard with it.
+
+**Bring the whole group into view.** A focused field scrolls only itself into view, which
+left the Cancel and Add buttons beside it hidden behind the keyboard. A
+`BringIntoViewRequester` on the *group* asks for all of it. The keyboard opens over several
+frames, so the effect is keyed on its height and the group's own height, and scrolls when
+focus arrives or either one *grows*, never when one shrinks (closing the keyboard leaves
+the field focused, and someone who scrolled up shouldn't be pulled back):
+
+```kotlin
+val keyboardHeight = WindowInsets.ime.getBottom(LocalDensity.current)
+LaunchedEffect(focused, keyboardHeight, height) {
+    if (shouldBringIntoView(last, focused, keyboardHeight, height)) requester.bringIntoView()
+    // ...then remember what was seen
+}
+```
+(Simplified: `focused` comes from `onFocusChanged` and `height` from `onSizeChanged`.) Keeping
+the decision in a plain function made it testable on the laptop. See
+[PlayerList.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/players/PlayerList.kt).
+
+### Lint and the newest API you can't use yet
+The app supports Android 8 (API 26), but the build compiles against a much newer SDK, so
+the compiler happily accepts a call that only exists on API 34. `LocalDate.EPOCH` is one:
+it compiled, and would crash on an older phone. Android Studio's lint has a `NewApi` check
+that flags exactly this, and `./gradlew check` runs lint, so the build caught it where the
+compiler didn't. The fix is the older spelling, `LocalDate.of(1970, 1, 1)`. The lesson: a
+green compile says nothing about older phones; run `check`, not only the tests.

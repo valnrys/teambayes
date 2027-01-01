@@ -142,9 +142,9 @@ the tag it came from.
   backup or phone-to-phone transfer. The app will offer its own export later.
 - **Cleartext off** ([`AndroidManifest.xml:25`](../../app/src/main/AndroidManifest.xml#L25)): unencrypted HTTP is forbidden, a
   second lock on a door that has no key anyway.
-- **The launcher entry** ([`AndroidManifest.xml:32-39`](../../app/src/main/AndroidManifest.xml#L32-L39)): `exported="true"` lets the
+- **The launcher entry** ([`AndroidManifest.xml:35-43`](../../app/src/main/AndroidManifest.xml#L35-L43)): `exported="true"` lets the
   launcher, which is another app, start us.
-- **The emoji2 initializer, removed** ([`AndroidManifest.xml:48-57`](../../app/src/main/AndroidManifest.xml#L48-L57)): it can ask a
+- **The emoji2 initializer, removed** ([`AndroidManifest.xml:52-61`](../../app/src/main/AndroidManifest.xml#L52-L61)): it can ask a
   font-provider app to download an emoji font, which is network activity by proxy. This
   *is* a `tools:node="remove"`, but for a start-up hook, in plain sight.
 - **Fonts are bundled**, for the same reason. The five font files live in `res/font` and
@@ -240,7 +240,7 @@ explicitly.
 ### Layout: a pinned footer on every step
 
 Each step sits in the same frame, **`StepLayout`** in `TeamComponents.kt`
-([`TeamComponents.kt:376-429`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L376-L429)): a body that takes all the spare height and scrolls on
+([`TeamComponents.kt:426-479`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L426-L479)): a body that takes all the spare height and scrolls on
 its own, a thin divider in the subtle `outlineVariant` colour, and a footer pinned to
 the bottom with that step's main controls. The original kept its roster this way, with
 the player list scrolling in its own box while the buttons stayed put. **While the
@@ -335,21 +335,21 @@ does, and running the balancer without freezing anything.
 
 #### Constants and small types
 
-- **`OPTIONS = 3`** ([`MatchDayViewModel.kt:53-54`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L53-L54)): how many proposals to show, as the
-  original did. **`MAX_NAME_LENGTH = 60`** ([`MatchDayViewModel.kt:56-57`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L56-L57)) caps a new
-  name. **`MIN_PLAYERS_MANUAL = 2`** ([`MatchDayViewModel.kt:59-60`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L59-L60)): one a side.
-- **`Step`** ([`MatchDayViewModel.kt:66-84`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L66-L84)): `ROSTER`, `GENERATE`, `MANUAL`,
+- **`OPTIONS = 3`** ([`MatchDayViewModel.kt:65-66`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L65-L66)): how many proposals to show, as the
+  original did. **`MAX_NAME_LENGTH = 60`** ([`MatchDayViewModel.kt:68-69`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L68-L69)) caps a new
+  name. **`MIN_PLAYERS_MANUAL = 2`** ([`MatchDayViewModel.kt:71-72`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L71-L72)): one a side.
+- **`Step`** ([`MatchDayViewModel.kt:78-96`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L78-L96)): `ROSTER`, `GENERATE`, `MANUAL`,
   `CONFIRM`, then `RECORD` and `DONE`, which milestone 3 added (walkthrough 3).
-- **`SplitOption`** ([`MatchDayViewModel.kt:93`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L93)): one proposal, its teams in name order
-  plus its `Meter`. **`ChosenTeams`** ([`MatchDayViewModel.kt:96`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L96)): the teams on the
-  confirm step and how they were made.
-- **`DiscardAction`** ([`MatchDayViewModel.kt:99-105`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L99-L105)): what "Discard" in the dialog
+- **`SplitOption`** ([`MatchDayViewModel.kt:105`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L105)): one proposal, its teams in name
+  order plus its `Meter`. **`ChosenTeams`** ([`MatchDayViewModel.kt:108`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L108)): the teams on
+  the confirm step and how they were made.
+- **`DiscardAction`** ([`MatchDayViewModel.kt:111-117`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L111-L117)): what "Discard" in the dialog
   will do, either show another proposal or re-generate. The dialog remembers the action,
   so one dialog serves both.
 
 #### `MatchDayUiState`: everything on screen
 
-**`MatchDayUiState`** ([`MatchDayViewModel.kt:215-245`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L215-L245)) is deliberately flat, one field
+**`MatchDayUiState`** ([`MatchDayViewModel.kt:229-260`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L229-L260)) is deliberately flat, one field
 per thing the organiser can see or change, in the same shape as the original web
 version's screen state. Fields for later steps sit unused until then. Milestone 3 added
 fields for loading, the placement sheet, the date and the stored game (walkthrough 3).
@@ -361,99 +361,99 @@ the balancer runs; `problem` and `notice` are string resource ids; `workingCopy`
 The derived values:
 
 - **`namesById`**, **`ratingsById`**, **`visiblePlayers`**
-  ([`MatchDayViewModel.kt:247-258`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L247-L258)) are worked out on first use with `by lazy`, so a
+  ([`MatchDayViewModel.kt:262-273`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L262-L273)) are worked out on first use with `by lazy`, so a
   state that never needs them never builds them. `visiblePlayers` filters by the search
   text, ignoring case.
-- **`canMakeTeams`** ([`MatchDayViewModel.kt:274`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L274)): at least two ticked. **Both**
+- **`canMakeTeams`** ([`MatchDayViewModel.kt:289`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L289)): at least two ticked. **Both**
   roster buttons unlock at two, as in the original. The balancer needs four, so with two
   or three, Generate shows the engine's own reason ("needs at least 4 players. With
   fewer, make teams manually") rather than sitting greyed out with no explanation.
-- **`canContinue`** ([`MatchDayViewModel.kt:281-284`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L281-L284)): on the generate or manual step,
+- **`canContinue`** ([`MatchDayViewModel.kt:296-299`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L296-L299)): on the generate or manual step,
   not generating, and either the working copy is complete or there's a proposal to take.
 
 #### The class
 
-**`MatchDayViewModel`** ([`MatchDayViewModel.kt:340-347`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L340-L347)) takes the three repositories,
+**`MatchDayViewModel`** ([`MatchDayViewModel.kt:355-362`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L355-L362)) takes the three repositories,
 a `SavedStateHandle`, where to run the balancer (`Dispatchers.Default` by default; tests
 swap in one they control) and a clock. Walkthrough 3 covers the storage side. It
 implements `MatchDayActions`, the interface the screen calls. The state starts empty and
-loading ([`MatchDayViewModel.kt:352`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L352)) until the stored players arrive; `state`
-([`MatchDayViewModel.kt:355`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L355)) is the read-only view. `generateJob`
-([`MatchDayViewModel.kt:371`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L371)) remembers the run in progress so it can be cancelled.
+loading ([`MatchDayViewModel.kt:367`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L367)) until the stored players arrive; `state`
+([`MatchDayViewModel.kt:370`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L370)) is the read-only view. `generateJob`
+([`MatchDayViewModel.kt:386`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L386)) remembers the run in progress so it can be cancelled.
 *Android idea here: see [learning.md](../learning.md#viewmodel-and-stateflow) and [learning.md](../learning.md#a-step-machine-in-one-stateflow).*
 
 #### Roster actions
 
-- **`toggleSelected`** ([`MatchDayViewModel.kt:502-511`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L502-L511)) ticks or unticks. It cancels
+- **`toggleSelected`** ([`MatchDayViewModel.kt:552-561`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L552-L561)) ticks or unticks. It cancels
   any balancer run, because the roster just changed. Unticking also drops the player's
   lock, so it can't quietly return if they're ticked again.
-- **`setSearch`** ([`MatchDayViewModel.kt:514`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L514)) and **`setNewPlayerName`**
-  ([`MatchDayViewModel.kt:517-518`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L517-L518)) store the typed text; the name is cut to 60
+- **`setSearch`** ([`MatchDayViewModel.kt:564`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L564)) and **`setNewPlayerName`**
+  ([`MatchDayViewModel.kt:567-568`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L567-L568)) store the typed text; the name is cut to 60
   characters and any duplicate message clears.
-- **`addPlayer`** ([`MatchDayViewModel.kt:532-543`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L532-L543)) normalises the name, ignores a
+- **`addPlayer`** ([`MatchDayViewModel.kt:582-593`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L582-L593)) normalises the name, ignores a
   blank one, and refuses one already taken, ignoring case, so two "Sam"s can't be
   confused on the pitch. Since milestone 3 it doesn't add anyone straight away: it opens
   "Where do they fit?", so the newcomer is placed in the ranking and saved with a
   sensible starting rating (walkthrough 3).
-- **`generate`** ([`MatchDayViewModel.kt:609`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L609)) runs the balancer.
-  **`makeTeamsManually`** ([`MatchDayViewModel.kt:612-627`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L612-L627)) opens the board with
+- **`generate`** ([`MatchDayViewModel.kt:659`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L659)) runs the balancer.
+  **`makeTeamsManually`** ([`MatchDayViewModel.kt:662-677`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L662-L677)) opens the board with
   everyone in the pool and drops any old proposals.
 
 #### Pick-a-split actions
 
-- **`selectSplit(index)`** ([`MatchDayViewModel.kt:632-640`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L632-L640)) chooses a card. With hand
+- **`selectSplit(index)`** ([`MatchDayViewModel.kt:682-690`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L682-L690)) chooses a card. With hand
   edits it asks first, by setting `discardPrompt`. It ignores taps while generating.
-- **`regenerate`** ([`MatchDayViewModel.kt:643-651`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L643-L651)) runs the balancer again with the
+- **`regenerate`** ([`MatchDayViewModel.kt:693-701`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L693-L701)) runs the balancer again with the
   current locks, asking first if there are edits.
-- **`confirmDiscard`** ([`MatchDayViewModel.kt:654-661`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L654-L661)) drops the edits and does the
-  remembered action. **`dismissDiscard`** ([`MatchDayViewModel.kt:664`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L664)) just closes the
+- **`confirmDiscard`** ([`MatchDayViewModel.kt:704-711`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L704-L711)) drops the edits and does the
+  remembered action. **`dismissDiscard`** ([`MatchDayViewModel.kt:714`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L714)) just closes the
   dialog.
-- **`movePlayer`** ([`MatchDayViewModel.kt:681-696`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L681-L696)) moves one player. The first move
+- **`movePlayer`** ([`MatchDayViewModel.kt:731-746`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L731-L746)) moves one player. The first move
   on a proposal turns it into an `EDITED` working copy, and the meter is recomputed
   straight away. A move that changes nothing is ignored, so there's no EDITED badge for
-  nothing ([`MatchDayViewModel.kt:689`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L689)). **Moving also clears that player's lock**
-  ([`MatchDayViewModel.kt:693`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L693)). That's a deliberate divergence from the original,
-  explained in the KDoc ([`MatchDayViewModel.kt:673-677`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L673-L677)): a lock means "keep them on
+  nothing ([`MatchDayViewModel.kt:739`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L739)). **Moving also clears that player's lock**
+  ([`MatchDayViewModel.kt:743`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L743)). That's a deliberate divergence from the original,
+  explained in the KDoc ([`MatchDayViewModel.kt:723-727`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L723-L727)): a lock means "keep them on
   this side", so after a move it would show a lock that no longer matches where they
   are.
-- **`toggleLock`** ([`MatchDayViewModel.kt:699-701`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L699-L701)) applies `lockAfterTap`, ignored
+- **`toggleLock`** ([`MatchDayViewModel.kt:749-751`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L749-L751)) applies `lockAfterTap`, ignored
   while generating.
-- **`continueToConfirm`** ([`MatchDayViewModel.kt:704-716`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L704-L716)) takes the working copy if
+- **`continueToConfirm`** ([`MatchDayViewModel.kt:754-766`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L754-L766)) takes the working copy if
   there is one, otherwise the chosen proposal, to the confirm step. It closes any open
   dialog.
 
 #### Confirm and back
 
-- **`confirm`** ([`MatchDayViewModel.kt:743-789`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L743-L789)) saves the teams as the pending game
+- **`confirm`** ([`MatchDayViewModel.kt:793-839`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L793-L839)) saves the teams as the pending game
   and goes straight to recording the result (walkthrough 3). The proposals, edits and
   locks are done with, so they're dropped; the ticks stay. **`noticeShown`**
-  ([`MatchDayViewModel.kt:792`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L792)) clears the notice once the snackbar has shown it.
-- **`back`** ([`MatchDayViewModel.kt:807-832`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L807-L832)) goes one step back. From the generate or
+  ([`MatchDayViewModel.kt:845`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L845)) clears the notice once the snackbar has shown it.
+- **`back`** ([`MatchDayViewModel.kt:860-885`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L860-L885)) goes one step back. From the generate or
   manual step it drops edits, proposals and locks, as the original does. From confirm it
   keeps them and returns to the board you came from, manual or generate. From the record
   step it goes to the roster (walkthrough 3).
 
 #### The balancer
 
-**`runBalancer`** ([`MatchDayViewModel.kt:1106-1144`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L1106-L1144)) builds the roster from the ticked
-players and filters the locks to people who are playing ([`MatchDayViewModel.kt:1113`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L1113)),
+**`runBalancer`** ([`MatchDayViewModel.kt:1269-1307`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L1269-L1307)) builds the roster from the ticked
+players and filters the locks to people who are playing ([`MatchDayViewModel.kt:1276`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L1276)),
 a second line of defence. It cancels any earlier run, sets `generating`, and launches a
 coroutine that runs `Balancer.balance(..., k = 3)` on the background dispatcher
-([`MatchDayViewModel.kt:1119-1120`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L1119-L1120)). *Android idea here: see [learning.md](../learning.md#viewmodelscope-and-dispatchersdefault).*
+([`MatchDayViewModel.kt:1282-1283`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L1282-L1283)). *Android idea here: see [learning.md](../learning.md#viewmodelscope-and-dispatchersdefault).*
 
 When it finishes, an `Impossible` sets `problem` and leaves everything else alone, so
 the old proposals stay. A `Splits` result moves to the generate step with fresh
 proposals and no edits. **Surprise:** each team is re-sorted by name
-([`MatchDayViewModel.kt:1128-1131`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L1128-L1131)). The engine lists players by id, which means
+([`MatchDayViewModel.kt:1291-1294`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L1291-L1294)). The engine lists players by id, which means
 nothing to a person; name order is easy to scan and gives nothing away on a shared
 screen.
 
-**`cancelGenerating`** ([`MatchDayViewModel.kt:1146-1150`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L1146-L1150)) cancels the job and clears
+**`cancelGenerating`** ([`MatchDayViewModel.kt:1309-1313`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L1309-L1313)) cancels the job and clears
 `generating`. The balancer's maths never checks for cancellation, so the CPU work runs
 on, but a cancelled coroutine can't publish its result: when `withContext` returns to
 it, it throws instead.
 
-**`Reason.message()`** ([`MatchDayViewModel.kt:1211-1219`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L1211-L1219)) maps each engine refusal to
+**`Reason.message()`** ([`MatchDayViewModel.kt:1374-1382`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L1374-L1382)) maps each engine refusal to
 a sentence. A duplicate id or a lock on an unknown player can't come from these screens,
 so they share "Something went wrong".
 
@@ -462,26 +462,26 @@ so they share "Something went wrong".
 **What it's for:** picking which step to draw, and owning the things that sit on top of
 every step.
 
-- **`MatchDayActions`** ([`MatchDayScreen.kt:36-66`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L36-L66)) is an interface with one function
+- **`MatchDayActions`** ([`MatchDayScreen.kt:40-70`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L40-L70)) is an interface with one function
   per tap. Passing one interface, rather than a dozen lambdas, keeps each step's
-  signature short. **`NoActions`** ([`MatchDayScreen.kt:69-99`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L69-L99)) does nothing, for
+  signature short. **`NoActions`** ([`MatchDayScreen.kt:73-103`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L73-L103)) does nothing, for
   previews.
-- **`MatchDayRoute`** ([`MatchDayScreen.kt:111-119`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L111-L119)) is the only function that knows
+- **`MatchDayRoute`** ([`MatchDayScreen.kt:117-127`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L117-L127)) is the only function that knows
   about the ViewModel. Since milestone 3 it takes the app's container and builds the
   ViewModel through a factory. It collects the state, stopping while the app is in the
   background, and passes the state and the ViewModel (as `MatchDayActions`) down.
   *Android idea here: see [learning.md](../learning.md#state-hoisting).*
-- **`MatchDayScreen`** ([`MatchDayScreen.kt:129-179`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L129-L179)) is stateless. `BackHandler`
-  ([`MatchDayScreen.kt:133`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L133)) makes the phone's back gesture call `back()` on every step
-  except the roster, where back leaves the app as usual. A `LaunchedEffect` keyed on the
-  notice ([`MatchDayScreen.kt:135-143`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L135-L143)) shows each new notice in a snackbar, then
-  reports it shown. The `Scaffold` measures `safeDrawing` insets (status bar, navigation
-  bar, camera cutout and keyboard), and the `when` picks the step
-  ([`MatchDayScreen.kt:147-161`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L147-L161)). Until the stored players load, it draws nothing
-  ([`MatchDayScreen.kt:152`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L152)). The "Where do they fit?" sheet and two dialogs, "Discard
+- **`MatchDayScreen`** ([`MatchDayScreen.kt:139-194`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L139-L194)) is stateless. `BackHandler`
+  ([`MatchDayScreen.kt:148`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L148)) makes the phone's back gesture call `back()` on every step
+  except the roster, where back leaves the app as usual. The shared **`NoticeEffect`**
+  ([`MatchDayScreen.kt:152`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L152)) shows each new notice in a snackbar, then reports it shown
+  by its id (see [walkthrough 4](04-players-history-rankings.md#noticekt-messages-that-show-once)). The `Scaffold` measures `safeDrawing` insets (status
+  bar, navigation bar, camera cutout and keyboard), and the `when` picks the step
+  ([`MatchDayScreen.kt:156-176`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L156-L176)). Until the stored players load, it draws nothing
+  ([`MatchDayScreen.kt:161`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L161)). The "Where do they fit?" sheet and two dialogs, "Discard
   your edits?" and "Discard this unfinished match day?", sit on top when needed
-  ([`MatchDayScreen.kt:163-178`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L163-L178)). *Android idea here: see [learning.md](../learning.md#composable-functions-and-recomposition).*
-- **`DiscardDialog`** ([`MatchDayScreen.kt:188-202`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L188-L202)) is a standard Material
+  ([`MatchDayScreen.kt:178-193`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L178-L193)). *Android idea here: see [learning.md](../learning.md#composable-functions-and-recomposition).*
+- **`DiscardDialog`** ([`MatchDayScreen.kt:203-217`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L203-L217)) is a standard Material
   `AlertDialog` with a question, Cancel and a red Discard. Being standard, TalkBack
   announces it, and back or tapping outside counts as Cancel.
 
@@ -491,23 +491,23 @@ every step.
 make teams.
 
 **`RosterStep`** ([`RosterStep.kt:61-133`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/RosterStep.kt#L61-L133)) puts everything except the buttons in one
-scrolling `LazyColumn` ([`RosterStep.kt:67-109`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/RosterStep.kt#L67-L109)), a list that only builds the rows on
+scrolling `LazyColumn` ([`RosterStep.kt:67-111`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/RosterStep.kt#L67-L111)), a list that only builds the rows on
 screen: the title and count, the search field, the player rows and, last, "+ New
 player", which sits under the list as in the original. Scrolling it all as one means
 even a short screen, such as landscape at a large font size, can reach every part. The
-footer ([`RosterStep.kt:111-131`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/RosterStep.kt#L111-L131)) holds only any problem and the two buttons, "Make
+footer ([`RosterStep.kt:113-131`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/RosterStep.kt#L113-L131)) holds only any problem and the two buttons, "Make
 teams manually" and "Generate teams (n) →" (which reads "Generating…" while it runs), so
 they're always in reach except while the keyboard is open. Both buttons need two ticks.
 
-- **The search field** ([`RosterStep.kt:78-92`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/RosterStep.kt#L78-L92)) uses a real floating label rather than
+- **The search field** ([`RosterStep.kt:80-94`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/RosterStep.kt#L80-L94)) uses a real floating label rather than
   a placeholder, so it stays visible while you type and TalkBack reads it as the field's
   name. The list filters as you type, so the keyboard's Search key only has to close the
-  keyboard, which brings the buttons back ([`RosterStep.kt:86-88`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/RosterStep.kt#L86-L88)).
-- **The rows** use `key = { it.id }` ([`RosterStep.kt:94-102`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/RosterStep.kt#L94-L102)), so a tick stays on the
+  keyboard, which brings the buttons back ([`RosterStep.kt:88-90`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/RosterStep.kt#L88-L90)).
+- **The rows** use `key = { it.id }` ([`RosterStep.kt:96-104`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/RosterStep.kt#L96-L104)), so a tick stays on the
   right person while the search narrows the list. With no matches, a hint suggests
-  adding someone ([`RosterStep.kt:103-105`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/RosterStep.kt#L103-L105)). The list's test tag, **`ROSTER_LIST_TAG`**
+  adding someone ([`RosterStep.kt:105-107`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/RosterStep.kt#L105-L107)). The list's test tag, **`ROSTER_LIST_TAG`**
   ([`RosterStep.kt:48`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/RosterStep.kt#L48)), lets the UI tests find it and scroll it.
-- **"+ New player"** is the list's last item ([`RosterStep.kt:106-108`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/RosterStep.kt#L106-L108)), so you scroll
+- **"+ New player"** is the list's last item ([`RosterStep.kt:108-110`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/RosterStep.kt#L108-L110)), so you scroll
   to the bottom of the roster to add someone. **Surprise:** the header, search field and
   new-player field each have a fixed item key, like the rows. Without one, an item is
   identified by its position, so as a search or an Add changed the rows above, the field
@@ -580,12 +580,12 @@ says.
 ### `ConfirmStep.kt`: "Confirm teams"
 
 **What it's for:** a last look before the game would be saved. **`ConfirmStep`**
-([`ConfirmStep.kt:54-85`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/ConfirmStep.kt#L54-L85)) pins Back and Confirm in its footer. If the teams differ by
+([`ConfirmStep.kt:54-83`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/ConfirmStep.kt#L54-L83)) pins Back and Confirm in its footer. If the teams differ by
 more than one, the button turns amber and reads "Teams uneven (6 v 4) — sure?"
-([`ConfirmStep.kt:69-81`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/ConfirmStep.kt#L69-L81)). It's a nudge, not a lock: tapping it still confirms.
-**`ConfirmSummary`** ([`ConfirmStep.kt:88-117`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/ConfirmStep.kt#L88-L117)) is the scrolling part: the heading with
-a GENERATED, EDITED or MANUAL badge ([`ConfirmStep.kt:102-103`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/ConfirmStep.kt#L102-L103)) and the two teams as
-plain chips. **`Selection.label()`** ([`ConfirmStep.kt:189-193`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/ConfirmStep.kt#L189-L193)) picks the badge word.
+([`ConfirmStep.kt:68-79`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/ConfirmStep.kt#L68-L79)). It's a nudge, not a lock: tapping it still confirms.
+**`ConfirmSummary`** ([`ConfirmStep.kt:86-115`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/ConfirmStep.kt#L86-L115)) is the scrolling part: the heading with
+a GENERATED, EDITED or MANUAL badge ([`ConfirmStep.kt:100-101`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/ConfirmStep.kt#L100-L101)) and the two teams as
+plain chips. **`Selection.label()`** ([`ConfirmStep.kt:187-191`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/ConfirmStep.kt#L187-L191)) picks the badge word.
 Since milestone 3 the step also shows the date and Confirm saves the game; walkthrough 3
 covers both.
 
@@ -593,55 +593,55 @@ covers both.
 
 **What it's for:** the building blocks more than one step uses.
 
-- **Small helpers** ([`TeamComponents.kt:60-79`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L60-L79)): `DisabledAlpha` (Material's 38%),
+- **Small helpers** ([`TeamComponents.kt:62-81`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L62-L81)): `DisabledAlpha` (Material's 38%),
   `MinTouchTarget` (48 dp), `percent()` (0.523 → 52), and `label()` for a `Side` and a
   `Place`.
-- **`StepHeading`** ([`TeamComponents.kt:86-93`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L86-L93)): a step title in the serif face,
+- **`StepHeading`** ([`TeamComponents.kt:88-95`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L88-L95)): a step title in the serif face,
   marked as a heading so TalkBack users can jump between steps. **`ProblemText`**
-  ([`TeamComponents.kt:99-108`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L99-L108)): an error-coloured message in a polite live region,
-  read out as soon as it appears. **`HintText`** ([`TeamComponents.kt:111-114`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L111-L114)):
+  ([`TeamComponents.kt:101-110`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L101-L110)): an error-coloured message in a polite live region,
+  read out as soon as it appears. **`HintText`** ([`TeamComponents.kt:113-116`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L113-L116)):
   smaller muted help text.
-- **`Badge`** ([`TeamComponents.kt:120-135`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L120-L135)): an outlined pill with an uppercase word,
+- **`Badge`** ([`TeamComponents.kt:122-137`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L122-L137)): an outlined pill with an uppercase word,
   for EDITED and the confirm badge.
-- **`TeamColumn`** ([`TeamComponents.kt:148-162`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L148-L162)): a header then one chip per player,
+- **`TeamColumn`** ([`TeamComponents.kt:150-164`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L150-L164)): a header then one chip per player,
   or "—" if empty. The chip is a **slot**, a composable passed in by the caller, so one
   column serves proposals, the manual board and the confirm step without a pile of
   flags.
-- **`PlayerChip`** ([`TeamComponents.kt:190-234`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L190-L234)) is one player, and the most careful
+- **`PlayerChip`** ([`TeamComponents.kt:192-236`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L192-L236)) is one player, and the most careful
   piece of accessibility work in the app. Every chip is one TalkBack stop named
   "Ottoline, Bibs", so the side is spoken even where colour or position would show it
-  ([`TeamComponents.kt:213-218`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L213-L218)). The visible name is hidden from TalkBack so it isn't
-  read twice ([`TeamComponents.kt:226-227`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L226-L227)). A tappable chip is a button at least 48 dp
+  ([`TeamComponents.kt:215-220`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L215-L220)). The visible name is hidden from TalkBack so it isn't
+  read twice ([`TeamComponents.kt:228-229`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L228-L229)). A tappable chip is a button at least 48 dp
   tall whose `onClickLabel` makes TalkBack say "double-tap to move to Non-bibs" instead
   of the generic "double-tap to activate".
-- **`LockToggle`** ([`TeamComponents.kt:244-270`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L244-L270)) is the 🔓/🔒 beside a chip: a separate
+- **`LockToggle`** ([`TeamComponents.kt:246-272`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L246-L272)) is the 🔓/🔒 beside a chip: a separate
   48 dp target, so moving and locking can't be confused. It's a toggle with
-  `Role.Switch` named "Lock Ottoline to Bibs" ([`TeamComponents.kt:251`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L251)); TalkBack adds
+  `Role.Switch` named "Lock Ottoline to Bibs" ([`TeamComponents.kt:253`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L253)); TalkBack adds
   "on" or "off". **Surprise:** emoji can't be tinted, so a locked padlock also sits on
   an accent-tinted circle, and the state shows in colour as well as shape. A disabled
   lock is drawn at 38%.
-- **`MeterLine`** ([`TeamComponents.kt:291-309`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L291-L309)): "Model: 64% Bibs · quality 83%",
+- **`MeterLine`** ([`TeamComponents.kt:293-311`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L293-L311)): "Model: 64% Bibs · quality 83%",
   naming whichever side the model favours, worked out exactly as on the cards so the two
   never disagree by a point. It's a polite live region, so TalkBack reads the new
   numbers after each move. **Surprise:** it's always one `Text`, whose words are simply
-  empty while there's no meter ([`TeamComponents.kt:295-308`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L295-L308)). The line keeps its
+  empty while there's no meter ([`TeamComponents.kt:297-310`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L297-L310)). The line keeps its
   height, so the pinned footer doesn't jump when the first move brings the numbers in,
   and because it's the same node throughout, TalkBack hears one live region change
   rather than a new node appearing. Divergence: quality is a percentage, matching the
   cards, not a decimal like "0.83".
-- **`StepLayout(contentPadding, body, footer)`** ([`TeamComponents.kt:376-429`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L376-L429)) is the
-  frame every step uses. The body is wrapped in a `Box` ([`TeamComponents.kt:411-417`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L411-L417))
+- **`StepLayout(contentPadding, body, footer)`** ([`TeamComponents.kt:426-479`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L426-L479)) is the
+  frame every step uses. The body is wrapped in a `Box` ([`TeamComponents.kt:461-467`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L461-L467))
   with `Modifier.weight(1f)`, which gives it whatever height the footer leaves, so the
   one `LazyColumn` or `verticalScroll` column inside it scrolls in that space.
   `clipToBounds()` stops scrolled content drawing over the footer. Body and footer are
   each marked `isTraversalGroup`, so TalkBack reads the whole body before moving to the
   footer. The divider and footer, a column of controls spaced 10 dp apart, are drawn
-  only while `WindowInsets.isImeVisible` is false ([`TeamComponents.kt:418-427`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L418-L427)): when
+  only while `WindowInsets.isImeVisible` is false ([`TeamComponents.kt:468-477`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L468-L477)): when
   the keyboard opens they hide, and since the Scaffold's padding includes the keyboard,
   the body ends just above it. `isImeVisible` is still marked experimental, hence the
   `@OptIn`. *Android idea here: see [learning.md](../learning.md#modifierweight-and-scrolling-one-part-of-a-screen).*
 - **`ButtonRow`**, **`PrimaryButton`**, **`GhostButton`** and **`BackContinueRow`**
-  ([`TeamComponents.kt:315-374`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L315-L374)): buttons sharing the width equally, in the app's shape
+  ([`TeamComponents.kt:327-424`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L327-L424)): buttons sharing the width equally, in the app's shape
   and 52 dp height, so long labels wrap instead of pushing the other button off screen.
 
 ### The resources
@@ -712,7 +712,7 @@ teams.
 
 **`MatchDayViewModelTest.kt`** (92 tests since milestone 3) drives whole match days on
 the laptop, on in-memory fake repositories. **The setup**
-([`MatchDayViewModelTest.kt:60-73`](../../app/src/test/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModelTest.kt#L60-L73)) gives the ViewModel an unconfined "main"
+([`MatchDayViewModelTest.kt:67-80`](../../app/src/test/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModelTest.kt#L67-L80)) gives the ViewModel an unconfined "main"
 dispatcher, so its coroutine starts at once, and a standard "balancer" dispatcher that
 runs nothing until the test calls `advanceUntilIdle()`. That freezes the ViewModel
 mid-generate, where a test can poke at it. The tests here cover the roster (order,
@@ -726,23 +726,23 @@ answer would be for the wrong people; a tap that changes *the teams on show* is 
 because the new proposals are about to replace them.
 
 - Ticking someone mid-run cancels it, and no proposals ever arrive
-  ([`MatchDayViewModelTest.kt:402-412`](../../app/src/test/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModelTest.kt#L402-L412)).
+  ([`MatchDayViewModelTest.kt:412-422`](../../app/src/test/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModelTest.kt#L412-L422)).
 - Adding a player mid-run cancels it, the stale answer never lands, and the next run
-  includes the newcomer ([`MatchDayViewModelTest.kt:793-808`](../../app/src/test/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModelTest.kt#L793-L808)).
-- Continue while re-generating is ignored ([`MatchDayViewModelTest.kt:761-775`](../../app/src/test/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModelTest.kt#L761-L775)), and so
-  are moving, choosing a card and locking ([`MatchDayViewModelTest.kt:777-791`](../../app/src/test/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModelTest.kt#L777-L791)).
+  includes the newcomer ([`MatchDayViewModelTest.kt:803-818`](../../app/src/test/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModelTest.kt#L803-L818)).
+- Continue while re-generating is ignored ([`MatchDayViewModelTest.kt:771-785`](../../app/src/test/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModelTest.kt#L771-L785)), and so
+  are moving, choosing a card and locking ([`MatchDayViewModelTest.kt:787-801`](../../app/src/test/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModelTest.kt#L787-L801)).
 
-**Why moving a player clears their lock** ([`MatchDayViewModelTest.kt:547-558`](../../app/src/test/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModelTest.kt#L547-L558)). The
+**Why moving a player clears their lock** ([`MatchDayViewModelTest.kt:557-568`](../../app/src/test/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModelTest.kt#L557-L568)). The
 original web version left locks alone when you edited. But a lock means "keep them on
 this side". If Ottoline is locked to the Bibs and you move her to the Non-bibs, the
 original kept the Bibs lock, so the next re-generate would put her straight back, and
 the chip in the Non-bibs column would show a lock that doesn't match. Clearing it keeps
 what the screen shows and what re-generate does in step. The test locks two players,
 moves one, and checks only the other's lock survives. Related tests check that unticking
-drops a lock ([`MatchDayViewModelTest.kt:535-545`](../../app/src/test/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModelTest.kt#L535-L545)), that a stale lock can't make
-Generate fail after ticks change ([`MatchDayViewModelTest.kt:520-533`](../../app/src/test/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModelTest.kt#L520-L533)), and that locks
+drops a lock ([`MatchDayViewModelTest.kt:545-555`](../../app/src/test/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModelTest.kt#L545-L555)), that a stale lock can't make
+Generate fail after ticks change ([`MatchDayViewModelTest.kt:530-543`](../../app/src/test/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModelTest.kt#L530-L543)), and that locks
 which can't be met show the engine's reason and keep the old proposals
-([`MatchDayViewModelTest.kt:560-572`](../../app/src/test/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModelTest.kt#L560-L572)).
+([`MatchDayViewModelTest.kt:570-582`](../../app/src/test/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModelTest.kt#L570-L582)).
 
 **`MatchDayScreenTest.kt`** (7 tests, on a phone) drives the real screens by visible
 text and by the names TalkBack reads ([`MatchDayScreenTest.kt:36-42`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreenTest.kt#L36-L42)). It finds a chip
@@ -751,14 +751,14 @@ proves those names exist. Because the roster list is lazy, a row below the fold 
 exist until it's scrolled to, so `tickFour` scrolls the list itself, found by
 `ROSTER_LIST_TAG`, with `performScrollToNode`, then taps each name and checks it's
 ticked straight away, while the row is certainly still on screen
-([`MatchDayScreenTest.kt:77-88`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreenTest.kt#L77-L88)). Pinned buttons are on screen whenever the keyboard is
-closed, so `tap` just clicks them ([`MatchDayScreenTest.kt:90-96`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreenTest.kt#L90-L96)). It covers: typing
-in the search field shows only the matching player ([`MatchDayScreenTest.kt:119-129`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreenTest.kt#L119-L129));
+([`MatchDayScreenTest.kt:80-91`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreenTest.kt#L80-L91)). Pinned buttons are on screen whenever the keyboard is
+closed, so `tap` just clicks them ([`MatchDayScreenTest.kt:93-99`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreenTest.kt#L93-L99)). It covers: typing
+in the search field shows only the matching player ([`MatchDayScreenTest.kt:122-132`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreenTest.kt#L122-L132));
 generate then move a chip to get EDITED and the meter
-([`MatchDayScreenTest.kt:131-135`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreenTest.kt#L131-L135)); the discard dialog's Cancel and Discard
-([`MatchDayScreenTest.kt:137-150`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreenTest.kt#L137-L150)); the manual board through to confirm
-([`MatchDayScreenTest.kt:152-179`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreenTest.kt#L152-L179)); the amber uneven button still confirming
-([`MatchDayScreenTest.kt:181-196`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreenTest.kt#L181-L196)); and, since milestone 3, placing a new player and a
+([`MatchDayScreenTest.kt:134-138`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreenTest.kt#L134-L138)); the discard dialog's Cancel and Discard
+([`MatchDayScreenTest.kt:140-153`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreenTest.kt#L140-L153)); the manual board through to confirm
+([`MatchDayScreenTest.kt:155-182`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreenTest.kt#L155-L182)); the amber uneven button still confirming
+([`MatchDayScreenTest.kt:184-199`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreenTest.kt#L184-L199)); and, since milestone 3, placing a new player and a
 whole match day through to the rating movement. It waits up to five seconds for results,
 because the balancer runs on a real thread the test rule doesn't track.
 
