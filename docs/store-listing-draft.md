@@ -11,7 +11,7 @@ TeamBayes
 
 Fair five-a-side teams from how everyone really plays. Works fully offline.
 
-(73 characters. Alternative: "Pick balanced five-a-side teams and track who's in form. No account, no internet.")
+(75 characters, counted by script. Alternative, 69 characters: "Pick balanced 5-a-side teams and track form. No account, no internet.")
 
 ## Full description
 
@@ -34,12 +34,13 @@ and losses, goals and recent form. Each player has a page with a chart of how th
 has changed.
 
 **Yours to keep**
-- Everything stays on your phone. No account, no sign-up, no ads, no internet needed.
+- Your players and games are kept on your phone, and the app never sends them anywhere. No account, no sign-up, no ads, no internet needed.
 - Correct a past score or delete a game and all ratings update to match.
 - Save a backup file whenever you like (to your phone, a memory card or a drive app) and
-  restore it on a new phone. Restoring can be undone.
+  restore it on a new phone. A restore keeps a copy of what was there, so you can undo it
+  until you choose to keep the restored data.
 
-TeamBayes asks for no permissions. It is free and the code is open: <your repo link here>.
+TeamBayes asks for no permissions you have to grant: no internet, contacts, location, camera or storage access. It is free and the code is open: <your repo link here>.
 
 ## Other fields
 

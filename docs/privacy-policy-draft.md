@@ -9,17 +9,25 @@
 
 ## The short version
 
-TeamBayes keeps everything on your phone. It has no accounts, no analytics, no adverts
-and no internet access. The people who make TeamBayes never see your data, because it
-never leaves your phone.
+TeamBayes keeps your players and games on your phone. It has no accounts, no analytics,
+no adverts and no internet access, and the app never sends your data anywhere. Data
+leaves the phone only as a backup file that you choose to save, to a place that you
+choose (which could be a folder that syncs to the cloud). The people who make TeamBayes
+never see your data.
 
 ## What the app stores
 
 Only what you type in:
 
-- the names of the players you add,
-- the games you record: the date, who played on each team, goals and the result,
-- settings needed to show the app (for example, which screen you were on when you left).
+- the names of the players you add, each player's starting skill and whether they are
+  active,
+- the games you record: the date, who played on each team, goals and the result, including
+  a game still waiting for its result.
+
+The app has no settings of its own. While it is open, Android may keep a temporary note of
+which screen you were on, so it can come back after a rotation or a pause; that is
+Android's, is not kept long-term, and holds no player data beyond what you have typed on
+that screen.
 
 This is stored in the app's private storage on your phone. Other apps can't read it.
 Players' names are personal information about other people, so please use names you are
@@ -30,7 +38,8 @@ happy to keep.
 - It has no permission to use the internet, and makes no network connections.
 - It has no account or login.
 - It contains no analytics, advertising or crash-reporting tools.
-- It doesn't read your contacts, location, photos, camera, microphone or anything else.
+- It doesn't read your contacts, location, photos, camera or microphone, or any other
+  file, except a backup file that you choose to restore.
 - It doesn't share or sell any data, because it never has any to send.
 
 ## Backup files

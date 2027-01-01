@@ -7,17 +7,38 @@ commands.
 Google changes its rules now and then. Where this file describes Play Console, trust the
 screen over this page.
 
+> ## ⚠️ READ THIS FIRST: your own phone can't simply be updated to the Play version
+>
+> **The copy of TeamBayes on your phone (the one you installed yourself, with your group's
+> real games in it) has a different signature from the copy Google Play delivers.** Android
+> refuses to install one over the other. You must **uninstall first, and uninstalling
+> deletes every player and every game on the phone.**
+>
+> **Before you ever install from Play on the phone that holds your real games:**
+> 1. On that phone open **Players → Back up & restore → Back up to a file.**
+> 2. **Copy the file off the phone** (to your computer or a drive), then check it is real:
+>    restore it on a spare phone or an emulator and look at the players and History.
+> 3. Only then uninstall TeamBayes from the real phone.
+> 4. Install from Play, open it, choose **Restore from a backup** and pick the file.
+>
+> The same applies every time you switch between a self-installed build and a Play build,
+> in either direction. Updates *within* Play are fine and keep your data.
+
 ## Before you start
 
-- [ ] A computer with this repo, JDK 21 and the Android SDK set up (the same as for
-      normal builds: see the README).
+- [ ] A computer with this repo, JDK 21 and the Android SDK set up (see the README).
 - [ ] A Google account you are happy to keep for this app for years.
-- [ ] A phone or an emulator that is **not** the phone holding your group's real games.
+- [ ] A spare phone or an emulator, **not** the phone holding your real games.
+- [ ] **Decide what kind of Play developer account you will use, now.** A new *personal*
+      account must run a closed test with a number of testers for a number of days before it
+      can publish to everyone (see "Testing tracks", last section: it was 12 testers for 14
+      days when this was written). That takes weeks to arrange, so decide early whether to
+      recruit testers or use an organisation account. Confirm the current rule in Play Console.
 
 ## 1. Make your upload key, once **(you)**
 
-Every update you ever publish is signed with this key. Make it once and back it up
-(step 8). Run this **outside the repo**, for example in your home folder:
+Every update you ever publish is signed with this key. Run this **outside the repo**, for
+example in your home folder:
 
 ```sh
 keytool -genkeypair -v -keystore ~/teambayes-upload.jks -alias teambayes-upload \
@@ -25,18 +46,37 @@ keytool -genkeypair -v -keystore ~/teambayes-upload.jks -alias teambayes-upload 
 ```
 
 - `-keystore`: the file that holds the key. Never put it in the repo.
-- `-alias`: the key's name inside that file. You need it again in step 2.
+- `-alias`: the key's name inside that file. You need it again in step 4.
 - `-validity 10000`: days until it expires (about 27 years). Google needs it to last past
   2033, so don't shorten it.
 
-`keytool` asks for a keystore password (save it in a password manager), some certificate
-details (nobody checks them; press Enter to skip, or use "TeamBayes"), and a key
-password (Enter reuses the keystore password).
+What `keytool` asks (checked on JDK 21): **Enter keystore password**, **Re-enter new
+password**, then six certificate questions (name, unit, organisation, city, state, country;
+nobody checks them, press Enter to skip or use "TeamBayes"), then **Is CN=... correct?**
+Type `yes`. **It does not ask for a separate key password.** Current JDKs make a PKCS12
+keystore, where the key uses the keystore password. So in step 4 `keyPassword` is the same
+as `storePassword`, unless your `keytool` really did ask for a second one.
 
-- [ ] Key file made, outside the repo.
-- [ ] Password(s) saved in a password manager.
+Then lock the file down so other accounts on the computer can't read it:
 
-## 2. Tell the build where the key is **(you)**
+```sh
+chmod 600 ~/teambayes-upload.jks
+```
+
+- [ ] Key file made, outside the repo, with `chmod 600`.
+
+## 2. Back up the key now, before you use it **(you)**
+
+- [ ] Copy `teambayes-upload.jks` **and its password** to at least two places you trust (for
+      instance a password manager that takes attachments, plus an encrypted USB stick).
+      Never the repo, a public folder or plain email.
+
+If the key is lost, Play Console has an upload-key reset, but it is slower than it sounds:
+it only exists once Play App Signing is on (step 9), needs a **new** key and an exported
+certificate from it, and takes a couple of days. *Check the exact steps in Play Console
+under App integrity.* Avoiding that is why you back the key up now.
+
+## 3. Tell the build where the key is **(you)**
 
 Create or open `~/.gradle/gradle.properties` (in your home folder, not the repo). Add:
 
@@ -44,124 +84,167 @@ Create or open `~/.gradle/gradle.properties` (in your home folder, not the repo)
 teambayes.signing.storeFile=/full/path/to/teambayes-upload.jks
 teambayes.signing.storePassword=the keystore password
 teambayes.signing.keyAlias=teambayes-upload
-teambayes.signing.keyPassword=the key password
+teambayes.signing.keyPassword=the same password (see step 1)
 ```
 
-Never put these four lines in a file inside the repo. (`.gitignore` also blocks `*.jks`,
-`*.keystore`, `*.p12` and `keystore.properties` as a backstop.) For a one-off you can pass
-them on the command line instead: `-Pteambayes.signing.storeFile=...` and so on.
+Then `chmod 600 ~/.gradle/gradle.properties`. **Any Gradle build you run on this computer
+can read this file**, so only build projects you trust here.
 
-- [ ] Four properties set in the user-level file.
+Things that trip people up in a `.properties` file:
 
-## 3. Pick the version
+- Write the **full path**. `~` is not expanded by Java (the TeamBayes build expands a leading
+  `~/` for you, but write it in full anyway so it matches what you see in a terminal).
+- A backslash is an escape character: on Windows write `C:\\keys\\upload.jks` (doubled) or
+  use forward slashes.
+- A **space at the end of a line is part of the value**, and the build refuses one. Don't
+  leave any after the password.
+
+**Never put the passwords on the command line** (no `-Pteambayes.signing.storePassword=...`):
+they would stay in your shell history and show in the process list. Never put these lines
+in a file inside the repo: the build refuses if it finds `teambayes.signing.` in the repo's
+own `gradle.properties` or `local.properties`. (`.gitignore` also blocks `*.jks`,
+`*.keystore`, `*.p12`, `*.pfx`, `*.pk8`, `*.pem` and `keystore.properties`.) If you must
+override for one run, use an environment variable for that run only, for example
+`ORG_GRADLE_PROJECT_teambayes.signing.storePassword=... ./gradlew ...` typed from a script
+that isn't kept in the repo, not typed into the shell history.
+
+If you set some of the four properties but not all, the build stops at once and names the
+missing ones. With none set you get unsigned builds, which is fine for checking.
+
+- [ ] Four properties set in the user-level file, file mode 600.
+
+## 4. Pick the version
 
 The version is one line near the top of `app/build.gradle.kts`: `appVersionName`, as
-`major.minor.patch` (for example `0.1.0`). The build works out `versionCode` itself:
-`major * 10000 + minor * 100 + patch`, so 0.1.0 is 100, 0.1.1 is 101 and 0.2.0 is 200.
+`major.minor.patch` (for example `0.1.0`): three plain numbers, no leading zeros. The build
+works out `versionCode` itself: `major * 10000 + minor * 100 + patch`, so 0.1.0 is 100,
+0.1.1 is 101 and 0.2.0 is 200. Minor and patch must each be 0 to 99, and `0.0.0` is
+refused (Play rejects code 0). The build says what's wrong if the name doesn't fit.
 
 Play rejects an upload whose `versionCode` isn't higher than every earlier upload, and a
 phone refuses to install a lower one over a higher one. **So for every upload, raise
-`appVersionName`, even for a fix.** Minor and patch must stay below 100 (the build checks).
+`appVersionName`, even for a fix.** Commit the bump.
 
 - [ ] `appVersionName` raised since the last upload (skip for the very first upload).
 
-## 4. Build and check the bundle
+## 5. Build and check
 
 ```sh
-./gradlew test :app:lintRelease
-./gradlew :app:bundleRelease
+./gradlew test :app:check :app:lintRelease
+./gradlew :app:assembleRelease
 ```
 
-The bundle is `app/build/outputs/bundle/release/teambayes-<version>-release.aab`. Without
-the four properties `bundleRelease` stops at once and names the missing ones. (A plain
-`./gradlew :app:assembleRelease` without the key makes `...-release-unsigned.apk`, which
-can't be installed; with the key it makes an installable signed `...-release.apk`.)
+`check` runs the permission guard for the debug build, the release build **and** the test
+APK. The guard fails the build if the app asks for any permission beyond the one AndroidX
+adds for itself (`DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, named after the app and giving
+nothing to anyone else). The test APK, which is never shipped, may ask only for
+`REORDER_TASKS`.
 
-The build also refuses to produce an app that asks for any Android permission beyond
-the one AndroidX adds for itself (`DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, which is
-named after the app and gives nothing to anyone else). The test APK, which is never
-shipped, may ask only for `REORDER_TASKS`.
+The signed APK is `app/build/outputs/apk/release/teambayes-<version>-release.apk`. (Without
+the key you get `...-release-unsigned.apk`, which can't be installed.)
 
-- [ ] Tests and lint pass.
-- [ ] `.aab` built.
+- [ ] Tests, `check` and lint pass.
+- [ ] Signed release APK built.
 
-## 5. Smoke-test the release build on a spare phone or emulator
+## 6. Smoke-test the signed APK, before building the bundle
 
 R8 shrinks and renames code, which can break things that tests on the debug build never
-see. Every release should get this short run, because tests can't fully replace it:
+see, and tests can't fully replace a run on a real build.
 
-1. Build the signed APK: `./gradlew :app:assembleRelease` (with the key set).
-2. Install it on an emulator or spare phone (`adb install`). If a debug build is there,
-   uninstall it first: the signatures differ. **Check which device `adb` is talking to**
-   (`adb devices`, then `adb -s <serial> ...`) so you never touch the phone with real games.
+1. Use a spare phone or an emulator. **Check which device `adb` is talking to** (`adb devices`,
+   then `adb -s <serial> ...` on every command) so you never touch the phone with real games.
+2. If a debug build or a Play-installed copy is there, uninstall it first (the signatures differ).
+   Install: `adb -s <serial> install app/build/outputs/apk/release/teambayes-<version>-release.apk`.
 3. Walk through: first run (add players, rank them); a full match day (tick, generate, pick,
    confirm, record goals, finish, read the Skill changes); close the app from the recents
    screen mid-game and reopen (the unfinished game comes back); Rankings; Players (rename,
    deactivate, open a player's page and its chart); History (edit a score, delete a game);
    Back up & restore (save a file, restore it, undo); rotate the phone on match day.
-4. For an update, also install the new build **over** the old one (`adb install -r`) with
-   some data in it, and check the data is still there.
-5. Confirm there is no "Load sample players" button (debug builds only), and
-   `aapt2 dump permissions <apk>` lists only the app's own `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`.
-6. Watch `adb logcat` for crashes and `ClassNotFoundException`, `NoSuchMethodError` or
-   serialization errors.
+4. **For an update, also the upgrade test.** Install the previous release's **locally signed
+   APK** (you kept it, see the list below), make some data (players, a finished game, an
+   unfinished game with a goal), then install the new APK over it with
+   `adb -s <serial> install -r <new apk>`. Check the data is still there. This must use two
+   local APKs on a spare device: a copy installed from Play is signed by Google's key, so
+   a locally signed APK won't install over it.
+5. Confirm there is no "Load sample players" button (debug builds only) and that the
+   permissions list is only the app's own one:
+   `$ANDROID_HOME/build-tools/<version>/aapt2 dump permissions <apk>`.
+6. Watch `adb -s <serial> logcat` for crashes and `ClassNotFoundException`,
+   `NoSuchMethodError` or serialization errors.
 
-`docs/decisions.md` (the "R8" entries) records what this run found for version 0.1.0.
+`docs/decisions.md` (the R8 entries) records what this found for the versions so far.
 
-- [ ] Smoke test done on the release build, with the key you will upload with.
+- [ ] Smoke test done on the signed release APK.
 
-## 6. Set up Play Console **(you)**
+## 7. Build the bundle and keep what you'll need later
 
-1. Sign up at play.google.com/console as a developer (a one-off fee, and identity
-   verification).
-2. Create the app: name **TeamBayes**, default language, **App** (not game), **Free**.
-3. **Play App Signing**: keep the default. Google holds the real signing key; yours is
-   only the *upload* key.
-4. Fill in the sections Play Console lists under "Set up your app" (step 7).
-5. Upload the `.aab` to a testing track (step 9).
+```sh
+./gradlew :app:bundleRelease
+```
 
-## 7. What Play needs that the repo can't supply **(you)**
+The bundle is `app/build/outputs/bundle/release/teambayes-<version>-release.aab`. Before
+any compiling it stops with a plain message if the key isn't set up.
+
+**Keep, for every release you ship:**
+
+- [ ] a git tag for the exact source (`git tag v0.1.0 && git push origin v0.1.0`);
+- [ ] the signed APK, for the next upgrade test;
+- [ ] `app/build/outputs/mapping/release/mapping.txt`, **copied somewhere safe under the
+      version's name**: the next build overwrites it, and it is the only way to turn a
+      shrunk stack trace back into readable names. (The bundle also carries one for Play
+      Console; keep your own anyway.)
+
+## 8. Play Console: what it needs that the repo can't supply **(you)**
 
 Drafts of the words are in [docs/store-listing-draft.md](store-listing-draft.md) and
 [docs/privacy-policy-draft.md](privacy-policy-draft.md). Edit them before use.
 
-- [ ] **App icon**, 512 × 512 PNG. (The repo has only the launcher icon inside the app.)
-- [ ] **Feature graphic**, 1024 × 500 PNG or JPEG.
+- [ ] **App icon**, 512 × 512 PNG, and a **feature graphic**, 1024 × 500. (The repo has
+      only the launcher icon inside the app.)
 - [ ] **Phone screenshots**, at least two (Play's limits change: check the form). Take them
       from the release build with invented names, never real players.
 - [ ] **Short description** (80 characters at most) and **full description**: drafts ready.
-- [ ] **Privacy policy URL**: Play wants a public web page. Publish the policy draft
-      somewhere you control (GitHub Pages or the file viewed on GitHub both work) and paste
-      its address. Put a real contact address in it first.
-- [ ] **Data safety form**. For this app the answers are:
+- [ ] **Privacy policy**: Play wants a public web address.
+      1. Copy `docs/privacy-policy-draft.md` to `docs/privacy-policy.md` and edit the copy:
+         remove the DRAFT heading and the "Draft" note at the top, fill in the date, and
+         put in a contact address. **Anything you commit to this public repo stays in its
+         history for good,** so use an address you're happy to publish, or host the policy
+         on a page outside the repo instead.
+      2. Publish that final file (GitHub Pages, or the file viewed on GitHub) and paste its
+         address into Play Console. **Link the final file, not the draft.**
+- [ ] **Data safety form.** For this app:
       - Does the app collect or share any of the required user data types? **No.**
-      - Is all user data encrypted in transit? Not applicable: the app has no network
-        permission and sends nothing. (If the form forces an answer, say the app does not
-        collect or transmit data.)
-      - Can users ask for their data to be deleted? Everything lives on the phone; uninstalling
-        the app deletes it. Backup files the user saved are theirs to delete.
-      Re-read each question; if one seems to conflict with this, the question probably
-      means something else. Re-check rather than guess.
+      - Play Console only asks the follow-ups (is data encrypted in transit? can users
+        ask for deletion?) if you answer **Yes** to collection. With "No" they don't appear.
+        If they do appear, re-check the first answer rather than guessing.
 - [ ] **Content rating** questionnaire: no violence, no user-to-user sharing, no purchases,
       no location. It should come out suitable for everyone.
-- [ ] **Target audience**: adults or general. Don't pick children; it triggers extra rules.
+- [ ] **Target audience**: Play Console shows age-group tick-boxes, not a "general" option.
+      Tick **18 and over**, and none of the under-13 groups (those bring extra Families
+      policy rules).
 - [ ] **Ads**: none. **App access**: no login needed. **News, government, financial,
       health**: all "no".
-- [ ] **Contact details**: an email (shown publicly on the listing).
+- [ ] **Contact email** (shown publicly on the listing).
+- [ ] **Target API level.** The app targets Android 17 (API 37). Confirm in Play Console that
+      this level is accepted for production uploads.
 
-## 8. Back up the key **(you)**
+## 9. Set up the app in Play Console **(you)**
 
-- [ ] Copy `teambayes-upload.jks` **and both passwords** to at least two places you trust
-      (for instance a password manager that takes attachments, plus an encrypted USB stick).
-      Never the repo, a public folder or plain email.
+1. Sign up at play.google.com/console as a developer (a one-off fee, identity verification).
+   Personal vs organisation: see the note at the top.
+2. Create the app: name **TeamBayes**, default language, **App** (not game), **Free**.
+3. **Play App Signing**: keep the default. Google holds the real signing key; yours is
+   only the *upload* key.
+4. Fill in the sections above, then upload the `.aab` to **Internal testing**.
 
-If the key is lost or leaked, Play Console has a "Request upload key reset" option under
-App signing, so it isn't fatal, but it's a delay you can avoid.
+## 10. Testing tracks and the closed-test rule **(you)**
 
-## 9. Testing tracks and the closed-test rule **(you)**
+> **Before the first internal test on your own phone, back up and restore as described in
+> the box at the top.** Installing from Play over your self-installed copy is impossible
+> without uninstalling, which deletes your games.
 
 - **Internal testing**: up to 100 testers you list by email, live within minutes, no
-  review. Best first stop.
+  review. Best first stop. Try it on a spare phone first.
 - **Closed testing**: a wider invited group.
 - **Production**: everyone, after Google's review.
 
@@ -172,17 +255,33 @@ after 13 November 2023 must run a **closed test with at least 12 testers opted i
 continuously for 14 days** before they can apply for production access. **Confirm the
 current numbers in Play Console before you plan around them**: the rule has changed before
 and may apply differently to you (for instance, organisation accounts are treated
-differently). Recruit testers early; the 14 days can't be shortened.
+differently). Recruit testers early; the days can't be shortened.
 
-- [ ] Internal test passed on a real phone.
+- [ ] Internal test passed on a spare phone.
+- [ ] Your real phone's games backed up, copied off and checked (box at the top).
 - [ ] Closed test run for the period Play Console currently asks for.
 - [ ] Applied for production.
 
+## Every later upload
+
+1. Raise `appVersionName` (step 4) and repeat steps 5 to 8.
+2. The upgrade test in step 6 uses your kept APK of the previous release.
+3. **On your real phone: Back up to a file before you switch between a self-installed build
+   and a Play build** (box at the top). Plain Play-to-Play updates keep your data and need
+   no backup, but a backup now and then is a good habit anyway.
+
 ## What the build checks for you
 
-- No permission beyond AndroidX's own (`verifyAllowedPermissions`, for every variant and
-  for the test APK), so an accidental `INTERNET` fails the build.
+- No permission beyond AndroidX's own, for every variant and for the test APK, through
+  `check` (so an accidental `INTERNET` fails the build).
+- Half-set signing properties, a missing keystore file, a bad version name, and signing
+  details inside the repo's own property files all stop the build with a plain message.
 - Targets Android 17 (API 37), minimum Android 8 (API 26). Not debuggable.
-- The bundled SQLite library ships for all four ABIs, all 16 KB-page aligned (checked with
-  `zipalign -P 16`).
+- **16 KB pages:** the bundled SQLite library (`libsqliteJni.so`) and
+  `libandroidx.graphics.path.so` were checked by reading their ELF headers: every LOAD
+  segment is aligned to 0x4000 (16 KB) in both 64-bit builds (arm64-v8a and x86_64). The
+  32-bit builds aren't subject to the rule. Re-check after upgrading those libraries: read
+  the ELF LOAD alignment, use Android Studio's APK Analyzer, or look at the 16 KB checks in
+  Play Console's bundle explorer. (`zipalign -P 16` checks something else: where the files
+  sit inside the zip.)
 - The release is shrunk with R8 and needs no keep rules of its own; see the decisions log.
