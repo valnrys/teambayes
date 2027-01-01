@@ -88,6 +88,18 @@ def normalise_name(name):
     return "".join(out)
 
 
+def has_control_character(s):
+    """The phone refuses a name with an ISO control character (Kotlin's Character.isISOControl:
+    U+0000-U+001F and U+007F-U+009F) left after tidying."""
+    return any(ord(ch) <= 0x1F or 0x7F <= ord(ch) <= 0x9F for ch in s)
+
+
+def has_lone_surrogate(s):
+    """Half of a character outside the basic range (JSON can carry one as a \\u escape). The
+    phone's reader refuses it, and it can't even be written as UTF-8."""
+    return any(0xD800 <= ord(ch) <= 0xDFFF for ch in s)
+
+
 def utf16_length(s):
     """Kotlin's String.length counts UTF-16 units, so we do too."""
     return len(s.encode("utf-16-le")) // 2
@@ -223,8 +235,14 @@ def convert(dump, zone_name, now, default_mu=DEFAULT_MU, mu_overrides=None):
         name = normalise_name(_field(row, "name", str, what))
         if not name:
             raise ConvertError(f"{what} has a blank name.")
+        if has_lone_surrogate(name):
+            raise ConvertError(f"{what} has a name with half a character in it (a broken emoji, say). "
+                               "Fix the name in the web version first.")
         if utf16_length(name) > MAX_NAME_LENGTH:
             raise ConvertError(f"{what} has a name longer than {MAX_NAME_LENGTH} characters.")
+        if has_control_character(name):
+            raise ConvertError(f"{what} has a name with a control character in it (an invisible code, "
+                               "such as a bell or a null). Fix the name in the web version first.")
         key = name.lower()
         if key in names:
             raise ConvertError(

@@ -150,6 +150,82 @@ class GoldenTest(Base):
         self.assertEqual(got, want)
 
 
+def shared_rules():
+    return json.loads((TESTDATA / "shared-rules.json").read_text(encoding="ascii"))
+
+
+class SharedRulesTest(Base):
+    """testdata/shared-rules.json lists inputs the phone's reader refuses or accepts; the
+    phone's SharedRulesTest.kt reads the same table, so the two sets of rules can't drift
+    apart silently. An error names the row by id, never by name."""
+
+    def test_the_phone_tests_use_an_identical_copy(self):
+        copy_ = HERE.parents[1] / "app/src/test/resources/backup/shared-rules.json"
+        self.assertEqual(copy_.read_bytes(), (TESTDATA / "shared-rules.json").read_bytes())
+
+    def one_player(self, name):
+        return {**small_dump(), "social_players": [player(1, name), player(2, "Bramwell")]}
+
+    def test_bad_names_are_refused_naming_the_row_by_id(self):
+        for name in shared_rules()["badNames"]:
+            with self.subTest(name=ascii(name)):
+                msg = self.error_of(self.one_player(name))
+                self.assertIn("p-1", msg)
+                if name.strip():
+                    self.assertNotIn(name, msg)
+
+    def test_good_names_are_accepted(self):
+        for name in shared_rules()["goodNames"]:
+            with self.subTest(name=ascii(name)):
+                run_convert(self.one_player(name))
+
+    def test_duplicate_pairs_are_refused_and_distinct_pairs_accepted(self):
+        rules = shared_rules()
+        for first, second in rules["duplicateNamePairs"]:
+            with self.subTest(pair=ascii((first, second))):
+                d = {**small_dump(), "social_players": [player(1, first), player(2, second)]}
+                self.assertIn("same name", self.error_of(d))
+        for first, second in rules["distinctNamePairs"]:
+            with self.subTest(pair=ascii((first, second))):
+                run_convert({**small_dump(), "social_players": [player(1, first), player(2, second)]})
+
+    def test_ids(self):
+        rules = shared_rules()
+        for pid in rules["badIds"]:
+            with self.subTest(id=pid):
+                d = small_dump()
+                d["social_players"][0]["id"] = pid
+                d["social_appearances"][0]["player_id"] = pid
+                self.assertIn("id the phone would refuse", self.error_of(d))
+                g = small_dump()
+                g["social_games"][0]["id"] = pid
+                for a in g["social_appearances"]:
+                    a["game_id"] = pid
+                self.assertIn("id the phone would refuse", self.error_of(g))
+        for pid in rules["goodIds"]:
+            with self.subTest(id=pid):
+                d = small_dump()
+                d["social_players"][0]["id"] = pid
+                d["social_appearances"][0]["player_id"] = pid
+                run_convert(d)
+
+    def test_goals_scores_and_starting_values(self):
+        rules = shared_rules()
+        for goals in rules["badGoals"]:
+            with self.subTest(goals=goals):
+                d = small_dump()
+                d["social_appearances"][0]["goals"] = goals
+                self.assertIn("goals outside", self.error_of(d))
+        for score in rules["badScores"]:
+            with self.subTest(score=score):
+                d = small_dump()
+                d["social_games"][0]["score_a"], d["social_games"][0]["score_b"] = score, 0
+                self.assertIn("score outside", self.error_of(d))
+        for mu in rules["badStartingMu"]:
+            with self.subTest(mu=mu):
+                self.assertIn("between", self.error_of(small_dump(), default_mu=mu))
+
+
 class GitIgnoreTest(unittest.TestCase):
     """The .gitignore is the second net under real data: every real-data name the
     README mentions is ignored wherever it lands, and the invented test data isn't."""

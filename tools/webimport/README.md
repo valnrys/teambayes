@@ -150,6 +150,11 @@ cp tools/webimport/testdata/expected-backup.json tools/webimport/testdata/expect
 tools/fixtures/.venv/bin/python tools/fixtures/generate_webimport.py
 ```
 
+`testdata/shared-rules.json` lists names, ids and numbers that the converter and the
+phone's backup reader must both refuse (or both accept). Both sides' tests read it, so
+the rules can't drift apart quietly. If a rule changes, change it here and copy the file
+to `app/src/test/resources/backup/`; a Python test checks the copy is identical.
+
 (`--test` lets the tool read and write under `tools/webimport/testdata/` only.)
 The last line needs the environment in `tools/fixtures/README.md`. It writes the
 openskill reference ratings to `app/src/test/resources/fixtures/webimport-replay.json`.
