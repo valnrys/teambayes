@@ -86,8 +86,13 @@ class GoldenTest(Base):
                              (TESTDATA / "expected-backup.json").read_text(encoding="utf-8"))
             self.assertEqual(Path(d, "reference-tallies.json").read_text(encoding="utf-8"),
                              (TESTDATA / "expected-reference-tallies.json").read_text(encoding="utf-8"))
-            self.assertIn("Converted 7 players and 5 games.", err)
-            self.assertIn("pending game on 2026-12-16", err)
+            self.assertIn("Converted 14 players and 27 games.", err)
+            self.assertIn("pending game on 2026-12-23", err)
+            self.assertIn("has no winner", err)
+            self.assertIn("only one side's score", err)
+            self.assertIn("one team has no players", err)
+            self.assertIn("that game isn't in the dump", err)
+            self.assertIn("Skipped 8 row(s). Nudged 1 same-day tie(s).", err)
             self.assertIn("Hyacinth", err)
 
     def test_keys_in_order_and_source_and_uuids_carry_through(self):
@@ -96,7 +101,7 @@ class GoldenTest(Base):
         g = backup["games"][0]
         self.assertEqual(list(g), ["id", "playedAt", "createdAt", "selection", "source", "winner",
                                    "score", "bibs", "nonBibs"])
-        self.assertEqual([x["source"] for x in backup["games"]], ["import", "import", "import", "app", "app"])
+        self.assertEqual([x["source"] for x in backup["games"]], ["import"] * 17 + ["app"] * 10)
         web = {p["id"] for p in invented()["social_players"]}
         self.assertEqual({p["id"] for p in backup["players"]}, web)
 
@@ -106,10 +111,80 @@ class GoldenTest(Base):
                          (TESTDATA / "expected-reference-tallies.json").read_text(encoding="utf-8"))
 
     def test_tallies_hand_checked(self):
+        # Hyacinth joined late: 3 December (her side lost), 10 December (her side won, though the
+        # score says otherwise: the winner decides) and 17 December (a draw).
         p, g, _ = convert.convert(invented(), ZONE, NOW)
-        t = convert.reference_tallies(p, g)["0b1f7c52-1111-4a10-8a01-000000000001"]
-        self.assertEqual(t, {"games": 5, "wins": 4, "draws": 1, "losses": 0, "goals": 6,
-                             "form": ["w", "w", "w", "w", "d"]})
+        t = convert.reference_tallies(p, g)
+        self.assertEqual(t["0b1f7c52-1111-4a10-8a01-000000000012"],
+                         {"games": 3, "wins": 1, "draws": 1, "losses": 1, "goals": 0, "form": ["l", "w", "d"]})
+        # Marguerite plays once, and won.
+        self.assertEqual(t["0b1f7c52-1111-4a10-8a01-000000000013"],
+                         {"games": 1, "wins": 1, "draws": 0, "losses": 0, "goals": 0, "form": ["w"]})
+        # Tobias never plays (his only line-up is in a pending game).
+        self.assertEqual(t["0b1f7c52-1111-4a10-8a01-000000000014"],
+                         {"games": 0, "wins": 0, "draws": 0, "losses": 0, "goals": 0, "form": []})
+
+    def test_tallies_match_a_plain_recount_of_the_raw_dump(self):
+        dump = invented()
+        ok = {g["id"]: g for g in dump["social_games"]
+              if g["status"] == "final" and g["winner"] and (g["score_a"] is None) == (g["score_b"] is None)}
+        known = {p["id"] for p in dump["social_players"]}
+        lines = {}
+        for a in dump["social_appearances"]:
+            if a["game_id"] in ok and a["player_id"] in known:
+                lines.setdefault(a["game_id"], []).append(a)
+        want = {pid: [0, 0, 0, 0, 0] for pid in known}
+        for gid, apps in lines.items():
+            if {a["team"] for a in apps} != {"a", "b"}:
+                continue  # a team with nobody in it is skipped
+            for a in apps:
+                w = ok[gid]["winner"]
+                r = want[a["player_id"]]
+                r[0] += 1
+                r[4] += a["goals"] or 0
+                r[2 if w == "draw" else (1 if w == a["team"] else 3)] += 1
+        p, g, _ = convert.convert(invented(), ZONE, NOW)
+        got = {k: [v["games"], v["wins"], v["draws"], v["losses"], v["goals"]]
+               for k, v in convert.reference_tallies(p, g).items()}
+        want = {k: [v[0], v[1], v[2], v[3], v[4]] for k, v in want.items()}
+        self.assertEqual(got, want)
+
+
+class KotlinCopyTest(unittest.TestCase):
+    def test_the_phone_tests_use_identical_copies_of_the_expected_files(self):
+        for name in ("expected-backup.json", "expected-reference-tallies.json"):
+            copy_ = HERE.parents[1] / "app/src/test/resources/backup" / name
+            self.assertEqual(copy_.read_bytes(), (TESTDATA / name).read_bytes(),
+                             f"Copy testdata/{name} to app/src/test/resources/backup/ (see README)")
+
+
+class InventedDataCoverageTest(Base):
+    """The invented dump must keep exercising what real data does."""
+
+    def test_it_has_the_edge_cases(self):
+        backup, report = run_convert(invented())
+        games, players = backup["games"], backup["players"]
+        self.assertGreaterEqual(len(games), 25)
+        self.assertTrue(12 <= len(players) <= 14)
+        self.assertGreater(sum(g["score"] is None for g in games), len(games) // 2)
+        self.assertTrue(any(g["score"] and g["score"]["bibs"] == g["score"]["nonBibs"] for g in games))
+        self.assertTrue({g["winner"] for g in games} == {"bibs", "nonBibs", "draw"})
+        self.assertTrue({g["selection"] for g in games} == {"unknown", "generated", "edited", "manual"})
+        self.assertTrue({g["source"] for g in games} == {"app", "import"})
+        self.assertTrue(any(len(g["bibs"]) != len(g["nonBibs"]) for g in games))
+        self.assertTrue(any(not p["active"] for p in players))
+        days = [g["playedAt"][:10] for g in games]
+        self.assertTrue(len(days) != len(set(days)), "two games on one day")
+        self.assertEqual({g["playedAt"][19:] for g in games}, {"Z", "+01:00"})
+        self.assertTrue(any(g["score"] and g["winner"] == "bibs" and g["score"]["bibs"] < g["score"]["nonBibs"]
+                            for g in games), "winner disagrees with the score")
+        played = {a["player"] for g in games for a in g["bibs"] + g["nonBibs"]}
+        counts = {pid: sum(a["player"] == pid for g in games for a in g["bibs"] + g["nonBibs"]) for pid in played}
+        self.assertIn(1, counts.values())
+        self.assertTrue(any(p["id"] not in played for p in players), "a player with no games")
+        self.assertEqual(len(report["bumps"]), 1)
+        self.assertEqual(len(report["skipped"]), 8)
+        self.assertTrue(any(p["name"] != p["name"].strip() or "  " in p["name"] for p in invented()["social_players"]))
 
 
 class TalliesTest(Base):

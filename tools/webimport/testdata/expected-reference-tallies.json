@@ -1,83 +1,181 @@
 {
   "0b1f7c52-1111-4a10-8a01-000000000001": {
-    "games": 5,
-    "wins": 4,
-    "draws": 1,
-    "losses": 0,
-    "goals": 6,
+    "games": 26,
+    "wins": 11,
+    "draws": 6,
+    "losses": 9,
+    "goals": 3,
     "form": [
+      "d",
       "w",
-      "w",
-      "w",
+      "l",
       "w",
       "d"
     ]
   },
   "0b1f7c52-1111-4a10-8a01-000000000002": {
-    "games": 5,
-    "wins": 2,
-    "draws": 1,
-    "losses": 2,
-    "goals": 2,
+    "games": 21,
+    "wins": 12,
+    "draws": 5,
+    "losses": 4,
+    "goals": 3,
     "form": [
-      "l",
-      "l",
       "w",
+      "d",
       "w",
+      "l",
       "d"
     ]
   },
   "0b1f7c52-1111-4a10-8a01-000000000003": {
-    "games": 5,
-    "wins": 1,
-    "draws": 1,
-    "losses": 3,
-    "goals": 2,
+    "games": 27,
+    "wins": 11,
+    "draws": 6,
+    "losses": 10,
+    "goals": 5,
     "form": [
-      "l",
-      "l",
-      "l",
       "w",
+      "w",
+      "w",
+      "l",
       "d"
     ]
   },
   "0b1f7c52-1111-4a10-8a01-000000000004": {
-    "games": 4,
-    "wins": 2,
-    "draws": 1,
-    "losses": 1,
-    "goals": 0,
+    "games": 24,
+    "wins": 6,
+    "draws": 5,
+    "losses": 13,
+    "goals": 1,
     "form": [
-      "w",
-      "w",
+      "d",
+      "l",
+      "l",
       "l",
       "d"
     ]
   },
   "0b1f7c52-1111-4a10-8a01-000000000005": {
-    "games": 3,
-    "wins": 0,
-    "draws": 1,
-    "losses": 2,
+    "games": 25,
+    "wins": 10,
+    "draws": 6,
+    "losses": 9,
     "goals": 3,
     "form": [
+      "l",
+      "l",
+      "w",
+      "w",
+      "d"
+    ]
+  },
+  "0b1f7c52-1111-4a10-8a01-000000000006": {
+    "games": 11,
+    "wins": 7,
+    "draws": 0,
+    "losses": 4,
+    "goals": 0,
+    "form": [
+      "w",
+      "w",
+      "l",
+      "l",
+      "l"
+    ]
+  },
+  "0b1f7c52-1111-4a10-8a01-000000000007": {
+    "games": 24,
+    "wins": 9,
+    "draws": 6,
+    "losses": 9,
+    "goals": 7,
+    "form": [
+      "w",
+      "w",
+      "w",
+      "l",
+      "d"
+    ]
+  },
+  "0b1f7c52-1111-4a10-8a01-000000000008": {
+    "games": 24,
+    "wins": 11,
+    "draws": 5,
+    "losses": 8,
+    "goals": 2,
+    "form": [
+      "l",
+      "w",
+      "l",
+      "w",
+      "d"
+    ]
+  },
+  "0b1f7c52-1111-4a10-8a01-000000000009": {
+    "games": 24,
+    "wins": 6,
+    "draws": 5,
+    "losses": 13,
+    "goals": 3,
+    "form": [
+      "d",
+      "w",
+      "l",
+      "l",
+      "l"
+    ]
+  },
+  "0b1f7c52-1111-4a10-8a01-000000000010": {
+    "games": 26,
+    "wins": 9,
+    "draws": 6,
+    "losses": 11,
+    "goals": 3,
+    "form": [
+      "l",
+      "l",
+      "w",
+      "w",
+      "d"
+    ]
+  },
+  "0b1f7c52-1111-4a10-8a01-000000000011": {
+    "games": 10,
+    "wins": 3,
+    "draws": 4,
+    "losses": 3,
+    "goals": 2,
+    "form": [
+      "w",
+      "d",
       "l",
       "l",
       "d"
     ]
   },
-  "0b1f7c52-1111-4a10-8a01-000000000006": {
-    "games": 2,
+  "0b1f7c52-1111-4a10-8a01-000000000012": {
+    "games": 3,
     "wins": 1,
-    "draws": 0,
+    "draws": 1,
     "losses": 1,
     "goals": 0,
     "form": [
+      "l",
       "w",
-      "l"
+      "d"
     ]
   },
-  "0b1f7c52-1111-4a10-8a01-000000000007": {
+  "0b1f7c52-1111-4a10-8a01-000000000013": {
+    "games": 1,
+    "wins": 1,
+    "draws": 0,
+    "losses": 0,
+    "goals": 0,
+    "form": [
+      "w"
+    ]
+  },
+  "0b1f7c52-1111-4a10-8a01-000000000014": {
     "games": 0,
     "wins": 0,
     "draws": 0,

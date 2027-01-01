@@ -22,11 +22,11 @@ class BackupGoldenTest {
     @Test
     fun `the converter's file reads as a valid backup`() {
         val ok = assertOk(golden)
-        assertEquals(7, ok.summary.players)
-        assertEquals(5, ok.summary.games)
-        assertEquals(3, ok.summary.gamesWithoutScore)
-        assertEquals(Instant.parse("2026-05-14T11:00:00Z"), ok.summary.firstPlayed)
-        assertEquals(Instant.parse("2026-12-09T12:00:00Z"), ok.summary.lastPlayed)
+        assertEquals(14, ok.summary.players)
+        assertEquals(27, ok.summary.games)
+        assertEquals(19, ok.summary.gamesWithoutScore)
+        assertEquals(Instant.parse("2026-03-05T12:00:00Z"), ok.summary.firstPlayed)
+        assertEquals(Instant.parse("2026-12-17T12:00:00Z"), ok.summary.lastPlayed)
         assertEquals(Instant.parse("2027-01-01T18:30:05.120Z"), ok.summary.exportedAt)
 
         val players = ok.snapshot.players
@@ -35,7 +35,7 @@ class BackupGoldenTest {
         assertTrue(players.all { it.startingMu == 25.0 })
 
         val first = ok.snapshot.games.first()
-        assertEquals("c0de0000-2222-4b20-9b02-000000000002", first.id)
+        assertEquals("c0de0000-2222-4b20-9b02-000000000001", first.id)
         assertEquals(Selection.UNKNOWN, first.selection)
         assertEquals(GameSource.IMPORT, first.source)
         assertEquals(Outcome.B_WINS, first.outcome)
