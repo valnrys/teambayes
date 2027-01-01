@@ -919,12 +919,15 @@ and Compose. The app reads and writes backup files with kotlinx-serialization-js
 API only (no `@Serializable` classes), and stores its enums as text read back with
 `valueOf`, which R8 leaves working.
 
-**This was tested, not assumed.** A signed release APK (about 7.2 MB against 18.4 MB for
+**This was tested, not assumed.** A signed release APK (about 7.2 MB against 19.0 MB for
 debug; the bundle is about 7.5 MB) was run on an emulator through first run, a full match
 day, closing and reopening the app mid-game and after finishing, Players, Rankings,
 History edit and delete, and Back up & restore (saving a file, restoring it, undoing it,
 restoring the invented converter file). Landscape was tried on match day and on the
-restore confirmation. Nothing crashed and the log held no class-not-found, no-such-method,
+restore confirmation. Milestone 50's later code (the safety copy and its note file, `File.renameTo`, SHA-256 through
+`MessageDigest`, `java.time` in the backup fingerprint) uses no reflection and was re-checked
+by build only: the shrunk dex has no `getPermittedSubclasses` or `isSealed` call (the one
+use is in a JVM unit test) and lint is clean. Nothing crashed and the log held no class-not-found, no-such-method,
 serialization or SQLite errors, so no rule was added.
 
 ## Every release gets an upgrade test

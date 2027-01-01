@@ -41,8 +41,11 @@ a drive app. What happens to the file after that depends on where you put it, an
 you and that service, so keep it somewhere private. TeamBayes never makes a backup file
 by itself.
 
-**Restore** reads a backup file you pick, and replaces what is on the phone. A copy of
-what was there is kept so you can undo it.
+**Restore** reads a backup file you pick, and replaces what is on the phone. Just before
+it does, the app keeps a copy of what was there (plus a small note file beside it) in its
+own private storage on the phone, so you can undo the restore. Nothing is sent anywhere.
+The copy is deleted when you undo the restore or choose to keep the restored data, and
+uninstalling the app removes it too.
 
 Android's own phone backup is switched off for this app's data, so a backup file you save
 is the way to keep your history if your phone is lost or replaced.
