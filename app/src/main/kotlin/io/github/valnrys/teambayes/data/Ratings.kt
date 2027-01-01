@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -32,15 +33,28 @@ class RatingsRepository(
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     /**
+     * Players and final games, **as a pair that fits together**: every player a game names
+     * is in the list. Everything below is worked out from this.
+     *
+     * **Why the check.** Players and games are two separate database queries, each re-run
+     * when its own tables change, so one can report a change before the other has caught
+     * up. Remove someone from their last game and then delete them, and for a moment the
+     * new player list (without them) can meet the old games (with them). Replaying that
+     * would fail: a game names a player who isn't there. Such a pair is skipped; the
+     * matching one arrives a moment later, when the other query catches up. The database's
+     * foreign keys guarantee the two always agree once both have reported.
+     */
+    private val snapshots: Flow<Snapshot> =
+        combine(playerRepository.players, gameRepository.finalGames, ::Snapshot).filter { it.fitsTogether() }
+
+    /**
      * Every player with their current rating, alphabetical by name. This is the one flow
      * screens should collect: it watches players and games once and replays once per
      * change, so a screen needn't combine the player list with ratings itself. Emits again
      * whenever a player or a final game is added, changed or deleted.
      */
     val roster: Flow<List<RatedPlayer>> =
-        combine(playerRepository.players, gameRepository.finalGames) { players, games ->
-            rosterOf(players, games)
-        }.flowOn(dispatcher)
+        snapshots.map { rosterOf(it.players, it.games) }.flowOn(dispatcher)
 
     /** The same ratings as [roster], as a map by player id. */
     val ratings: Flow<Map<String, Rating>> =
@@ -53,9 +67,7 @@ class RatingsRepository(
      * final games, on [dispatcher]. See [PlayerStanding].
      */
     val standings: Flow<List<PlayerStanding>> =
-        combine(playerRepository.players, gameRepository.finalGames) { players, games ->
-            standingsOf(players, games)
-        }.flowOn(dispatcher)
+        snapshots.map { standingsOf(it.players, it.games) }.flowOn(dispatcher)
 
     /**
      * Player [playerId]'s rating after each of their final games, for the chart on their
@@ -64,9 +76,7 @@ class RatingsRepository(
      * example once deleted.
      */
     fun ratingHistory(playerId: String): Flow<PlayerRatingHistory?> =
-        combine(playerRepository.players, gameRepository.finalGames) { players, games ->
-            ratingHistoryOf(players, games, playerId)
-        }.distinctUntilChanged().flowOn(dispatcher)
+        snapshots.map { ratingHistoryOf(it.players, it.games, playerId) }.distinctUntilChanged().flowOn(dispatcher)
 
     /**
      * What game [gameId] did to each of its players: their rating just **before** it and
@@ -79,9 +89,8 @@ class RatingsRepository(
      * @throws IllegalArgumentException if there is no finalised game with that id.
      */
     suspend fun ratingChange(gameId: String): Map<String, Pair<Rating, Rating>> {
-        val players = playerRepository.players.first()
-        val games = gameRepository.finalGames.first()
-        return withContext(dispatcher) { ratingChange(players, games, gameId) }
+        val now = snapshots.first()
+        return withContext(dispatcher) { ratingChange(now.players, now.games, gameId) }
     }
 
     /**
@@ -92,13 +101,26 @@ class RatingsRepository(
      * @throws IllegalArgumentException if there is no finalised game with that id.
      */
     suspend fun ratingsBefore(gameId: String): Map<String, Rating> {
-        val players = playerRepository.players.first()
-        val games = gameRepository.finalGames.first()
-        return withContext(dispatcher) { ratingsBefore(players, games, gameId) }
+        val now = snapshots.first()
+        return withContext(dispatcher) { ratingsBefore(now.players, now.games, gameId) }
+    }
+
+    /** One reading of both tables. */
+    private class Snapshot(val players: List<StoredPlayer>, val games: List<FinalGame>) {
+        fun fitsTogether(): Boolean = gamesFitPlayers(players, games)
     }
 }
 
 // The pure parts, kept apart from Flows and threads so plain JVM tests can check them.
+
+/**
+ * True if every player named in [games] is in [players]: the only pair replay can work
+ * on. See `RatingsRepository.snapshots` for how a pair that doesn't fit can briefly occur.
+ */
+internal fun gamesFitPlayers(players: List<StoredPlayer>, games: List<FinalGame>): Boolean {
+    val known = players.mapTo(HashSet()) { it.id }
+    return games.all { game -> game.teamA.all { it.playerId in known } && game.teamB.all { it.playerId in known } }
+}
 
 /** Each player's rating before any game: their stored mu, and the engine's starting sigma. */
 internal fun startingRatings(players: List<StoredPlayer>): Map<String, Rating> =

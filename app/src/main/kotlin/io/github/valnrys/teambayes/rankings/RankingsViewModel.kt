@@ -8,11 +8,11 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.valnrys.teambayes.AppContainer
 import io.github.valnrys.teambayes.data.PlayerStanding
 import io.github.valnrys.teambayes.data.RatingsRepository
-import kotlinx.coroutines.CancellationException
+import io.github.valnrys.teambayes.data.keepWatching
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** One line of the ranked table: [rank] counts from 1 down the list, as in the web version. */
@@ -23,7 +23,8 @@ data class RankedRow(val rank: Int, val standing: PlayerStanding)
  *
  * @property loading true until storage has reported once, so the empty message doesn't
  *   flash before the table arrives.
- * @property failed the standings could not be read.
+ * @property failed the last read of the standings failed. Storage is watched again, and
+ *   the next good read clears it.
  * @property ranked players with three or more final games, highest Skill first.
  * @property provisional players with one or two final games, highest Skill first.
  */
@@ -60,10 +61,9 @@ class RankingsViewModel(ratingsRepository: RatingsRepository) : ViewModel() {
     init {
         viewModelScope.launch {
             ratingsRepository.standings
-                .catch { e ->
-                    if (e is CancellationException) throw e
-                    _state.value = RankingsUiState(loading = false, failed = true)
-                }
+                // A failed read shows the error but keeps what was on screen, and storage
+                // is watched again, so the table comes back without restarting the app.
+                .keepWatching { _, _ -> _state.update { it.copy(loading = false, failed = true) } }
                 .collect { _state.value = rankingsStateOf(it) }
         }
     }
