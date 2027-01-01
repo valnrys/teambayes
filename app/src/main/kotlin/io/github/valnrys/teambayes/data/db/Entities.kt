@@ -14,7 +14,9 @@ import androidx.room3.Relation
 
 /**
  * A player. `name` has `COLLATE NOCASE`, so its unique index ignores A-Z case. (SQLite
- * folds only ASCII; the repository also compares names in Kotlin for other letters.)
+ * folds only ASCII; the repository, and the backup reader, also compare names in Kotlin
+ * with `lowercase()` for other letters. That rule is stricter, so any names it lets in
+ * also pass the index: see BackupNameRulesTest.)
  */
 @Entity(
     tableName = "players",
