@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -26,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -87,7 +90,12 @@ import java.time.format.FormatStyle
  *
  * Divergence from the record step: the goal rows also carry "Move to …" and "Remove", since
  * here the line-ups can change too, and a result line replaces the three result tiles
- * (nothing on this page is a choice of winner, so three lit-up tiles would only repeat it).
+ * (for a game with a score nothing on this page is a choice of winner, so three lit-up
+ * tiles would only repeat it).
+ *
+ * A game whose score was never recorded (imported from the web version) has no score
+ * boxes: the winner is chosen directly, goals count for scorers only, and "Add the final
+ * score" gives it a score (see [UnrecordedScore]).
  */
 @Composable
 internal fun EditPage(state: HistoryUiState, session: EditSession, actions: HistoryActions, contentPadding: PaddingValues) {
@@ -112,21 +120,32 @@ internal fun EditPage(state: HistoryUiState, session: EditSession, actions: Hist
                 HintText(stringResource(R.string.history_recalc_note))
                 DateRow(draft.date, state.today, enabled = !state.busy, onOpen = actions::refreshToday, onDateChange = actions::setDate)
                 ResultLine(draft)
-                ScoreBoxes(draft, enabled = !state.busy, onType = actions::setTypedScore)
-                FilterChip(
-                    selected = draft.adjusted,
-                    onClick = actions::toggleAdjustScore,
-                    enabled = !state.busy,
-                    label = {
-                        Text(
-                            stringResource(if (draft.adjusted) R.string.adjust_score_on else R.string.adjust_score_off),
-                            modifier = Modifier.padding(vertical = 8.dp),
-                        )
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = MinTouchTarget),
-                )
+                if (draft.scoreRecorded) {
+                    ScoreBoxes(draft, enabled = !state.busy, onType = actions::setTypedScore)
+                    FilterChip(
+                        selected = draft.adjusted,
+                        onClick = actions::toggleAdjustScore,
+                        enabled = !state.busy,
+                        label = {
+                            Text(
+                                stringResource(if (draft.adjusted) R.string.adjust_score_on else R.string.adjust_score_off),
+                                modifier = Modifier.padding(vertical = 8.dp),
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = MinTouchTarget),
+                    )
+                    if (session.canRemoveScore) {
+                        TextButton(
+                            onClick = actions::removeScore,
+                            enabled = !state.busy,
+                            modifier = Modifier.heightIn(min = MinTouchTarget),
+                        ) { Text(stringResource(R.string.history_remove_score)) }
+                    }
+                } else {
+                    UnrecordedScore(draft, enabled = !state.busy, actions = actions)
+                }
                 SectionLabel(stringResource(R.string.goals_heading))
                 TeamSection(Team.A, draft, names, !state.busy, actions)
                 TeamSection(Team.B, draft, names, !state.busy, actions)
@@ -164,28 +183,27 @@ internal fun EditPage(state: HistoryUiState, session: EditSession, actions: Hist
 }
 
 /**
- * The result in effect as one line, "Bibs won 2 – 1". A polite live region, so TalkBack
- * speaks the new result whenever a goal changes it.
+ * The result in effect as one line, "Bibs won 2 – 1", or "Bibs won  Score not recorded". A
+ * polite live region, so TalkBack speaks the new result whenever a goal or the winner
+ * choice changes it.
  */
 @Composable
 private fun ResultLine(draft: GameDraft) {
     val result = draft.result
-    val spoken = stringResource(
-        when (result.winner) {
-            Outcome.A_WINS -> R.string.result_spoken_bibs
-            Outcome.B_WINS -> R.string.result_spoken_non_bibs
-            Outcome.DRAW -> R.string.result_spoken_draw
-        },
-        result.scoreA,
-        result.scoreB,
-    )
-    val label = stringResource(
-        when (result.winner) {
-            Outcome.A_WINS -> R.string.result_bibs_won
-            Outcome.B_WINS -> R.string.result_non_bibs_won
-            Outcome.DRAW -> R.string.result_draw
-        },
-    )
+    val label = stringResource(result.winner.wonLabel())
+    val spoken = if (draft.scoreRecorded) {
+        stringResource(
+            when (result.winner) {
+                Outcome.A_WINS -> R.string.result_spoken_bibs
+                Outcome.B_WINS -> R.string.result_spoken_non_bibs
+                Outcome.DRAW -> R.string.result_spoken_draw
+            },
+            result.scoreA,
+            result.scoreB,
+        )
+    } else {
+        stringResource(R.string.history_result_spoken_unrecorded, label)
+    }
     val color = if (result.winner == Outcome.DRAW) MaterialTheme.teamBayesColors.amber else MaterialTheme.colorScheme.primary
     Row(
         modifier = Modifier
@@ -198,8 +216,64 @@ private fun ResultLine(draft: GameDraft) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Badge(label, color)
-        Text(stringResource(R.string.score_line, result.scoreA, result.scoreB), style = TeamBayesTypography.numbersLarge)
+        if (draft.scoreRecorded) {
+            Text(stringResource(R.string.score_line, result.scoreA, result.scoreB), style = TeamBayesTypography.numbersLarge)
+        } else {
+            Text(
+                stringResource(R.string.score_not_recorded),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
+}
+
+/** "Bibs won", "Draw" or "Non-bibs won". */
+private fun Outcome.wonLabel(): Int = when (this) {
+    Outcome.A_WINS -> R.string.result_bibs_won
+    Outcome.B_WINS -> R.string.result_non_bibs_won
+    Outcome.DRAW -> R.string.result_draw
+}
+
+/**
+ * In place of the score, for a game whose score was never recorded: the winner as a choice
+ * of three (a radio group, so TalkBack says which is picked and the dot shows it without
+ * colour), a line saying goals only count for scorers, and "Add the final score", which
+ * turns this into an ordinary game whose winner follows the score.
+ */
+@Composable
+private fun UnrecordedScore(draft: GameDraft, enabled: Boolean, actions: HistoryActions) {
+    SectionLabel(stringResource(R.string.history_winner_heading), modifier = Modifier.semantics { heading() })
+    Column(modifier = Modifier.fillMaxWidth().selectableGroup()) {
+        listOf(Outcome.A_WINS, Outcome.DRAW, Outcome.B_WINS).forEach { outcome ->
+            val selected = draft.unrecordedWinner == outcome
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = MinTouchTarget)
+                    .selectable(
+                        selected = selected,
+                        enabled = enabled,
+                        role = Role.RadioButton,
+                        onClick = { actions.setUnrecordedWinner(outcome) },
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                RadioButton(selected = selected, onClick = null, enabled = enabled)
+                Text(stringResource(outcome.wonLabel()), style = MaterialTheme.typography.bodyLarge)
+            }
+        }
+    }
+    HintText(stringResource(R.string.history_unrecorded_hint))
+    OutlinedButton(
+        onClick = actions::addFinalScore,
+        enabled = enabled,
+        shape = TeamBayesShapes.button,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = MinTouchTarget),
+    ) { Text(stringResource(R.string.history_add_final_score), textAlign = TextAlign.Center) }
 }
 
 /** "Bibs score" and "Non-bibs score": the tally, typeable only while "Adjust score" is on. */
@@ -475,6 +549,35 @@ private fun EditPreview() {
                     StoredPlayer("3", "Zephyra", true, 25.0, 0),
                 ),
                 editing = EditSession(draft, draft.copy(goals = emptyMap())),
+            ),
+            actions = NoHistoryActions,
+            onOpenPlayer = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "Edit a game whose score wasn't recorded", fontScale = 1.5f, widthDp = 360)
+@Composable
+private fun EditUnrecordedPreview() {
+    val draft = GameDraft(
+        gameId = "g0",
+        date = LocalDate.of(2026, 5, 14),
+        teamA = listOf("1", "2"),
+        teamB = listOf("3"),
+        goals = mapOf("1" to 1),
+        unrecordedWinner = Outcome.A_WINS,
+    )
+    TeamBayesTheme {
+        HistoryScreen(
+            state = HistoryUiState(
+                loading = false,
+                today = LocalDate.of(2026, 11, 17),
+                players = listOf(
+                    StoredPlayer("1", "Ottoline", true, 25.0, 0),
+                    StoredPlayer("2", "Bramwell", true, 25.0, 0),
+                    StoredPlayer("3", "Zephyra", true, 25.0, 0),
+                ),
+                editing = EditSession(draft, draft),
             ),
             actions = NoHistoryActions,
             onOpenPlayer = {},

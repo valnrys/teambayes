@@ -1,21 +1,26 @@
 package io.github.valnrys.teambayes.fakes
 
+import io.github.valnrys.teambayes.data.BackupRepository
 import io.github.valnrys.teambayes.data.DuplicateNameException
 import io.github.valnrys.teambayes.data.FinalGame
 import io.github.valnrys.teambayes.data.FinalGameEdit
 import io.github.valnrys.teambayes.data.GameRepository
+import io.github.valnrys.teambayes.data.GameSource
 import io.github.valnrys.teambayes.data.NoPendingGameException
 import io.github.valnrys.teambayes.data.NoSuchGameException
 import io.github.valnrys.teambayes.data.NoSuchPlayerException
 import io.github.valnrys.teambayes.data.PendingGame
+import io.github.valnrys.teambayes.data.PendingGameBlocksRestoreException
 import io.github.valnrys.teambayes.data.PendingGameExistsException
 import io.github.valnrys.teambayes.data.PlayerGoals
 import io.github.valnrys.teambayes.data.PlayerHasGamesException
 import io.github.valnrys.teambayes.data.PlayerRepository
 import io.github.valnrys.teambayes.data.Score
 import io.github.valnrys.teambayes.data.Selection
+import io.github.valnrys.teambayes.data.Snapshot
 import io.github.valnrys.teambayes.data.StoredPlayer
 import io.github.valnrys.teambayes.data.normaliseName
+import io.github.valnrys.teambayes.data.requireScoreKept
 import io.github.valnrys.teambayes.data.selectionAfterEdit
 import io.github.valnrys.teambayes.data.validateEdit
 import io.github.valnrys.teambayes.engine.Outcome
@@ -129,6 +134,12 @@ class InMemoryPlayerRepository(
         stored = players.sortedBy { it.name.lowercase() }
         reportAdds()
     }
+
+    /** Every stored player right now, reported or not. For [InMemoryBackupRepository]. */
+    fun storedNow(): List<StoredPlayer> = stored
+
+    /** Swaps every player for [players] and reports it at once, as a restore does. */
+    fun replaceAllStored(players: List<StoredPlayer>) = replaceStored(players)
 }
 
 /**
@@ -255,9 +266,9 @@ class InMemoryGameRepository(finalGames: List<FinalGame> = emptyList()) : GameRe
             playedAt = game.playedAt,
             createdAt = game.createdAt,
             selection = game.selection,
+            source = GameSource.APP,
             outcome = winner,
-            scoreA = scoreA,
-            scoreB = scoreB,
+            score = Score(scoreA, scoreB),
             teamA = game.teamA,
             teamB = game.teamB,
         )
@@ -302,12 +313,12 @@ class InMemoryGameRepository(finalGames: List<FinalGame> = emptyList()) : GameRe
             require(unknown.isEmpty()) { "Unknown player(s): ${unknown.joinToString()}" }
         }
         val existing = finals.value.firstOrNull { it.id == edit.id } ?: throw NoSuchGameException(edit.id)
+        requireScoreKept(existing, edit)
         val updated = existing.copy(
             playedAt = edit.playedAt,
             selection = selectionAfterEdit(existing, edit),
             outcome = edit.outcome,
-            scoreA = edit.scoreA,
-            scoreB = edit.scoreB,
+            score = edit.score,
             teamA = edit.teamA.sortedBy { it.playerId },
             teamB = edit.teamB.sortedBy { it.playerId },
         )
@@ -323,5 +334,70 @@ class InMemoryGameRepository(finalGames: List<FinalGame> = emptyList()) : GameRe
         if (finals.value.none { it.id == id }) throw NoSuchGameException(id)
         deletedFinals += id
         finals.value = finals.value.filterNot { it.id == id }
+    }
+
+    /** Swaps every final game for [games], in replay order, as a restore does. */
+    fun replaceAllFinals(games: List<FinalGame>) {
+        finals.value = games.sortedWith(compareBy({ it.playedAt }, { it.createdAt }, { it.id }))
+    }
+}
+
+/**
+ * Backups in memory, for ViewModel tests.
+ *
+ * Given [players] and [games], it reads from and writes to them, so screens watching those
+ * fakes see a restore land; a pending game there blocks [replaceAll] as the real one does.
+ * Without them it keeps its own [current] snapshot.
+ *
+ * @param initial what [snapshot] returns at the start when not linked to other fakes.
+ */
+class InMemoryBackupRepository(
+    private val players: InMemoryPlayerRepository? = null,
+    private val games: InMemoryGameRepository? = null,
+    initial: Snapshot = Snapshot(emptyList(), emptyList()),
+) : BackupRepository {
+
+    /** What is stored when not linked to other fakes. */
+    var current: Snapshot = initial
+        private set
+
+    /** If true, [snapshot] throws, like a read that fails. */
+    var failSnapshot = false
+
+    /** If true, [replaceAll] throws (after the pending check) and changes nothing, like a failed write. */
+    var failReplace = false
+
+    /** If true, [replaceAll] throws [PendingGameBlocksRestoreException] even when not linked to [games]. */
+    var pendingGameBlocks = false
+
+    /** If set, [snapshot] and [replaceAll] wait for it, so a test can act mid-operation. */
+    var gate: CompletableDeferred<Unit>? = null
+
+    /** Each successful [replaceAll] call's snapshot, in order. */
+    val replaced = mutableListOf<Snapshot>()
+
+    /** How many times [snapshot] was called, successful or not. */
+    var snapshotCalls = 0
+        private set
+
+    override suspend fun snapshot(): Snapshot {
+        snapshotCalls++
+        gate?.await()
+        check(!failSnapshot) { "Read failed" }
+        return if (players != null || games != null) {
+            Snapshot(players?.storedNow() ?: current.players, games?.finalGames?.value ?: current.games)
+        } else {
+            current
+        }
+    }
+
+    override suspend fun replaceAll(snapshot: Snapshot) {
+        gate?.await()
+        if (pendingGameBlocks || games?.pendingNow != null) throw PendingGameBlocksRestoreException()
+        check(!failReplace) { "Write failed" }
+        replaced += snapshot
+        current = snapshot
+        players?.replaceAllStored(snapshot.players)
+        games?.replaceAllFinals(snapshot.games)
     }
 }

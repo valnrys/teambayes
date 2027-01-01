@@ -188,6 +188,8 @@ private fun Selection.label(): Int = when (this) {
     Selection.GENERATED -> R.string.selection_generated
     Selection.EDITED -> R.string.selection_edited
     Selection.MANUAL -> R.string.selection_manual
+    // Only imported games are UNKNOWN; match day never picks teams that way.
+    Selection.UNKNOWN -> R.string.selection_manual
 }
 
 @Preview(showBackground = true, name = "Confirm, uneven")

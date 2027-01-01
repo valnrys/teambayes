@@ -11,6 +11,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -55,6 +56,7 @@ fun PlayersRoute(
     returnTo: Tab? = null,
     showListRequest: Boolean = false,
     onShowListRequestHandled: () -> Unit = {},
+    onOpenBackup: (() -> Unit)? = null,
     viewModel: PlayersViewModel = viewModel(factory = PlayersViewModel.factory(container)),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -108,7 +110,7 @@ fun PlayersRoute(
     val backLabel = returnTo?.takeIf { it != Tab.PLAYERS }
         ?.let { stringResource(R.string.players_back_to, stringResource(it.label)) }
         ?: stringResource(R.string.players_back_to_list)
-    PlayersScreen(state = shown, actions = viewModel, onLeaveDetail = leave, backLabel = backLabel, modifier = modifier)
+    PlayersScreen(state = shown, actions = viewModel, onLeaveDetail = leave, backLabel = backLabel, modifier = modifier, onOpenBackup = onOpenBackup)
 }
 
 /**
@@ -126,11 +128,15 @@ fun PlayersScreen(
     modifier: Modifier = Modifier,
     onLeaveDetail: () -> Unit = actions::closeDetail,
     backLabel: String = stringResource(R.string.players_back_to_list),
+    onOpenBackup: (() -> Unit)? = null,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     // Shows each new notice once, even if the organiser switches tab while it's up.
     NoticeEffect(state.notice, snackbarHostState, actions::noticeShown, actions::noticeAction)
 
+    // The list and a player's page each keep their remembered state (the list's scroll
+    // position) while the other shows.
+    val pages = rememberSaveableStateHolder()
     Scaffold(
         modifier = modifier,
         contentWindowInsets = WindowInsets.safeDrawing,
@@ -138,8 +144,10 @@ fun PlayersScreen(
     ) { innerPadding ->
         when {
             state.loading -> Unit // A flash of an empty list would be worse than a blank moment.
-            state.detailOpen -> PlayerDetailPage(state, innerPadding, backLabel = backLabel, onBack = onLeaveDetail)
-            else -> PlayerList(state, actions, innerPadding)
+            state.detailOpen -> pages.SaveableStateProvider("detail") {
+                PlayerDetailPage(state, innerPadding, backLabel = backLabel, onBack = onLeaveDetail)
+            }
+            else -> pages.SaveableStateProvider("list") { PlayerList(state, actions, innerPadding, onOpenBackup) }
         }
     }
 

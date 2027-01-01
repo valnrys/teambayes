@@ -3,7 +3,9 @@ package io.github.valnrys.teambayes.history
 import androidx.lifecycle.SavedStateHandle
 import io.github.valnrys.teambayes.R
 import io.github.valnrys.teambayes.data.FinalGame
+import io.github.valnrys.teambayes.data.GameSource
 import io.github.valnrys.teambayes.data.PlayerGoals
+import io.github.valnrys.teambayes.data.Score
 import io.github.valnrys.teambayes.data.Selection
 import io.github.valnrys.teambayes.data.StoredPlayer
 import io.github.valnrys.teambayes.data.Team
@@ -59,7 +61,7 @@ class HistoryViewModelTest {
     /** Ottoline (2 goals) and Bramwell v Zephyra (1 goal): 2–1 to the Bibs. */
     private fun game(id: String, playedAt: Long, createdAt: Long = 0) = FinalGame(
         id = id, playedAt = playedAt, createdAt = createdAt, selection = Selection.GENERATED,
-        outcome = Outcome.A_WINS, scoreA = 2, scoreB = 1,
+        source = GameSource.APP, outcome = Outcome.A_WINS, score = Score(2, 1),
         teamA = listOf(PlayerGoals("o", 2), PlayerGoals("b", 0)),
         teamB = listOf(PlayerGoals("z", 1)),
     )
@@ -130,7 +132,7 @@ class HistoryViewModelTest {
         vm.save()
         val edit = games.updatedFinals.single()
         assertEquals("new", edit.id)
-        assertEquals(2 to 3, edit.scoreA to edit.scoreB)
+        assertEquals(Score(2, 3), edit.score)
         assertEquals(Outcome.B_WINS, edit.outcome)
         assertEquals(day(14), edit.playedAt)
         assertNull(vm.ui.editing)
@@ -205,7 +207,7 @@ class HistoryViewModelTest {
         vm.setTypedScore(Team.B, "")
         vm.save()
         val edit = games.updatedFinals.single()
-        assertEquals(1 to 0, edit.scoreA to edit.scoreB)
+        assertEquals(Score(1, 0), edit.score)
         assertEquals(Outcome.A_WINS, edit.outcome)
     }
 
@@ -405,9 +407,9 @@ class HistoryViewModelTest {
     }
 
     @Test
-    fun `a game with a winner but no score keeps its winner through an unrelated edit`() {
+    fun `a winner that disagrees with a stored 0-0 is kept through an unrelated edit`() {
         val imported = game("imp", day(14)).copy(
-            outcome = Outcome.B_WINS, scoreA = 0, scoreB = 0,
+            outcome = Outcome.B_WINS, score = Score(0, 0),
             teamA = listOf(PlayerGoals("o", 0), PlayerGoals("b", 0)), teamB = listOf(PlayerGoals("z", 0)),
         )
         val repo = InMemoryGameRepository(listOf(imported))
@@ -422,7 +424,7 @@ class HistoryViewModelTest {
         restored.save()
         val edit = repo.updatedFinals.single()
         assertEquals(Outcome.B_WINS, edit.outcome)
-        assertEquals(0 to 0, edit.scoreA to edit.scoreB)
+        assertEquals(Score(0, 0), edit.score)
     }
 
     @Test
@@ -554,5 +556,173 @@ class HistoryViewModelTest {
         testScheduler.advanceTimeBy(2_100) // second retry succeeds
         assertEquals(listOf("new", "old"), vm.ui.games.map { it.id })
         assertFalse(vm.ui.failed)
+    }
+
+    // ---- a game whose score was never recorded ----
+
+    /** Imported: Ottoline and Bramwell beat Zephyra on 7 November, no score, no goals. */
+    private val unscored = game("imp", day(7)).copy(
+        selection = Selection.UNKNOWN, source = GameSource.IMPORT, outcome = Outcome.A_WINS, score = null,
+        teamA = listOf(PlayerGoals("o", 0), PlayerGoals("b", 0)), teamB = listOf(PlayerGoals("z", 0)),
+    )
+
+    private fun withUnscored(handle: SavedStateHandle = SavedStateHandle()): Pair<InMemoryGameRepository, HistoryViewModel> {
+        val repo = InMemoryGameRepository(listOf(unscored, game("new", day(14))))
+        return repo to HistoryViewModel(playerRepo, repo, handle, clock)
+    }
+
+    @Test
+    fun `the list shows an imported game with no score and a played game with one`() {
+        val (_, vm) = withUnscored()
+        val imported = vm.ui.games.first { it.id == "imp" }
+        assertNull(imported.score)
+        assertTrue(imported.imported)
+        assertEquals(Outcome.A_WINS, imported.outcome)
+        val played = vm.ui.games.first { it.id == "new" }
+        assertEquals(Score(2, 1), played.score)
+        assertFalse(played.imported)
+    }
+
+    @Test
+    fun `opening an unscored game shows its winner and nothing changed`() {
+        val (_, vm) = withUnscored()
+        vm.openEdit("imp")
+        val session = vm.ui.editing!!
+        assertEquals(Outcome.A_WINS, session.draft.unrecordedWinner)
+        assertFalse(session.changed)
+        assertFalse(session.canRemoveScore)
+    }
+
+    @Test
+    fun `adding a goal and saving keeps the winner and stores no score`() {
+        val (repo, vm) = withUnscored()
+        vm.openEdit("imp")
+        vm.changeGoals("z", +1)
+        vm.save()
+        val edit = repo.updatedFinals.single()
+        assertNull(edit.score)
+        assertEquals(Outcome.A_WINS, edit.outcome)
+        assertEquals(1, edit.teamB.single().goals)
+        val card = vm.ui.games.first { it.id == "imp" }
+        assertNull(card.score)
+        assertEquals(Outcome.A_WINS, card.outcome)
+    }
+
+    @Test
+    fun `changing only the winner is a change that saves`() {
+        val (repo, vm) = withUnscored()
+        vm.openEdit("imp")
+        vm.setUnrecordedWinner(Outcome.DRAW)
+        assertTrue(vm.ui.editing!!.changed)
+        vm.save()
+        assertEquals(Outcome.DRAW, repo.updatedFinals.single().outcome)
+        assertNull(repo.updatedFinals.single().score)
+        assertEquals(R.string.history_notice_saved, vm.ui.notice?.message)
+    }
+
+    @Test
+    fun `adding the final score saves it and the winner follows it`() {
+        val (repo, vm) = withUnscored()
+        vm.openEdit("imp")
+        vm.addFinalScore()
+        assertTrue(vm.ui.editing!!.canRemoveScore)
+        vm.setTypedScore(Team.A, "1")
+        vm.setTypedScore(Team.B, "3")
+        vm.save()
+        val edit = repo.updatedFinals.single()
+        assertEquals(Score(1, 3), edit.score)
+        assertEquals(Outcome.B_WINS, edit.outcome)
+        assertEquals(Score(1, 3), vm.ui.games.first { it.id == "imp" }.score)
+    }
+
+    @Test
+    fun `once saved with a score there is no way back to not recorded`() {
+        val (_, vm) = withUnscored()
+        vm.openEdit("imp")
+        vm.addFinalScore()
+        vm.setTypedScore(Team.A, "2")
+        vm.save()
+        vm.openEdit("imp")
+        val session = vm.ui.editing!!
+        assertTrue(session.draft.scoreRecorded)
+        assertFalse(session.canRemoveScore)
+        vm.removeScore()
+        assertTrue(vm.ui.editing!!.draft.scoreRecorded)
+    }
+
+    @Test
+    fun `adding the final score can be undone before saving`() {
+        val (repo, vm) = withUnscored()
+        vm.openEdit("imp")
+        vm.addFinalScore()
+        vm.removeScore()
+        assertFalse(vm.ui.editing!!.draft.scoreRecorded)
+        // The tally was 0 – 0, so the winner on screen became a draw: a change from Bibs won.
+        assertEquals(Outcome.DRAW, vm.ui.editing!!.draft.unrecordedWinner)
+        vm.setUnrecordedWinner(Outcome.A_WINS)
+        assertFalse(vm.ui.editing!!.changed)
+        vm.save()
+        assertTrue(repo.updatedFinals.isEmpty())
+    }
+
+    @Test
+    fun `storage refuses a null score over a known one, and the screen says it couldn't save`() {
+        val repo = InMemoryGameRepository(listOf(game("new", day(14))))
+        val handle = SavedStateHandle()
+        // A saved edit claiming the stored scored game has no score (a stale bundle, say).
+        SavedEdit.writeTo(handle, GameDraft("new", LocalDate.of(2026, 11, 14), listOf("o", "b"), listOf("z"), unrecordedWinner = Outcome.A_WINS))
+        val vm = HistoryViewModel(playerRepo, repo, handle, clock)
+        assertTrue(vm.ui.editing!!.changed)
+        vm.save()
+        assertTrue(repo.updatedFinals.isEmpty())
+        assertEquals(R.string.history_notice_save_failed, vm.ui.notice?.message)
+        assertNotNull(vm.ui.editing)
+        assertFalse(vm.ui.busy)
+    }
+
+    @Test
+    fun `an unscored edit in progress is restored from the saved state`() {
+        val saved = SavedStateHandle()
+        val (_, first) = withUnscored(saved)
+        first.openEdit("imp")
+        first.setUnrecordedWinner(Outcome.B_WINS)
+        first.changeGoals("o", +1)
+        val (repo, second) = withUnscored(saved)
+        val restored = second.ui.editing!!
+        assertEquals(first.ui.editing!!.draft, restored.draft)
+        assertEquals(Outcome.B_WINS, restored.draft.unrecordedWinner)
+        assertTrue(restored.changed)
+        second.save()
+        assertEquals(Outcome.B_WINS, repo.updatedFinals.single().outcome)
+        assertNull(repo.updatedFinals.single().score)
+    }
+
+    @Test
+    fun `a failed save of an unscored game keeps the edit and a retry works`() {
+        val (repo, vm) = withUnscored()
+        vm.openEdit("imp")
+        vm.setUnrecordedWinner(Outcome.B_WINS)
+        repo.failFinalWrites = true
+        vm.save()
+        assertEquals(R.string.history_notice_save_failed, vm.ui.notice?.message)
+        assertEquals(Outcome.B_WINS, vm.ui.editing!!.draft.unrecordedWinner)
+        repo.failFinalWrites = false
+        vm.save()
+        assertEquals(Outcome.B_WINS, repo.updatedFinals.single().outcome)
+    }
+
+    @Test
+    fun `the winner choice waits while a save is running`() = runTest {
+        val (repo, vm) = withUnscored()
+        vm.openEdit("imp")
+        vm.setUnrecordedWinner(Outcome.DRAW)
+        val gate = CompletableDeferred<Unit>()
+        repo.writeGate = gate
+        vm.save()
+        vm.setUnrecordedWinner(Outcome.B_WINS)
+        vm.addFinalScore()
+        gate.complete(Unit)
+        assertEquals(Outcome.DRAW, repo.updatedFinals.single().outcome)
+        assertNull(repo.updatedFinals.single().score)
     }
 }

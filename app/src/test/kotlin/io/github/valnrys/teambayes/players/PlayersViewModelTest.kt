@@ -197,7 +197,7 @@ class PlayersViewModelTest {
     }
 
     @Test
-    fun rename_anotherPencilWhileSavingWaitsItsTurn() {
+    fun rename_anotherPencilWhileSavingIsIgnored() {
         val vm = newViewModel()
         players.writeGate = CompletableDeferred()
         vm.startRename("o")

@@ -3,6 +3,9 @@ package io.github.valnrys.teambayes.players
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
@@ -15,7 +18,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.TextRange
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.valnrys.teambayes.data.Selection
@@ -150,6 +155,21 @@ class PlayersScreenTest {
         composeRule.onNodeWithContentDescription("Rename Ottoline").performClick()
         ottolineRenameField.assertIsFocused()
         newPlayerField.assertIsNotFocused()
+    }
+
+    @Test
+    fun rename_opensWithTheCursorAtTheEndSoTypingAddsToTheName() {
+        showScreen()
+        composeRule.onNodeWithContentDescription("Rename Ottoline").performClick()
+        ottolineRenameField
+            .assertIsFocused()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.TextSelectionRange, TextRange("Ottoline".length)))
+        // Typed where the cursor is, as the keyboard does.
+        ottolineRenameField.performTextInput("-Rose")
+        composeRule.onNode(hasSetTextAction() and hasText("Ottoline-Rose")).assertIsFocused()
+        composeRule.onNodeWithContentDescription("Save the new name for Ottoline").performClick()
+        waitForText("Ottoline-Rose")
+        assertEquals(true, "Ottoline-Rose" in storedNames())
     }
 
     @Test

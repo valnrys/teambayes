@@ -59,13 +59,16 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.valnrys.teambayes.R
+import io.github.valnrys.teambayes.backup.BackupEntryRow
 import io.github.valnrys.teambayes.data.StoredPlayer
 import io.github.valnrys.teambayes.matchday.Badge
 import io.github.valnrys.teambayes.matchday.GhostButton
@@ -87,7 +90,7 @@ internal const val PLAYERS_LIST_TAG = "players-list"
  * and nothing is cut off.
  */
 @Composable
-internal fun PlayerList(state: PlayersUiState, actions: PlayersActions, contentPadding: PaddingValues) {
+internal fun PlayerList(state: PlayersUiState, actions: PlayersActions, contentPadding: PaddingValues, onOpenBackup: (() -> Unit)? = null) {
     val visible = state.visiblePlayers
     // Which field to focus next: a player's id for a rename, or NEW_PLAYER_FIELD. Set
     // only by a tap, and deliberately not saved, so coming back to the tab, rotating or
@@ -150,6 +153,7 @@ internal fun PlayerList(state: PlayersUiState, actions: PlayersActions, contentP
             item(key = "empty") { HintText(stringResource(R.string.players_none_found)) }
         }
         item(key = "new-player") { NewPlayerSection(state, actions, rowFocus) }
+        if (onOpenBackup != null) item(key = "backup") { BackupEntryRow(onClick = onOpenBackup) }
     }
 }
 
@@ -251,6 +255,11 @@ private fun PlayerRow(player: StoredPlayer, state: PlayersUiState, actions: Play
 private fun RenameRow(player: StoredPlayer, renaming: Renaming, actions: PlayersActions, rowFocus: RowFocus) {
     val focus = remember { FocusRequester() }
     rowFocus.FocusWhenAsked(player.id, focus)
+    // The field's text and cursor. The ViewModel keeps the text; the cursor lives here,
+    // and starts at the end of the name, so typing adds to it rather than going in front.
+    var field by remember(player.id) { mutableStateOf(TextFieldValue(renaming.text, TextRange(renaming.text.length))) }
+    // If the ViewModel's text differs (it shortened a long paste, say), show its text.
+    val shown = if (field.text == renaming.text) field else TextFieldValue(renaming.text, TextRange(renaming.text.length))
     BesideOrBelow(
         actionsWidth = MinTouchTarget * 2,
         minMainWidth = 160.dp,
@@ -260,8 +269,11 @@ private fun RenameRow(player: StoredPlayer, renaming: Renaming, actions: Players
             .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         main = { mainModifier ->
             OutlinedTextField(
-                value = renaming.text,
-                onValueChange = actions::setRenameText,
+                value = shown,
+                onValueChange = {
+                    field = it
+                    actions.setRenameText(it.text)
+                },
                 label = { Text(stringResource(R.string.players_rename_label)) },
                 singleLine = true,
                 isError = renaming.duplicate != null,

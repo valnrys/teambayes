@@ -1,0 +1,2024 @@
+{
+ "social_players": [
+  {
+   "id": "0b1f7c52-1111-4a10-8a01-000000000001",
+   "name": "Ottoline",
+   "active": true,
+   "joined_at": "2026-03-05T14:03:23.927317+00:00",
+   "seed_note": "imported"
+  },
+  {
+   "id": "0b1f7c52-1111-4a10-8a01-000000000002",
+   "name": "Bramwell",
+   "active": true,
+   "joined_at": "2026-03-05T14:03:23.927317+00:00",
+   "seed_note": "imported"
+  },
+  {
+   "id": "0b1f7c52-1111-4a10-8a01-000000000003",
+   "name": "Zephyra",
+   "active": true,
+   "joined_at": "2026-03-05T14:03:23.931002+00:00",
+   "seed_note": null
+  },
+  {
+   "id": "0b1f7c52-1111-4a10-8a01-000000000004",
+   "name": "  Kazimir ",
+   "active": true,
+   "joined_at": "2026-03-05T14:03:23.935500+00:00",
+   "seed_note": null
+  },
+  {
+   "id": "0b1f7c52-1111-4a10-8a01-000000000005",
+   "name": "Augustina",
+   "active": true,
+   "joined_at": "2026-03-05T14:03:23.938000+00:00",
+   "seed_note": null
+  },
+  {
+   "id": "0b1f7c52-1111-4a10-8a01-000000000006",
+   "name": "Perpetua",
+   "active": false,
+   "joined_at": "2026-03-05T14:03:23.940000+00:00",
+   "seed_note": "left the group"
+  },
+  {
+   "id": "0b1f7c52-1111-4a10-8a01-000000000007",
+   "name": "Cornelius",
+   "active": true,
+   "joined_at": "2026-03-05T14:03:23.941000+00:00",
+   "seed_note": null
+  },
+  {
+   "id": "0b1f7c52-1111-4a10-8a01-000000000008",
+   "name": "Dorothea",
+   "active": true,
+   "joined_at": "2026-03-05T14:03:23.942000+00:00",
+   "seed_note": null
+  },
+  {
+   "id": "0b1f7c52-1111-4a10-8a01-000000000009",
+   "name": "Evander   Quill",
+   "active": true,
+   "joined_at": "2026-03-05T14:03:23.943000+00:00",
+   "seed_note": null
+  },
+  {
+   "id": "0b1f7c52-1111-4a10-8a01-000000000010",
+   "name": "Fenella",
+   "active": true,
+   "joined_at": "2026-03-05T14:03:23.944000+00:00",
+   "seed_note": null
+  },
+  {
+   "id": "0b1f7c52-1111-4a10-8a01-000000000011",
+   "name": "Lysander",
+   "active": true,
+   "joined_at": "2026-06-12T18:45:10.5+00:00",
+   "seed_note": null
+  },
+  {
+   "id": "0b1f7c52-1111-4a10-8a01-000000000012",
+   "name": "Hyacinth",
+   "active": true,
+   "joined_at": "2026-11-30T20:15:00.250000+00:00",
+   "seed_note": null
+  },
+  {
+   "id": "0b1f7c52-1111-4a10-8a01-000000000013",
+   "name": "Marguerite",
+   "active": true,
+   "joined_at": "2026-09-02T19:00:00+01:00",
+   "seed_note": null
+  },
+  {
+   "id": "0b1f7c52-1111-4a10-8a01-000000000014",
+   "name": "Tobias",
+   "active": true,
+   "joined_at": "2026-12-01T09:00:00.000001+00:00",
+   "seed_note": null
+  }
+ ],
+ "social_games": [
+  {
+   "id": "c0de0000-2222-4b20-9b02-000000000022",
+   "played_at": "2026-11-05",
+   "status": "final",
+   "winner": "a",
+   "score_a": 7,
+   "score_b": 4,
+   "source": "app",
+   "created_at": "2026-11-05T22:00:59.999999+00:00",
+   "selection": "edited"
+  },
+  {
+   "id": "c0de0000-2222-4b20-9b02-000000000019",
+   "played_at": "2026-09-24",
+   "status": "final",
+   "winner": "b",
+   "score_a": 4,
+   "score_b": 6,
+   "source": "app",
+   "created_at": "2026-09-24T20:58:01.5+00:00",
+   "selection": "manual"
+  },
+  {
+   "id": "c0de0000-2222-4b20-9b02-000000000003",
+   "played_at": "2026-03-26",
+   "status": "final",
+   "winner": "a",
+   "score_a": null,
+   "score_b": null,
+   "source": "import",
+   "created_at": "2026-03-05T14:03:24.666416+00:00",
+   "selection": null
+  },
+  {
+   "id": "c0de0000-2222-4b20-9b02-000000000016",
+   "played_at": "2026-08-20",
+   "status": "final",
+   "winner": "b",
+   "score_a": null,
+   "score_b": null,
+   "source": "import",
+   "created_at": "2026-03-05T14:03:24.900000+00:00",
+   "selection": null
+  },
+  {
+   "id": "c0de0000-2222-4b20-9b02-000000000029",
+   "played_at": "2026-04-30",
+   "status": "final",
+   "winner": null,
+   "score_a": null,
+   "score_b": null,
+   "source": "import",
+   "created_at": "2026-03-05T14:03:24.730000+00:00",
+   "selection": null
+  },
+  {
+   "id": "c0de0000-2222-4b20-9b02-000000000007",
+   "played_at": "2026-05-28",
+   "status": "final",
+   "winner": "draw",
+   "score_a": null,
+   "score_b": null,
+   "source": "import",
+   "created_at": "2026-03-05T14:03:24.668016+00:00",
+   "selection": null
+  },
+  {
+   "id": "c0de0000-2222-4b20-9b02-000000000018",
+   "played_at": "2026-09-17",
+   "status": "final",
+   "winner": "draw",
+   "score_a": 3,
+   "score_b": 3,
+   "source": "app",
+   "created_at": "2026-09-17T21:40:12.301999+00:00",
+   "selection": "generated"
+  },
+  {
+   "id": "c0de0000-2222-4b20-9b02-000000000031",
+   "played_at": "2026-05-02",
+   "status": "final",
+   "winner": "a",
+   "score_a": 3,
+   "score_b": null,
+   "source": "import",
+   "created_at": "2026-03-05T14:03:24.750000+00:00",
+   "selection": null
+  },
+  {
+   "id": "c0de0000-2222-4b20-9b02-000000000005",
+   "played_at": "2026-04-23",
+   "status": "final",
+   "winner": "a",
+   "score_a": null,
+   "score_b": null,
+   "source": "import",
+   "created_at": "2026-03-05T14:03:24.667216+00:00",
+   "selection": null
+  },
+  {
+   "id": "c0de0000-2222-4b20-9b02-000000000020",
+   "played_at": "2026-10-08",
+   "status": "final",
+   "winner": "a",
+   "score_a": 2,
+   "score_b": 1,
+   "source": "app",
+   "created_at": "2026-10-08T21:02:10.000001+00:00",
+   "selection": "generated"
+  },
+  {
+   "id": "c0de0000-2222-4b20-9b02-000000000015",
+   "played_at": "2026-07-16",
+   "status": "final",
+   "winner": "b",
+   "score_a": null,
+   "score_b": null,
+   "source": "import",
+   "created_at": "2026-03-05T14:03:24.769616+00:00",
+   "selection": null
+  },
+  {
+   "id": "c0de0000-2222-4b20-9b02-000000000010",
+   "played_at": "2026-06-18",
+   "status": "final",
+   "winner": "draw",
+   "score_a": null,
+   "score_b": null,
+   "source": "import",
+   "created_at": "2026-03-05T14:03:24.700900+00:00",
+   "selection": null
+  },
+  {
+   "id": "c0de0000-2222-4b20-9b02-000000000028",
+   "played_at": "2026-12-23",
+   "status": "pending",
+   "winner": null,
+   "score_a": null,
+   "score_b": null,
+   "source": "app",
+   "created_at": "2026-12-23T18:00:00.000001+00:00",
+   "selection": "generated"
+  },
+  {
+   "id": "c0de0000-2222-4b20-9b02-000000000009",
+   "played_at": "2026-06-18",
+   "status": "final",
+   "winner": "a",
+   "score_a": null,
+   "score_b": null,
+   "source": "import",
+   "created_at": "2026-03-05T14:03:24.700100+00:00",
+   "selection": null
+  },
+  {
+   "id": "c0de0000-2222-4b20-9b02-000000000026",
+   "played_at": "2026-03-29",
+   "status": "final",
+   "winner": "a",
+   "score_a": null,
+   "score_b": null,
+   "source": "import",
+   "created_at": "2026-03-05T14:03:24.720000+00:00",
+   "selection": null
+  },
+  {
+   "id": "c0de0000-2222-4b20-9b02-000000000014",
+   "played_at": "2026-07-09",
+   "status": "final",
+   "winner": "draw",
+   "score_a": null,
+   "score_b": null,
+   "source": "import",
+   "created_at": "2026-03-05T14:03:24.769216+00:00",
+   "selection": null
+  },
+  {
+   "id": "c0de0000-2222-4b20-9b02-000000000013",
+   "played_at": "2026-07-02",
+   "status": "final",
+   "winner": "a",
+   "score_a": null,
+   "score_b": null,
+   "source": "import",
+   "created_at": "2026-03-05T14:03:24.768816+00:00",
+   "selection": null
+  },
+  {
+   "id": "c0de0000-2222-4b20-9b02-000000000024",
+   "played_at": "2026-12-10",
+   "status": "final",
+   "winner": "a",
+   "score_a": 1,
+   "score_b": 3,
+   "source": "app",
+   "created_at": "2026-12-10T21:20:00.5+00:00",
+   "selection": "manual"
+  },
+  {
+   "id": "c0de0000-2222-4b20-9b02-000000000004",
+   "played_at": "2026-04-09",
+   "status": "final",
+   "winner": "b",
+   "score_a": null,
+   "score_b": null,
+   "source": "import",
+   "created_at": "2026-03-05T14:03:24.666816+00:00",
+   "selection": null
+  },
+  {
+   "id": "c0de0000-2222-4b20-9b02-000000000025",
+   "played_at": "2026-12-17",
+   "status": "final",
+   "winner": "draw",
+   "score_a": null,
+   "score_b": null,
+   "source": "app",
+   "created_at": "2026-12-17T21:00:00+00:00",
+   "selection": "generated"
+  },
+  {
+   "id": "c0de0000-2222-4b20-9b02-000000000023",
+   "played_at": "2026-12-03",
+   "status": "final",
+   "winner": "b",
+   "score_a": 1,
+   "score_b": 2,
+   "source": "app",
+   "created_at": "2026-12-03T21:45:00.250000+00:00",
+   "selection": "generated"
+  },
+  {
+   "id": "c0de0000-2222-4b20-9b02-000000000001",
+   "played_at": "2026-03-05",
+   "status": "final",
+   "winner": "b",
+   "score_a": null,
+   "score_b": null,
+   "source": "import",
+   "created_at": "2026-03-05T14:03:24.665616+00:00",
+   "selection": null
+  },
+  {
+   "id": "c0de0000-2222-4b20-9b02-000000000012",
+   "played_at": "2026-06-25",
+   "status": "final",
+   "winner": "a",
+   "score_a": null,
+   "score_b": null,
+   "source": "import",
+   "created_at": "2026-03-05T14:03:24.705000+00:00",
+   "selection": null
+  },
+  {
+   "id": "c0de0000-2222-4b20-9b02-000000000017",
+   "played_at": "2026-09-10",
+   "status": "final",
+   "winner": "a",
+   "score_a": 5,
+   "score_b": 2,
+   "source": "app",
+   "created_at": "2026-09-10T21:30:45.120334+00:00",
+   "selection": "edited"
+  },
+  {
+   "id": "c0de0000-2222-4b20-9b02-000000000027",
+   "played_at": "2026-10-25",
+   "status": "final",
+   "winner": "b",
+   "score_a": null,
+   "score_b": null,
+   "source": "app",
+   "created_at": "2026-10-25T20:00:00+00:00",
+   "selection": "edited"
+  },
+  {
+   "id": "c0de0000-2222-4b20-9b02-000000000006",
+   "played_at": "2026-05-14",
+   "status": "final",
+   "winner": "b",
+   "score_a": null,
+   "score_b": null,
+   "source": "import",
+   "created_at": "2026-03-05T14:03:24.667616+00:00",
+   "selection": null
+  },
+  {
+   "id": "c0de0000-2222-4b20-9b02-000000000008",
+   "played_at": "2026-06-11",
+   "status": "final",
+   "winner": "a",
+   "score_a": null,
+   "score_b": null,
+   "source": "import",
+   "created_at": "2026-03-05T14:03:24.668416+00:00",
+   "selection": null
+  },
+  {
+   "id": "c0de0000-2222-4b20-9b02-000000000032",
+   "played_at": "2026-05-03",
+   "status": "final",
+   "winner": "b",
+   "score_a": null,
+   "score_b": null,
+   "source": "import",
+   "created_at": "2026-03-05T14:03:24.760000+00:00",
+   "selection": null
+  },
+  {
+   "id": "c0de0000-2222-4b20-9b02-000000000002",
+   "played_at": "2026-03-12",
+   "status": "final",
+   "winner": "a",
+   "score_a": null,
+   "score_b": null,
+   "source": "import",
+   "created_at": "2026-03-05T14:03:24.666016+00:00",
+   "selection": null
+  },
+  {
+   "id": "c0de0000-2222-4b20-9b02-000000000011",
+   "played_at": "2026-06-25",
+   "status": "final",
+   "winner": "b",
+   "score_a": null,
+   "score_b": null,
+   "source": "import",
+   "created_at": "2026-03-05T14:03:24.710000+00:00",
+   "selection": null
+  },
+  {
+   "id": "c0de0000-2222-4b20-9b02-000000000021",
+   "played_at": "2026-10-22",
+   "status": "final",
+   "winner": "draw",
+   "score_a": 0,
+   "score_b": 0,
+   "source": "app",
+   "created_at": "2026-10-22T21:11:00+00:00",
+   "selection": "generated"
+  },
+  {
+   "id": "c0de0000-2222-4b20-9b02-000000000030",
+   "played_at": "2026-05-01",
+   "status": "final",
+   "winner": "a",
+   "score_a": null,
+   "score_b": null,
+   "source": "import",
+   "created_at": "2026-03-05T14:03:24.740000+00:00",
+   "selection": null
+  }
+ ],
+ "social_appearances": [
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000008",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000001",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000001",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000003",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000020",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000004",
+   "team": "b",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000024",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000005",
+   "team": "a",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000006",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000010",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000013",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000004",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000011",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000005",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000012",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000008",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000002",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000009",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000004",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000010",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000026",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000003",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000018",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000004",
+   "team": "a",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000022",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000005",
+   "team": "b",
+   "goals": 1
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000021",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000001",
+   "team": "a",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000005",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000002",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000029",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000001",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000023",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000010",
+   "team": "b",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000003",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000002",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000003",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000006",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000007",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000001",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000001",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000001",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000010",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000009",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000010",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000002",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000025",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000003",
+   "team": "a",
+   "goals": 1
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000022",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000008",
+   "team": "a",
+   "goals": 1
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000023",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000003",
+   "team": "b",
+   "goals": 1
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000031",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000001",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000012",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000004",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000015",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000004",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000014",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000003",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000009",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000003",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000006",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000005",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000015",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000005",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-00000000ffff",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000001",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000010",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000003",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000014",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000011",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000027",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000003",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000021",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000004",
+   "team": "a",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000008",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000009",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000005",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000007",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000023",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000007",
+   "team": "b",
+   "goals": 1
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000015",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000008",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000014",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000002",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000025",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000008",
+   "team": "b",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000004",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000007",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000005",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000006",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000001",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000004",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000002",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000002",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000021",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000005",
+   "team": "b",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000014",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000010",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000021",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000011",
+   "team": "b",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000003",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000003",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000006",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000008",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000027",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000004",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000018",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000007",
+   "team": "b",
+   "goals": 1
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000007",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000007",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000010",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000005",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000004",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000008",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000010",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000010",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000021",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000007",
+   "team": "a",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000011",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000009",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000023",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000012",
+   "team": "a",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000005",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000005",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000013",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000005",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000016",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000003",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000024",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000010",
+   "team": "a",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000016",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000006",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000002",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000008",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000025",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000007",
+   "team": "b",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000015",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000009",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000015",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000002",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000017",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000005",
+   "team": "a",
+   "goals": 1
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000002",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000010",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000005",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000009",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000020",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000007",
+   "team": "a",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000026",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000010",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000006",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000001",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000025",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000012",
+   "team": "a",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000006",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000006",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000008",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000002",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000007",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000010",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000020",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000011",
+   "team": "a",
+   "goals": 1
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000005",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000010",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000026",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000006",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000028",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000001",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000014",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000005",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000010",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000004",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000027",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000010",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000007",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000005",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000027",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000002",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000025",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000002",
+   "team": "b",
+   "goals": 1
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000030",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000001",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000020",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000010",
+   "team": "b",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000019",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000011",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000027",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000005",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000012",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000005",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000011",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000003",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000018",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000008",
+   "team": "b",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000018",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000011",
+   "team": "a",
+   "goals": 1
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000010",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000007",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000020",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000009",
+   "team": "a",
+   "goals": 1
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000013",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000009",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000024",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000007",
+   "team": "b",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000026",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000005",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000001",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000005",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000012",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000010",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000003",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000007",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000018",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000003",
+   "team": "a",
+   "goals": 1
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000022",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000009",
+   "team": "b",
+   "goals": 2
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000013",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000003",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000009",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000006",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000005",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000001",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000017",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000001",
+   "team": "a",
+   "goals": 1
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000012",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000009",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000009",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000005",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000027",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000007",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000013",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000011",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000018",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000010",
+   "team": "a",
+   "goals": 1
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000026",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000008",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000023",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000005",
+   "team": "b",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000017",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000003",
+   "team": "b",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000021",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000008",
+   "team": "b",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000024",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000012",
+   "team": "a",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000001",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000007",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000012",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000002",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000026",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000007",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000003",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000001",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000019",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000008",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000011",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000010",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000004",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000001",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000010",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000008",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000004",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000002",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000009",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000007",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000008",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000010",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000016",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000004",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000030",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000003",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000023",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000008",
+   "team": "a",
+   "goals": 1
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000004",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000005",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000017",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000011",
+   "team": "b",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000017",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000002",
+   "team": "a",
+   "goals": 2
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000027",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000011",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000024",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000011",
+   "team": "b",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000016",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000008",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000005",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000004",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000003",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000004",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000007",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000004",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000032",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000001",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000025",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000001",
+   "team": "a",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000024",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000009",
+   "team": "b",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000016",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000001",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000014",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000009",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000015",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000003",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000022",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000001",
+   "team": "b",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000008",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000006",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000026",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000001",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000023",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000001",
+   "team": "b",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000017",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000010",
+   "team": "a",
+   "goals": 1
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000012",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000001",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000009",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000010",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000019",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000009",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000026",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000002",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000023",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000004",
+   "team": "a",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000012",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000007",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000022",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000010",
+   "team": "b",
+   "goals": 1
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000018",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000005",
+   "team": "b",
+   "goals": 1
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000014",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000007",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000017",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000009",
+   "team": "b",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000020",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000001",
+   "team": "b",
+   "goals": 1
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000019",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000005",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000011",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000004",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000011",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000008",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000027",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000008",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000008",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000007",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000009",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000001",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000007",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000009",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000006",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000009",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000025",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000004",
+   "team": "b",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000021",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000009",
+   "team": "b",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000027",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000009",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000013",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000010",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000022",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000003",
+   "team": "a",
+   "goals": 2
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000013",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000001",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000029",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000002",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000008",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000008",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000002",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000001",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000021",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000002",
+   "team": "a",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000001",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000009",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000009",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000009",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000008",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000003",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000004",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000003",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000015",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000010",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000016",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000013",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000005",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000003",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000013",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000007",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000020",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000008",
+   "team": "a",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000015",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000001",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000004",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000004",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000021",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000003",
+   "team": "a",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000025",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000011",
+   "team": "a",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000004",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000006",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000020",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000003",
+   "team": "b",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000012",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000006",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000009",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000002",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000017",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000004",
+   "team": "b",
+   "goals": 1
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000002",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000004",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000013",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000008",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000001",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000010",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000025",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000010",
+   "team": "b",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000024",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000003",
+   "team": "b",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000028",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000003",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000011",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000001",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000023",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000009",
+   "team": "a",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000011",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000002",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000021",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000010",
+   "team": "b",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000003",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000008",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000024",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000008",
+   "team": "a",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000028",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000014",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000032",
+   "player_id": "0b1f7c52-1111-4a10-8a01-00000000dead",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000003",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000005",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000018",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000009",
+   "team": "b",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000018",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000002",
+   "team": "a",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000010",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000001",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000001",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000006",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000007",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000003",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000009",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000004",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000024",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000004",
+   "team": "b",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000015",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000007",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000028",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000002",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000009",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000008",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000006",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000003",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000014",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000001",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000016",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000002",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000019",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000004",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000027",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000001",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000002",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000007",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000014",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000008",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000002",
+   "player_id": "0b1f7c52-1111-4a10-8a01-00000000beef",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000019",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000002",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000031",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000002",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000019",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000003",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000018",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000001",
+   "team": "b",
+   "goals": 1
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000011",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000006",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000016",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000010",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000002",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000003",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000003",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000009",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000008",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000004",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000020",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000005",
+   "team": "a",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000011",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000007",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000012",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000003",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000002",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000005",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000019",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000010",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000013",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000002",
+   "team": "a",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000025",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000005",
+   "team": "a",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000017",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000007",
+   "team": "b",
+   "goals": 1
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000026",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000004",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000022",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000007",
+   "team": "a",
+   "goals": 4
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000017",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000008",
+   "team": "a",
+   "goals": 0
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000019",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000001",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000026",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000009",
+   "team": "b",
+   "goals": null
+  },
+  {
+   "game_id": "c0de0000-2222-4b20-9b02-000000000023",
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000002",
+   "team": "a",
+   "goals": 0
+  }
+ ],
+ "social_ratings": [
+  {
+   "player_id": "0b1f7c52-1111-4a10-8a01-000000000001",
+   "ts_mu": 31.0
+  }
+ ]
+}

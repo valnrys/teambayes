@@ -67,12 +67,12 @@ internal data class SavedMatchDay(
         handle[KEY_LOCKED_A] = ArrayList(locks.filterValues { it == Side.A }.keys)
         handle[KEY_LOCKED_B] = ArrayList(locks.filterValues { it == Side.B }.keys)
         handle[KEY_COPY_MODE] = workingCopy?.mode?.name
-        handle[KEY_COPY_A] = workingCopy?.teamA?.let(::ArrayList)
-        handle[KEY_COPY_B] = workingCopy?.teamB?.let(::ArrayList)
-        handle[KEY_COPY_POOL] = workingCopy?.pool?.let(::ArrayList)
+        handle[KEY_COPY_A] = workingCopy?.teamA?.let { ArrayList(it) }
+        handle[KEY_COPY_B] = workingCopy?.teamB?.let { ArrayList(it) }
+        handle[KEY_COPY_POOL] = workingCopy?.pool?.let { ArrayList(it) }
         handle[KEY_CHOSEN_SELECTION] = chosen?.selection?.name
-        handle[KEY_CHOSEN_A] = chosen?.teamA?.let(::ArrayList)
-        handle[KEY_CHOSEN_B] = chosen?.teamB?.let(::ArrayList)
+        handle[KEY_CHOSEN_A] = chosen?.teamA?.let { ArrayList(it) }
+        handle[KEY_CHOSEN_B] = chosen?.teamB?.let { ArrayList(it) }
         // A LocalDate isn't a Bundle type; its day number (days since 1 January 1970) is.
         handle[KEY_PLAY_DATE] = playDate.toEpochDay()
         handle[KEY_SEARCH] = search
@@ -193,6 +193,8 @@ internal fun SavedMatchDay.restore(players: List<Player>): MatchDayUiState {
             Selection.GENERATED -> splits.isNotEmpty()
             Selection.EDITED -> splits.isNotEmpty() && workingCopy != null
             Selection.MANUAL -> workingCopy != null
+            // Only imported games are UNKNOWN; match day never saves teams that way.
+            Selection.UNKNOWN -> false
         }
         Step.RECORD, Step.DONE -> false
     }

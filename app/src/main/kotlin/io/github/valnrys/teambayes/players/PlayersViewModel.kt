@@ -19,6 +19,7 @@ import io.github.valnrys.teambayes.data.RatedPlayer
 import io.github.valnrys.teambayes.data.RatingsRepository
 import io.github.valnrys.teambayes.data.StoredPlayer
 import io.github.valnrys.teambayes.data.keepWatching
+import io.github.valnrys.teambayes.data.cutName
 import io.github.valnrys.teambayes.data.normaliseName
 import io.github.valnrys.teambayes.matchday.MAX_NAME_LENGTH
 import io.github.valnrys.teambayes.matchday.NewPlayerPlacement
@@ -268,7 +269,7 @@ class PlayersViewModel(
     /** Typing in the rename field; cut to [MAX_NAME_LENGTH] characters. */
     override fun setRenameText(text: String) = _state.update {
         val renaming = it.renaming
-        if (renaming == null || renaming.saving) it else it.copy(renaming = renaming.copy(text = text.take(MAX_NAME_LENGTH), duplicate = null))
+        if (renaming == null || renaming.saving) it else it.copy(renaming = renaming.copy(text = cutName(text, MAX_NAME_LENGTH), duplicate = null))
     }
 
     /** Closes the rename field without saving. */
@@ -424,7 +425,7 @@ class PlayersViewModel(
 
     /** Typing a new name; cut to [MAX_NAME_LENGTH] characters. */
     override fun setNewPlayerName(text: String) =
-        _state.update { it.copy(newPlayerName = text.take(MAX_NAME_LENGTH), duplicateName = null) }
+        _state.update { it.copy(newPlayerName = cutName(text, MAX_NAME_LENGTH), duplicateName = null) }
 
     /**
      * "Add": opens "Where do they fit?" so the newcomer is placed among the active

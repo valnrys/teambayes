@@ -395,6 +395,11 @@ syntax and a back stack we don't need; it earns its place if deep links or scree
 several levels deep arrive. The bar hides while the keyboard is open, like match day's
 footers, so typing never squeezes a screen.
 
+Inside the Players tab the same holds one level down: the list, a player's page and the
+Back up & restore page each keep their remembered state while another shows, so coming
+back to the list finds it where it was left. (Added with milestone 50; before that the
+list went back to the top.)
+
 A player's page opened from Rankings or History has a back button named for where it
 goes ("← Rankings"), not "← Players". Tapping the Players tab while it shows closes any
 player's page and shows the list, as tapping the current tab does in most apps; it also
@@ -529,3 +534,360 @@ back down.
 `./gradlew check` includes `:app:lint`, which fails the build on any error, including
 NewApi for code newer than minSdk 26. Run it (or `:app:lintDebug`) before asking for a
 review: `LocalDate.EPOCH`, which needs API 34, once got as far as review without it.
+
+## Games can have no score, and say where they came from
+*2027-01-01*
+
+Most games from the original web version have a winner but no score. A final game can
+now have no score (both score columns empty) and a selection of "unknown". Only an
+import makes such a game: a game finished on the app always has a score, and History
+can add a missing score but never take a known one away. A missing goal count in the
+web data becomes 0, since a player's goals are only ever a number.
+
+Each game also records where it was first entered: `app` or `import`. History labels
+an imported game "Imported". It's kept so that a game's story stays honest after a
+restore, and costs one short column.
+
+## Schema version 2 adds only the source column
+*2027-01-01*
+
+Version 2 adds `games.source`, `NOT NULL DEFAULT 'app'`, with one `ALTER TABLE` and no
+table rebuild: every game already on a phone keeps its place and is marked as entered on
+the app. "No score" and "unknown selection" needed no schema change (the score columns
+were already nullable, and the selection is a text code). `MigrationTest` seeds a
+version-1 game with no score and an unknown selection, migrates it, and checks it reads
+back that way with its appearances intact.
+
+## One backup file format, read strictly
+*2027-01-01*
+
+A backup is one JSON file, format `teambayes-backup`, version 1: every player (with the
+starting skill they joined with) and every final game. Never the pending game, and never
+ratings, which are replayed from the games. The same data always gives the same bytes,
+apart from the export time and the app version: fixed key order, UTC times to the
+millisecond, players by creation time then id, games in replay order. A reader accepts every version up to its own and refuses a newer
+one with "Update the app".
+
+The reader checks the whole file before anything changes, and stops at the first
+problem with one plain sentence ("Game 13 (14 May 2026) names a player who isn't in the
+file."): exact JSON types, exact keys, ids, names tidied and compared as the repository
+does, goals and scores 0 to 99, a score that agrees with the winner, at most 64 players a
+game, 5 MB, 2,000 players, 50,000 games. A file it accepts will go into the database.
+
+It uses kotlinx-serialization-json's tree API only (`parseToJsonElement`,
+`buildJsonObject`): no compiler plugin and no reflection, so the rules are all in code
+we can read. The library was already in debug builds for the migration tests; it moves to
+the app itself. It declares no permissions, which the build's permission check confirms.
+
+## Restore replaces everything, asks first, and can be undone
+*2027-01-01*
+
+A restore replaces every player and game with the backup's, in one database transaction:
+either all of it happens or none of it does. There is no merge; two copies of a history
+can't be joined safely when the same game may be in both. Before anything changes the
+organiser sees what the file holds and what it replaces, and says yes ("Replace
+everything on this phone?"). That yes is held only in memory, so if Android closes the
+app the file is picked again. If what's on the phone holds a value no backup can hold (a
+corrupt row with a number JSON can't write), the question asks "Replace anyway?" like any
+other data that can't be copied, rather than the app stopping.
+
+Just before replacing, the phone's current data is written as a backup file of its own
+(`filesDir/backup/before-restore.json`, written to a temporary file and renamed). If
+that fails, the restore stops. The Backup page then offers "Undo restore" until the
+organiser chooses "Keep restored data". An unfinished game on Match day blocks a restore
+or an undo, since it would be lost. On a fresh install, restoring a file goes straight
+past first run.
+
+**An earlier restore's copy is never lost.** It is the only copy of what was on the
+phone before that restore, so:
+
+- While it's kept, "Restore from a file" is off and the page says "Undo the last
+  restore or choose Keep restored data before restoring again." The ViewModel checks
+  again when a file is picked and when the restore is confirmed, and the copy refuses to
+  be written over. Back up stays available.
+- A failed restore deletes only the copy it made itself. An undo deletes the copy only
+  after its replace has committed; a failed undo leaves the copy and the offer.
+- Only four things delete a copy: "Keep restored data"; an undo, once its replace has
+  committed; the restore that made it, if its own replace then fails; and the check below,
+  when the copy equals what's on the phone. A delete that fails is noticed: Keep says
+  "Couldn't remove the kept copy. Try again.", and a failed restore whose copy won't go
+  says so and offers only "Remove the copy", never an undo of a restore that didn't happen.
+- If Android closes the app between writing the copy and replacing (the replace is one
+  transaction, so it either happened or it didn't), the copy equals what's on the phone.
+  It is forgotten rather than offered as an undo of a restore that never happened. The
+  check runs in the background as the process starts and each time the activity is made
+  fresh (before a game can be finished on top of it and make it look real), on every
+  visit to the page (the page's ViewModel lives as long as the activity, so "when it
+  starts" would mean only the first visit), and at once when an undo or failed restore
+  can't remove its copy.
+
+**Whether a copy is an undo is kept on disk.** A copy is an undo only once its restore
+has replaced the phone's data. A small note beside the copy's folder says when it is not,
+or may not be:
+- written ("restoring") before the copy, so a restore whose note can't be written stops
+  with nothing changed;
+- cleared once the replace commits;
+- rewritten when a failed restore can't remove its copy ("not restored") or an undo has
+  put the copy back but can't remove it ("put back"); an undo notes "undoing" before it
+  replaces anything.
+
+**An interrupted restore or undo is worked out, not guessed.** If the app dies during
+an undo's replace (swiped away, or a flat battery), the transaction rolls back: the
+phone still holds the restored data and the note says "undoing". If that read as unsure
+for good, the undo could never be done, and the only button would throw away the
+earlier history. So the in-progress notes carry a fingerprint: the SHA-256 of the
+data's backup file written with no date or app name, which lists everything in a fixed
+order, so the same data always gives the same fingerprint.
+- An undo notes the phone's fingerprint just before it. If the leftover check later finds
+  the phone still has it (and the copy differs), the undo almost certainly never
+  committed and nothing has changed since, so the copy is an undo again. A game finished
+  meanwhile changes the fingerprint, and nothing is inferred.
+- A restore notes the fingerprint of the data it will put on the phone. If the phone has
+  it and the copy differs, the restore almost certainly committed and nothing has changed
+  since: the copy is an undo.
+- Anything else stays remove-only, as does an old note with no fingerprint.
+
+"Almost certainly", because there's one rare way to be wrong. A restore can't bring the
+phone back to the noted data while a copy is kept, but hand edits can. If a step's copy
+also couldn't be removed, someone could rename, add and delete until the phone holds
+exactly the noted data again. The undo then offered re-adds what those edits removed. That
+is a surprise, never a lost game.
+
+This runs in the leftover check, which already reads the whole database. It is started
+at process start and when the activity is made fresh, and it runs on every page visit.
+An interrupted step usually shows up after the process died, so the start-up run
+usually gets there first. Nothing waits for it, though. And a note that couldn't be
+cleared in a running app waits for the next page visit. Until then the copy reads as
+remove-only, which can cost an undo, never a game. It isn't repeated on every read of the
+copy's status, which would read and fingerprint the database each time.
+
+`SafetyCopy.status()` reads the note with the copy, on io and under the lock, so a new
+screen after Android closes the app still knows. Only a copy with no note (as from
+before the note existed) is offered as "Undo restore". Any other copy is offered only for
+removing ("Remove the copy", shown as "Removing the copy…"), worded for what it is. When
+the note can't be read, or was left by work that never said how it ended and can't be
+worked out (above), the wording is true either way: "A copy of this phone's data from an earlier restore is kept. This app
+can't tell whether putting it back would be right, so it only offers to remove it." Being
+wrong that way can cost an undo, never a game. An undo that can't remove its copy says
+"Put back … from before the restore, but the copy couldn't be removed afterwards. Remove
+it below."
+
+The note is a file in `filesDir`, beside the `backup` folder rather than in it (a folder
+that refuses to let a file go may refuse new ones too), written to a temporary file and
+renamed. SharedPreferences would also be a file under the app's data folder, with no
+stronger promise about a disk that misbehaves, and its writes can't be made part of the
+same locked, tested steps on the laptop's JVM tests.
+
+**A yes is carried out to the end.** Once the organiser says yes, the restore's steps
+(write the copy, replace, and on failure remove the copy it made) and the undo's (replace,
+then remove the copy) run to the end even if the screen goes. On Android 8 to 11, Back on
+the last screen finishes the activity and clears its ViewModel, which used to cancel the
+work part-way: a copy equal to the phone, or an undone copy, was left for the rest of the
+process, and a game finished on return made it look like a real "before", with an Undo
+that would wipe that game. The steps now run under `NonCancellable`; a ViewModel made
+meanwhile waits on the copy's lock and then reads the truth. Stopped before the copy is
+written, nothing is left. If the page was left before the yes finished, a question it
+re-asks is dropped (page visits are counted), but its outcome, such as "Restored…", still
+shows on return.
+- If a copy is somehow kept on first run, its offer shows there too, so it can be decided.
+
+**The offer on screen is always what's on disk.** One check answers "is a copy kept?",
+for blocking a restore and for showing Undo and Keep alike; if the disk can't say, the
+answer is yes. A copy with no readable time (a phone whose clock said 1970) still gets
+the offer, worded "A backup was restored earlier. What was on this phone before is kept,
+so you can put it back." The app holds one copy object with one lock, shared by every
+screen and the start-up check. Every read, write or delete of the copy happens inside
+that lock, and the page's offer is updated before the lock is let go, so no decision is
+taken on a read that another step could have made untrue. Nothing else on the page
+changes inside the lock: the work works out its outcome or question there, and one update
+after the lock is let go shows it and ends "busy" together, so an outcome never shows
+beside a stale offer and a question never shows while its buttons are still off. The
+copy also says when anything writes or deletes it, so the offer follows the app's own
+check too. Leaving the page clears "busy" only for work it actually stopped. "Keep
+restored data" keeps the page busy ("Keeping the restored data…") until the copy is
+gone.
+
+**A question never outlives the page, or the truth.** Leaving the page (not rotating)
+stops a file or the copy being read and drops any open question or refusal, with the yes
+that went with it. At the yes, under the lock, a restore checks that the phone still
+holds the numbers of players and games its question described, and an undo checks that
+the copy still holds what its question described. If not, they ask again with the true
+numbers rather than act; an undo whose copy has gone puts nothing back. First run or
+another tab can add players while a question waits, and a yes to "replaces 2 players"
+must not replace 3 without a copy.
+
+**The restore question doesn't claim dates that haven't happened.** It says "It was
+saved on …" only when that time has passed by this phone's clock; otherwise "The file is
+dated …". When the file's latest game is more than a day after this phone's clock, it
+adds "Some games are dated after today. A phone's clock was probably wrong." The file
+still restores (see "The app can always restore its own backup").
+
+**If no copy can be kept, the organiser can still restore.** When what's on the phone
+can't be written as a backup at all (a row no backup can hold, such as more than 99
+goals), the question says so and asks: "Can't keep a copy of what's on this phone, so
+this restore can't be undone. Replace anyway?", with the reason, a red "Replace anyway"
+and Cancel. Only that yes restores without a copy, and then no undo is offered. Without
+this, such a phone could never restore anything again. A copy that fails for a passing
+reason (a full disk) still stops the restore.
+
+## Backups go through the system file picker, with no permission
+*2027-01-01*
+
+"Back up to a file" and "Restore from a file" open Android's own file picker. The
+organiser chooses where: the phone, a memory card, or a drive app. The picker grants
+access to that one file for that one use, so the app asks for no permission and keeps
+none. Phone backups are off for the app (`allowBackup="false"`), so a file saved this
+way is the only copy outside the phone, which the page says. The suggested name is
+`teambayes-backup-YYYY-MM-DD.json`.
+
+Back up makes and checks the file before the picker opens, because the picker creates
+the file as soon as the organiser taps Save. A backup that wouldn't restore therefore
+never leaves an empty file behind, and the bytes checked are the bytes written. If
+writing then fails after the file was opened (which empties it), the app deletes it; if
+it can't, it says part of a backup may be left there. A file this app never opened is
+left alone, since it may be an older backup the organiser chose to save over: one that
+couldn't be opened, and one picked after Android closed the app with the picker open
+when the fresh check then refuses the data or can't read it. Those say "If an empty file
+was left where you chose, delete it", and that nothing on the phone changed.
+Leaving the page any way (back, another tab, the Players tab tapped again) drops a backup
+still being checked, so the picker never opens later without a fresh tap. The Back up &
+restore page replaces the Players list on its tab, and the list keeps its scroll position
+while it's away (see above).
+
+## History edits games with no score; keptWinner stays for the rest
+*2027-01-01*
+
+A game with no score opens on History with a choice of who won instead of score boxes.
+Goals can be added for whoever is known to have scored without changing the winner ("Goals
+count for scorers only until you add the score."). "Add the final score" gives the game a
+score, starting from the goal tally, and from then on the winner follows the score.
+Saving without adding one stores the goals, the chosen winner and still no score.
+
+This replaces `keptWinner` for games with no score. `keptWinner` stays as a guard for a
+game whose stored winner disagrees with its stored score: unrelated edits keep that
+winner, and the first change to a goal or the score lets the score decide. Since the
+reader refuses such a game (below), neither a screen nor a file can store one.
+
+## Rankings says when goals are incomplete
+*2027-01-01*
+
+If any final game has no recorded score, one line sits under the Rankings table: "Goals
+count only games where scorers were recorded." Goals in an imported game are 0 unless
+someone adds them, so the Goals column undercounts, and the line says so rather than
+leaving it to be spotted.
+
+## The web version's history comes in through a laptop converter
+*2027-01-01*
+
+`tools/webimport/convert.py` (Python standard library only) turns a dump of the original
+web version's tables into a backup file, which the phone restores like any other. The
+phone only ever reads its own format. Rows the phone can't take (a pending game, a game
+with no winner or an empty side, half a score) are skipped and reported; a name clash, a
+name over 60 characters, or one with a control character or half an emoji stops the
+conversion before anything is written, naming the row by id. `testdata/shared-rules.json`
+lists names, ids and numbers both the converter and the phone's reader must refuse (or
+accept); both sides' tests read it, so their rules can't drift apart quietly. It also
+writes `reference-tallies.json`, each player's games, wins, draws, losses, goals and form
+worked out the web's way, for checking Rankings by hand after a restore.
+
+Web players start at mu 25.0, the engine's default. The phone's rating model is
+deliberately not changed to match the web version's, so Skill numbers will differ from
+the web's; games, W-D-L, goals and form will match. `WebImportContractTest` replays the
+converter's output of an invented dump against an openskill reference. The real dump
+holds real names and never enters the repo: the converter refuses paths inside a git
+repository, and `.gitignore` catches dumps, backups, the tallies and the phone's safety
+copy too (`test_convert.py` checks each name with `git check-ignore`).
+
+## A score never contradicts its winner
+*2027-01-01*
+
+The web version stored the winner and the score in separate columns, and they can
+disagree: the invented test dump had a game recorded as a win for team a with a 1-3
+score. The converter copied both, so History showed "BIBS WON" over "1 – 3", which reads
+as a fault in the organiser's history.
+
+The web's recorded winner is the truth: it's what the web's rankings counted, and a score
+is only a score when it's known. So when a game's score says a different result from
+its winner (another winner, a draw where a side won, or a win where the result says
+draw), the converter leaves the score out. The game shows "Score not recorded", with any
+scorers, as other unscored games do. Each one gets a "Left out the score" line, and the
+summary counts them, so the owner knows how many.
+
+The reader refuses a file with such a game, naming it: "Game 12 (10 Dec 2026) has a score
+that doesn't match its winner." The app can't make one: Match day works the winner out
+from the score, and on History the winner follows the score once a game has one; an
+unscored game's chosen winner is saved with no score. A property test runs thousands of
+random edit sequences from every kind of game a phone or file can hold and finds no
+saved score that contradicts its winner. So the app's own export, which reads its file
+back before writing it, never trips on this rule. Refusing was chosen over quietly
+repairing: a contradiction in a file means a hand edit or a faulty tool, as with the
+reader's other refusals, and repairing it would have to guess which half was right.
+`shared-rules.json` lists pairs that disagree and pairs that agree, and both sides' tests
+read it.
+
+## The done step's result can have no score
+*2027-01-01*
+
+The done step shows a game just finished, which always has a score. But a restore can
+replace that game with an imported one without a score while the done step is open. The
+done step's result is now the winner and a score that may be missing, rather than a
+score of -1 standing for "missing". Its saved state never held the result (it is read
+back from storage), so a match day saved by an older version still comes back.
+
+## A player cleared from the teams was "deactivated or removed"
+*2027-01-01*
+
+When unsaved teams lose a player, match day's notice used to say the player "is no
+longer active". After a restore or a delete that's not true: they've gone altogether. It
+now says "A player in these teams was deactivated or removed, so the teams were cleared."
+
+## A rename starts with the cursor at the end
+*2027-01-01*
+
+The rename field opened with the cursor in front of the name, so typing went before it.
+The row now keeps the field's text and cursor itself, starting at the end. The ViewModel
+still holds the text as a plain string, and the row follows it if it changes the text
+(shortening a long paste).
+
+## The app can always restore its own backup
+*2027-01-01*
+
+The first reader refused anything dated before 2000 or more than a day after the
+restoring phone's clock. A phone with a wrong clock stores whatever the clock said, so it
+could save a backup it would refuse. Now:
+
+- There is no earliest date. A phone that thought it was 1970, or a game dated 1900 in
+  the date picker, is stored, so it's restored.
+- "In the future" means more than a day after the later of the file's own `exportedAt`
+  and the restoring phone's clock. A file from a phone whose clock ran ahead restores on
+  one whose clock is right, and the other way round.
+- The app's own export stamps `exportedAt` with the later of its clock and the latest
+  time in the data. So dates never stop a backup: not a clock put back after a game was
+  saved, and not data restored from a phone whose clock ran fast (before this, such a
+  phone refused to back up what it had just accepted, and, since the safety copy is a
+  backup, to restore anything else). The file's date can then be later than the real
+  time; it's the data's own latest time, which is the honest limit.
+- Back up reads its own file back before the file picker opens. If the app would refuse
+  the file, no file is made and the page says why, in the words a restore would use. That
+  covers what the repository can hold but a backup can't: a name no screen can type, more
+  than 99 goals, or more than 64 in a game.
+- The name fields cut what's typed to 60 UTF-16 units without splitting a character, so
+  an emoji at the limit can't leave half of itself in a name.
+
+A property test builds snapshots the repository can hold, some breaking these rules, and
+checks each either saves a file that reads back exactly (on clocks years behind and
+ahead) or is refused with its reason, never for a date. Another restores backups from
+fast-clock phones on a right-clock one, then backs up and restores again. The converter
+dropped its 2000 floor too, so its rules stay the phone's.
+
+## Backup names follow the repository's rule, which is stricter than the database's
+*2027-01-01*
+
+The database's unique index on names ignores case for A to Z only. The repository, and
+so the backup reader, tidies a name (Unicode NFC, spaces trimmed and collapsed) and then
+compares with Kotlin's `lowercase()`, which also folds É and é, Σ and σ, the Kelvin sign
+and k. Any two names the index would call the same are also the same to the reader, so a
+file the reader accepts never fails in the database. `BackupNameRulesTest` checks this
+on the real SQLite: names differing only by case outside A to Z, by spaces, or by Unicode
+form; that the reader and the repository agree on each pair; and 300 random lists of
+awkward names. Neither rule needed changing.

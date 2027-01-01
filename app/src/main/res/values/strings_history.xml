@@ -12,6 +12,8 @@
     <string name="history_open_player">Open %1$s</string>
     <string name="history_unknown_player">Unknown player</string>
     <string name="history_goals_badge">⚽ %1$d</string>
+    <!-- On a game brought in from the original web version. -->
+    <string name="history_imported">Imported</string>
 
     <!-- Editing a game -->
     <string name="history_edit_heading">Edit game</string>
@@ -27,6 +29,15 @@
     <string name="history_add_none">Everyone is already in this game.</string>
     <string name="history_inactive">Inactive</string>
     <string name="history_add_choice_inactive">%1$s, inactive</string>
+
+    <!-- Editing a game whose score was never recorded (imported from the web version) -->
+    <string name="history_winner_heading">Who won</string>
+    <string name="history_unrecorded_hint">Goals count for scorers only until you add the score.</string>
+    <string name="history_add_final_score">Add the final score</string>
+    <!-- Undoes "Add the final score" while the edit isn't saved yet. -->
+    <string name="history_remove_score">Back to score not recorded</string>
+    <!-- What TalkBack says for the result line: %1$s is "Bibs won", "Draw" or "Non-bibs won". -->
+    <string name="history_result_spoken_unrecorded">Result: %1$s, score not recorded</string>
 
     <!-- Things in the way of saving -->
     <string name="history_problem_no_bibs">The Bibs need at least one player.</string>

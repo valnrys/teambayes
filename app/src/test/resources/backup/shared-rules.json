@@ -1,0 +1,163 @@
+{
+  "about": "Inputs both the laptop converter (tools/webimport/convert.py) and the phone's backup reader (BackupValidator) must treat the same way. test_convert.py and SharedRulesTest.kt both read this file; a copy lives in app/src/test/resources/backup/. Invented names only.",
+  "badNames": [
+    "",
+    " \t ",
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6",
+    "Ottoline\u0007",
+    "\u0000Bramwell",
+    "Per\u001bpetua",
+    "Kazi\u001cmir",
+    "Zephyra\u007f",
+    "Tam\u0085sin",
+    "Quillon\u009f",
+    "Half \ud83c",
+    "\udc00Half"
+  ],
+  "goodNames": [
+    "Ottoline",
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6\ud83c\udfc6",
+    "Zo\u00eb \ud83e\udd8a",
+    "E\u0301mile",
+    "  Sam \t Smith  ",
+    "Sam\u00a0Smith",
+    "\u0130lkay",
+    "\u00df",
+    "\u03a3\u03af\u03c3\u03c5\u03c6\u03bf\u03c2",
+    "Kazi\u001c",
+    "\u200bZephyra"
+  ],
+  "duplicateNamePairs": [
+    [
+      "Ottoline",
+      "OTTOLINE"
+    ],
+    [
+      "\u00c9mile",
+      "\u00e9mile"
+    ],
+    [
+      "Zo\u00e9",
+      "Zoe\u0301"
+    ],
+    [
+      "Sam Smith",
+      " sam \t smith "
+    ],
+    [
+      "Sam Smith",
+      "Sam\u00a0Smith"
+    ],
+    [
+      "\u0130lkay",
+      "i\u0307lkay"
+    ],
+    [
+      "\u03a3\u03af\u03c3\u03c5\u03c6\u03bf\u03c2",
+      "\u03a3\u038a\u03a3\u03a5\u03a6\u039f\u03a3"
+    ]
+  ],
+  "distinctNamePairs": [
+    [
+      "Ottoline",
+      "Ottolina"
+    ],
+    [
+      "\u00df",
+      "ss"
+    ],
+    [
+      "Sam Smith",
+      "SamSmith"
+    ],
+    [
+      "\u0130lkay",
+      "Ilkay"
+    ],
+    [
+      "Ilkay",
+      "\u0131lkay"
+    ]
+  ],
+  "badIds": [
+    "",
+    "a b",
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "p\u00e9",
+    "p/1",
+    "p.1"
+  ],
+  "goodIds": [
+    "p-1",
+    "P_1",
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  ],
+  "badGoals": [
+    -1,
+    100
+  ],
+  "badScores": [
+    -1,
+    100
+  ],
+  "badStartingMu": [
+    -0.5,
+    50.5
+  ],
+  "scoreContradictsWinner": [
+    {
+      "winner": "bibs",
+      "bibs": 1,
+      "nonBibs": 3
+    },
+    {
+      "winner": "nonBibs",
+      "bibs": 2,
+      "nonBibs": 0
+    },
+    {
+      "winner": "bibs",
+      "bibs": 2,
+      "nonBibs": 2
+    },
+    {
+      "winner": "nonBibs",
+      "bibs": 0,
+      "nonBibs": 0
+    },
+    {
+      "winner": "draw",
+      "bibs": 3,
+      "nonBibs": 1
+    },
+    {
+      "winner": "draw",
+      "bibs": 0,
+      "nonBibs": 4
+    }
+  ],
+  "scoreMatchesWinner": [
+    {
+      "winner": "bibs",
+      "bibs": 3,
+      "nonBibs": 1
+    },
+    {
+      "winner": "nonBibs",
+      "bibs": 0,
+      "nonBibs": 2
+    },
+    {
+      "winner": "draw",
+      "bibs": 2,
+      "nonBibs": 2
+    },
+    {
+      "winner": "draw",
+      "bibs": 0,
+      "nonBibs": 0
+    }
+  ]
+}

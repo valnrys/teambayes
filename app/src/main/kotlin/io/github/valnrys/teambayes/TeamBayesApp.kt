@@ -4,10 +4,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import io.github.valnrys.teambayes.backup.BackupRoute
 import io.github.valnrys.teambayes.firstrun.FirstRunRoute
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /** The app's top-level screens. */
 enum class AppScreen {
@@ -41,6 +44,9 @@ enum class AppScreen {
 @Composable
 fun TeamBayesApp(container: AppContainer) {
     var screen by rememberSaveable { mutableStateOf<AppScreen?>(null) }
+    // First run's "Restore from a backup" page is open.
+    var restoring by rememberSaveable { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(container) {
         if (screen == null) {
             val anyPlayers = container.playerRepository.players.first().isNotEmpty()
@@ -48,10 +54,21 @@ fun TeamBayesApp(container: AppContainer) {
         }
     }
     when (screen) {
-        AppScreen.FIRST_RUN -> FirstRunRoute(
-            repository = container.playerRepository,
-            onDone = { screen = AppScreen.MAIN },
-        )
+        AppScreen.FIRST_RUN -> if (restoring) {
+            // Leaving it after a restore goes on to the tabs; otherwise back to adding players.
+            BackupRoute(container = container, firstRun = true, onClose = {
+                scope.launch {
+                    if (runCatching { container.playerRepository.players.first().isNotEmpty() }.getOrDefault(false)) screen = AppScreen.MAIN
+                    restoring = false
+                }
+            })
+        } else {
+            FirstRunRoute(
+                repository = container.playerRepository,
+                onDone = { screen = AppScreen.MAIN },
+                onRestore = { restoring = true },
+            )
+        }
         AppScreen.MAIN -> AppShell(container)
         null -> Unit
     }

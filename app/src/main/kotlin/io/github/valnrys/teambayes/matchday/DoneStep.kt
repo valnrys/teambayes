@@ -24,6 +24,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.valnrys.teambayes.R
+import io.github.valnrys.teambayes.data.FinalGame
+import io.github.valnrys.teambayes.data.Score
 import io.github.valnrys.teambayes.engine.Outcome
 import io.github.valnrys.teambayes.ui.theme.SectionLabel
 import io.github.valnrys.teambayes.ui.theme.TeamBayesShapes
@@ -99,7 +101,7 @@ internal fun DoneStep(
 
 /** "Bibs won", "Non-bibs won" or "Draw", with the score below in DM Mono. */
 @Composable
-private fun ResultCard(result: MatchResult) {
+private fun ResultCard(result: DoneResult) {
     Surface(
         shape = TeamBayesShapes.card,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -107,7 +109,16 @@ private fun ResultCard(result: MatchResult) {
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             StepHeading(stringResource(result.winner.label()))
-            Text(stringResource(R.string.score_line, result.scoreA, result.scoreB), style = TeamBayesTypography.numbersLarge)
+            val score = result.score
+            if (score != null) {
+                Text(stringResource(R.string.score_line, score.a, score.b), style = TeamBayesTypography.numbersLarge)
+            } else {
+                Text(
+                    stringResource(R.string.score_not_recorded),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -155,6 +166,12 @@ private fun MovementRow(name: String, change: Int) {
     }
 }
 
+/** The done step's result for a stored game. */
+internal fun FinalGame.doneResult(): DoneResult = DoneResult(outcome, score)
+
+/** The done step's result for a game just finalised, which always has a score. */
+internal fun MatchResult.toDoneResult(): DoneResult = DoneResult(winner, Score(scoreA, scoreB))
+
 /** The done step's heading for each result, as in the original web version. */
 private fun Outcome.label(): Int = when (this) {
     Outcome.A_WINS -> R.string.result_bibs_won
@@ -173,7 +190,7 @@ private fun DonePreview() {
                 step = Step.DONE,
                 finished = FinishedGame(
                     gameId = "game",
-                    result = MatchResult(3, 1, Outcome.A_WINS),
+                    result = DoneResult(Outcome.A_WINS, Score(3, 1)),
                     movements = listOf(14, 6, 0, -9).mapIndexed { i, change -> Movement(players[i].id, change) },
                 ),
             ),

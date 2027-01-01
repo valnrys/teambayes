@@ -19,6 +19,9 @@ open class TeamBayesApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         container = createContainer()
+        // A safety copy left by a restore that never happened is forgotten now, before any
+        // screen can finish a game on top of it. Off the main thread.
+        container.forgetLeftoverSafetyCopySoon()
     }
 
     /** Builds the container. The app uses the database file on the phone. */

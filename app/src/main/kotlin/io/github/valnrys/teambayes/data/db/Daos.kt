@@ -15,6 +15,10 @@ interface PlayerDao {
     @Query("SELECT * FROM players")
     suspend fun getAll(): List<PlayerEntity>
 
+    /** Only for replacing everything from a backup; fails on a foreign key while any appearance remains. */
+    @Query("DELETE FROM players")
+    suspend fun deleteAll()
+
     @Query("SELECT id FROM players WHERE id IN (:ids)")
     suspend fun existingIds(ids: List<String>): List<String>
 
@@ -67,13 +71,30 @@ interface GameDao {
         "UPDATE games SET played_at = :playedAt, winner = :winner, score_a = :scoreA, score_b = :scoreB, " +
             "selection = :selection WHERE id = :gameId AND status = 'final'",
     )
-    suspend fun updateFinal(gameId: String, playedAt: Long, winner: String, scoreA: Int, scoreB: Int, selection: String): Int
+    suspend fun updateFinal(gameId: String, playedAt: Long, winner: String, scoreA: Int?, scoreB: Int?, selection: String): Int
 
     @Query("DELETE FROM appearances WHERE game_id = :gameId")
     suspend fun deleteAppearances(gameId: String)
 
     @Insert
     suspend fun insertGame(game: GameEntity)
+
+    /** Fails with a constraint error on a repeated id. */
+    @Insert
+    suspend fun insertGames(games: List<GameEntity>)
+
+    /** Every final game with its appearances, in replay order: a one-off read of [observeFinal]. */
+    @Transaction
+    @Query("SELECT * FROM games WHERE status = 'final' ORDER BY played_at, created_at, id")
+    suspend fun getAllFinal(): List<GameWithAppearances>
+
+    /**
+     * Only for replacing everything from a backup. Deletes every game, pending or final, and
+     * by the cascade every appearance. [io.github.valnrys.teambayes.data.RoomBackupRepository]
+     * refuses first if a game is pending.
+     */
+    @Query("DELETE FROM games")
+    suspend fun deleteAll()
 
     @Insert
     suspend fun insertAppearances(appearances: List<AppearanceEntity>)

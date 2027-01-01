@@ -10,7 +10,8 @@ import java.time.LocalDate
  * Android may kill the app while it's in the background and bring it back later. A
  * [SavedStateHandle] survives that, but only holds plain values (strings, numbers, lists
  * of them), so each part of a [GameDraft] is written under its own key: the game id, the
- * day as a day number, the two sides, and the goals as two matching lists (ids, counts).
+ * day as a day number, the two sides, the goals as two matching lists (ids, counts), and
+ * any winner held apart from the score (by its enum name).
  * Names are never saved; they're read from storage again.
  *
  * "Which game is open" is the game id: while it's absent, no edit is open.
@@ -27,6 +28,7 @@ internal object SavedEdit {
     private const val KEY_TYPED_B = "history.typedB"
     private const val KEY_PLAYED_AT = "history.playedAt"
     private const val KEY_KEPT_WINNER = "history.keptWinner"
+    private const val KEY_UNRECORDED_WINNER = "history.unrecordedWinner"
 
     /** Writes every part of [draft], replacing what was there. */
     fun writeTo(handle: SavedStateHandle, draft: GameDraft) {
@@ -41,6 +43,7 @@ internal object SavedEdit {
         handle[KEY_TYPED_B] = draft.typedB
         handle[KEY_PLAYED_AT] = draft.playedAt
         handle[KEY_KEPT_WINNER] = draft.keptWinner?.name
+        handle[KEY_UNRECORDED_WINNER] = draft.unrecordedWinner?.name
     }
 
     /** The draft saved in [handle], or `null` if no edit was open or anything is missing. */
@@ -59,7 +62,10 @@ internal object SavedEdit {
             typedA = handle.get<String>(KEY_TYPED_A).orEmpty(),
             typedB = handle.get<String>(KEY_TYPED_B).orEmpty(),
             playedAt = handle.get<Long>(KEY_PLAYED_AT),
-            keptWinner = handle.get<String>(KEY_KEPT_WINNER)?.let { name -> Outcome.entries.firstOrNull { it.name == name } },
+            keptWinner = outcomeNamed(handle.get<String>(KEY_KEPT_WINNER)),
+            unrecordedWinner = outcomeNamed(handle.get<String>(KEY_UNRECORDED_WINNER)),
         )
     }
+
+    private fun outcomeNamed(name: String?): Outcome? = name?.let { Outcome.entries.firstOrNull { it.name == name } }
 }

@@ -45,7 +45,7 @@ class RatingsRepository(
      * foreign keys guarantee the two always agree once both have reported.
      */
     private val snapshots: Flow<Snapshot> =
-        combine(playerRepository.players, gameRepository.finalGames, ::Snapshot).filter { it.fitsTogether() }
+        combine(playerRepository.players, gameRepository.finalGames, ::Snapshot).filter { gamesFitPlayers(it.players, it.games) }
 
     /**
      * Every player with their current rating, alphabetical by name. This is the one flow
@@ -103,11 +103,6 @@ class RatingsRepository(
     suspend fun ratingsBefore(gameId: String): Map<String, Rating> {
         val now = snapshots.first()
         return withContext(dispatcher) { ratingsBefore(now.players, now.games, gameId) }
-    }
-
-    /** One reading of both tables. */
-    private class Snapshot(val players: List<StoredPlayer>, val games: List<FinalGame>) {
-        fun fitsTogether(): Boolean = gamesFitPlayers(players, games)
     }
 }
 

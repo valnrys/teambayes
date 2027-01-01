@@ -14,7 +14,9 @@ import androidx.room3.Relation
 
 /**
  * A player. `name` has `COLLATE NOCASE`, so its unique index ignores A-Z case. (SQLite
- * folds only ASCII; the repository also compares names in Kotlin for other letters.)
+ * folds only ASCII; the repository, and the backup reader, also compare names in Kotlin
+ * with `lowercase()` for other letters. That rule is stricter, so any names it lets in
+ * also pass the index: see BackupNameRulesTest.)
  */
 @Entity(
     tableName = "players",
@@ -36,8 +38,13 @@ data class PlayerEntity(
  *   so `played_at` only separates days and `created_at` orders the games within a day.
  * - `status` is `pending` or `final`; `winner` is `a`, `b` or `draw`, and null until final.
  * - `score_a` / `score_b` are null for a pending game, unless the organiser typed a score
- *   in "adjust score" mode: then they hold that override. Finalising always fills them.
- * - `selection` is `generated`, `edited` or `manual`.
+ *   in "adjust score" mode: then they hold that override. Finalising always fills them. A
+ *   *final* game with both null is one whose score was never recorded: only an import
+ *   (from the original web version, through a backup file) writes one. History can fill
+ *   them in but never empties them.
+ * - `selection` is `generated`, `edited`, `manual` or `unknown` (not recorded, imported).
+ * - `source` is `app` (entered on the app) or `import` (from the original web version).
+ *   Added in schema version 2; every game from version 1 became `app`.
  * - `pending_slot` enforces "at most one pending game" in the schema. It is `1` while the
  *   game is pending and null once final. SQLite treats nulls as different from each other,
  *   so the unique index allows any number of final games but only one with a `1`. Room
@@ -61,6 +68,7 @@ data class GameEntity(
     @ColumnInfo(name = "score_b") val scoreB: Int?,
     val selection: String,
     @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(defaultValue = "'app'") val source: String,
 ) {
     companion object {
         /** The value of `pending_slot` for a pending game. */

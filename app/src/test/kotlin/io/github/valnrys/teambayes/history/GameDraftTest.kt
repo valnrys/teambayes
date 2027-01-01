@@ -1,11 +1,18 @@
 package io.github.valnrys.teambayes.history
 
 import io.github.valnrys.teambayes.data.FinalGame
+import io.github.valnrys.teambayes.data.GameSource
 import io.github.valnrys.teambayes.data.PlayerGoals
+import io.github.valnrys.teambayes.data.Score
 import io.github.valnrys.teambayes.data.Selection
+import io.github.valnrys.teambayes.data.Snapshot
+import io.github.valnrys.teambayes.data.StoredPlayer
 import io.github.valnrys.teambayes.data.Team
+import io.github.valnrys.teambayes.data.backup.BackupCodec
+import io.github.valnrys.teambayes.data.backup.ExportResult
 import io.github.valnrys.teambayes.engine.Outcome
 import io.github.valnrys.teambayes.matchday.toPlayedAt
+import io.github.valnrys.teambayes.matchday.winnerFromScores
 import java.time.LocalDate
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
@@ -34,9 +41,9 @@ class GameDraftTest {
         playedAt = LocalDate.of(2026, 11, 14).toPlayedAt(zone),
         createdAt = 5,
         selection = Selection.GENERATED,
+        source = GameSource.APP,
         outcome = outcome,
-        scoreA = scoreA,
-        scoreB = scoreB,
+        score = Score(scoreA, scoreB),
         teamA = listOf(PlayerGoals("ottoline", goals["ottoline"] ?: 0), PlayerGoals("bramwell", goals["bramwell"] ?: 0)),
         teamB = listOf(PlayerGoals("zephyra", goals["zephyra"] ?: 0)),
     )
@@ -70,7 +77,7 @@ class GameDraftTest {
     fun `toEdit stores local noon, the tally and a winner that follows it`() {
         val edit = draft.toEdit(zone)
         assertEquals(LocalDate.of(2026, 11, 14).toPlayedAt(zone), edit.playedAt)
-        assertEquals(2 to 1, edit.scoreA to edit.scoreB)
+        assertEquals(Score(2, 1), edit.score)
         assertEquals(Outcome.A_WINS, edit.outcome)
         assertEquals(listOf(PlayerGoals("ottoline", 2), PlayerGoals("bramwell", 0)), edit.teamA)
     }
@@ -183,7 +190,7 @@ class GameDraftTest {
         assertEquals(newDay.toPlayedAt(zone), opened.withDate(newDay).toEdit(zone).playedAt)
     }
 
-    // ---- a stored winner that disagrees with the stored score ----
+    // ---- a stored winner that disagrees with the stored score (keptWinner) ----
 
     private val noScore = stored(0, 0, Outcome.A_WINS, emptyMap()).toDraft(zone)
 
@@ -224,5 +231,209 @@ class GameDraftTest {
         val opened = noScore.copy(playedAt = earlyMorning)
         SavedEdit.writeTo(handle, opened)
         assertEquals(opened, SavedEdit.readFrom(handle))
+    }
+
+    // ---- a game whose score was never recorded (unrecordedWinner) ----
+
+    /** Imported: Ottoline and Bramwell beat Zephyra, no score, one known scorer on the losing side. */
+    private val unscored = stored(0, 0, Outcome.A_WINS, mapOf("zephyra" to 1)).copy(score = null, source = GameSource.IMPORT)
+    private val opened = unscored.toDraft(zone)
+
+    @Test
+    fun `a game with no score opens with its winner and no score`() {
+        assertEquals(Outcome.A_WINS, opened.unrecordedWinner)
+        assertFalse(opened.scoreRecorded)
+        assertFalse(opened.adjusted)
+        assertNull(opened.keptWinner)
+        assertEquals(Outcome.A_WINS, opened.result.winner) // even though the only goal is the Non-bibs'
+        assertNull(opened.problem(today))
+    }
+
+    @Test
+    fun `saving an unscored game unchanged writes no score and the same winner`() {
+        val edit = opened.toEdit(zone)
+        assertNull(edit.score)
+        assertEquals(Outcome.A_WINS, edit.outcome)
+        assertEquals(listOf(PlayerGoals("zephyra", 1)), edit.teamB)
+    }
+
+    @Test
+    fun `adding a goal to either side keeps the stored winner`() {
+        val more = opened.withGoalChange("zephyra", +1).withGoalChange("zephyra", +1).withGoalChange("ottoline", +1)
+        assertEquals(Outcome.A_WINS, more.result.winner)
+        assertEquals(Outcome.A_WINS, more.toEdit(zone).outcome)
+        assertNull(more.toEdit(zone).score)
+        assertEquals(1, more.toEdit(zone).teamA.first { it.playerId == "ottoline" }.goals)
+    }
+
+    @Test
+    fun `moving, removing and adding players keeps the stored winner`() {
+        assertEquals(Outcome.A_WINS, opened.moved("zephyra").removed("bramwell").added("kazimir", Team.B).result.winner)
+    }
+
+    @Test
+    fun `no goals at all is fine when the score isn't recorded`() {
+        assertNull(opened.withGoalChange("zephyra", -1).problem(today))
+        assertEquals(EditProblem.NO_BIBS, opened.removed("ottoline").removed("bramwell").problem(today))
+    }
+
+    @Test
+    fun `the winner can be chosen, and that alone is a change`() {
+        val draw = opened.withUnrecordedWinner(Outcome.DRAW)
+        assertEquals(Outcome.DRAW, draw.result.winner)
+        assertEquals(Outcome.DRAW, draw.toEdit(zone).outcome)
+        assertNull(draw.toEdit(zone).score)
+        assertFalse(draw.sameAs(opened))
+        assertTrue(draw.withUnrecordedWinner(Outcome.A_WINS).sameAs(opened))
+        assertSame(opened, opened.withUnrecordedWinner(Outcome.A_WINS))
+    }
+
+    @Test
+    fun `a game with a score has no winner choice`() {
+        assertSame(draft, draft.withUnrecordedWinner(Outcome.B_WINS))
+        assertSame(draft, draft.scoreAdded())
+    }
+
+    @Test
+    fun `Adjust score and typing do nothing while the score isn't recorded`() {
+        assertSame(opened, opened.adjustToggled())
+        assertSame(opened, opened.withTypedScore(Team.A, "3"))
+    }
+
+    @Test
+    fun `adding the final score starts from the tally and the winner then follows the score`() {
+        val scored = opened.withGoalChange("ottoline", +1).withGoalChange("ottoline", +1).scoreAdded()
+        assertTrue(scored.scoreRecorded)
+        assertTrue(scored.adjusted)
+        assertEquals("2" to "1", scored.typedA to scored.typedB)
+        assertEquals(Outcome.A_WINS, scored.result.winner)
+        val edit = scored.toEdit(zone)
+        assertEquals(Score(2, 1), edit.score)
+        assertEquals(Outcome.A_WINS, edit.outcome)
+        // From here on it's an ordinary game.
+        assertEquals(Outcome.B_WINS, scored.withTypedScore(Team.A, "0").result.winner)
+        assertSame(scored, scored.scoreAdded())
+    }
+
+    @Test
+    fun `adding the final score to a game whose tally disagrees with the old winner follows the score`() {
+        // The only known goal is the Non-bibs': the tally says they won, and now that's what counts.
+        val scored = opened.scoreAdded()
+        assertEquals(Outcome.B_WINS, scored.result.winner)
+        assertEquals(Score(0, 1), scored.toEdit(zone).score)
+        assertFalse(scored.sameAs(opened))
+    }
+
+    @Test
+    fun `undoing the added score goes back to not recorded with the winner on screen`() {
+        val back = opened.scoreAdded().withTypedScore(Team.A, "4").scoreRemoved()
+        assertFalse(back.scoreRecorded)
+        assertEquals(Outcome.A_WINS, back.unrecordedWinner) // 4 – 1 said Bibs
+        assertFalse(back.adjusted)
+        assertNull(back.toEdit(zone).score)
+        assertTrue(opened.scoreAdded().scoreRemoved().withUnrecordedWinner(Outcome.A_WINS).sameAs(opened))
+    }
+
+    @Test
+    fun `undo is offered only for a game stored without a score`() {
+        assertTrue(EditSession(opened.scoreAdded(), original = opened).canRemoveScore)
+        assertFalse(EditSession(opened, original = opened).canRemoveScore)
+        assertFalse(EditSession(draft.adjustToggled(), original = draft).canRemoveScore)
+        assertFalse(EditSession(opened.scoreAdded(), original = null).canRemoveScore)
+    }
+
+    @Test
+    fun `the unrecorded winner survives the saved-state round trip`() {
+        val handle = androidx.lifecycle.SavedStateHandle()
+        val edited = opened.withUnrecordedWinner(Outcome.DRAW).withGoalChange("ottoline", +1)
+        SavedEdit.writeTo(handle, edited)
+        assertEquals(edited, SavedEdit.readFrom(handle))
+        val scored = edited.scoreAdded()
+        SavedEdit.writeTo(handle, scored)
+        assertEquals(scored, SavedEdit.readFrom(handle))
+        assertNull(SavedEdit.readFrom(handle)!!.unrecordedWinner)
+    }
+
+    @Test
+    fun `a saved-state bundle from before this field reads as a game with a score`() {
+        val handle = androidx.lifecycle.SavedStateHandle()
+        SavedEdit.writeTo(handle, draft)
+        handle.remove<String>("history.unrecordedWinner")
+        assertEquals(draft, SavedEdit.readFrom(handle))
+    }
+
+    // ---- no edit can store a score that contradicts its winner ----
+
+    @Test
+    fun `from any game the app or a file can hold, no sequence of edits saves a score that contradicts the winner`() {
+        // A backup file and Match day only ever give a game whose winner follows its score, or
+        // no score and any winner. The reader refuses anything else, and the app's own export
+        // reads its file back, so a contradiction saved here would stop the phone backing up.
+        //
+        // keptWinner can't come into play: toDraft sets it only when the stored winner differs
+        // from the stored score's, which no game here has, and every other change either keeps
+        // it as it is or clears it. So a scored draft's winner is worked out from its score.
+        val people = listOf("ottoline", "bramwell", "zephyra", "perpetua", "kazimir")
+        val everyone = people.map { StoredPlayer(it, it.replaceFirstChar(Char::uppercase), active = true, startingMu = 25.0, createdAt = 1) }
+        val exportedAt = java.time.Instant.parse("2027-01-01T12:00:00Z")
+        val tried = mutableSetOf<String>()
+        var saves = 0
+        // What can be typed in a score box: blank (which counts as 0), the ends of the range,
+        // too many digits, and things that aren't digits at all.
+        val typings: List<(kotlin.random.Random) -> String> = listOf(
+            { "" }, { "0" }, { "99" }, { "100" }, { "7a" }, { "-3" }, { " " }, { "\u0663" },
+            { it.nextInt(0, 100).toString() }, { it.nextInt(0, 6).toString() },
+        )
+        repeat(3000) { seed ->
+            val random = kotlin.random.Random(seed)
+            val split = random.nextInt(1, people.size)
+            val goals = people.associateWith { if (random.nextInt(3) == 0) random.nextInt(0, 4) else 0 }
+            val teamA = people.take(split)
+            val teamB = people.drop(split)
+            // Mostly small scores, sometimes anything up to 99.
+            fun side() = if (random.nextInt(4) == 0) random.nextInt(0, 100) else random.nextInt(0, 6)
+            val score = if (random.nextBoolean()) null else Score(side(), side())
+            val game = FinalGame(
+                id = "g1",
+                playedAt = LocalDate.of(2026, 11, 14).toPlayedAt(zone),
+                createdAt = 5,
+                selection = Selection.UNKNOWN,
+                source = GameSource.IMPORT,
+                outcome = score?.let { winnerFromScores(it.a, it.b) } ?: Outcome.entries.random(random),
+                score = score,
+                teamA = teamA.map { PlayerGoals(it, goals.getValue(it)) },
+                teamB = teamB.map { PlayerGoals(it, goals.getValue(it)) },
+            )
+            var d = game.toDraft(zone)
+            repeat(random.nextInt(0, 12)) {
+                val who = people.random(random)
+                val (kind, next) = when (random.nextInt(9)) {
+                    0 -> "goal" to d.withGoalChange(who, if (random.nextBoolean()) 1 else -1)
+                    1 -> "adjust" to d.adjustToggled()
+                    2 -> "typed" to d.withTypedScore(Team.entries.random(random), typings.random(random)(random))
+                    3 -> "winner" to d.withUnrecordedWinner(Outcome.entries.random(random))
+                    4 -> "added" to d.scoreAdded()
+                    // The screen offers this only for a game stored with no score.
+                    5 -> "removed" to (if (game.score == null) d.scoreRemoved() else d)
+                    6 -> "moved" to d.moved(who)
+                    7 -> "out" to d.removed(who)
+                    else -> "in" to d.added(who, Team.entries.random(random))
+                }
+                // Counted only when it changed the draft, so "every kind tried" means something.
+                if (next != d) tried += kind
+                d = next
+            }
+            // Only a draft with no problem can be saved (an empty side, or an untouched 0-0).
+            if (d.problem(today) != null) return@repeat
+            val edit = d.toEdit(zone)
+            // Saved, then backed up: export reads its own file back with the reader's rules,
+            // so this checks the very rule a restore would apply, not the app's own helper.
+            val saved = game.copy(playedAt = edit.playedAt, teamA = edit.teamA, teamB = edit.teamB, score = edit.score, outcome = edit.outcome)
+            val result = BackupCodec.export(Snapshot(everyone, listOf(saved)), exportedAt, zone, "TeamBayes test")
+            if (result !is ExportResult.Ready) throw AssertionError("seed $seed: $d saved as $saved, export says $result")
+            saves++
+        }
+        assertTrue("saves $saves", saves > 1000)
+        assertEquals(setOf("goal", "adjust", "typed", "winner", "added", "removed", "moved", "out", "in"), tried)
     }
 }

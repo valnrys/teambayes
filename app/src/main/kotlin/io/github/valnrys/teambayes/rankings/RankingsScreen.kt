@@ -62,6 +62,7 @@ import io.github.valnrys.teambayes.ui.theme.teamBayesColors
 const val RANKINGS_EMPTY_TAG = "rankings_empty"
 const val RANKINGS_ROW_TAG_PREFIX = "rankings_row_"
 const val RANKINGS_PROVISIONAL_TAG_PREFIX = "rankings_provisional_"
+const val RANKINGS_GOALS_NOTE_TAG = "rankings_goals_note"
 
 /**
  * Rankings: the ranked table, then the Provisional shelf.
@@ -103,6 +104,12 @@ fun RankingsScreen(
             }
             items(state.ranked, key = { "ranked-" + it.standing.player.id }) { row ->
                 RankedCard(row, rankWidth, onClick = { onOpenPlayer(row.standing.player.id) })
+            }
+            // Imported games with only a winner add nothing to Goals: say so, once, under the table.
+            if (state.someScoresUnrecorded && state.ranked.isNotEmpty()) {
+                item(key = "goals-note") {
+                    Box(Modifier.testTag(RANKINGS_GOALS_NOTE_TAG)) { HintText(stringResource(R.string.rankings_goals_note)) }
+                }
             }
             if (state.provisional.isNotEmpty()) {
                 item {

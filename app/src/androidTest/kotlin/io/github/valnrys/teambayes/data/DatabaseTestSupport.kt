@@ -10,13 +10,14 @@ import org.junit.Before
 
 /**
  * Gives each test a fresh in-memory database (the same one the app uses, but never saved
- * to disk) and the three repositories on top of it. Ids and clock are predictable.
+ * to disk) and the repositories on top of it. Ids and clock are predictable.
  */
 abstract class DatabaseTest {
     protected lateinit var db: TeamBayesDatabase
     protected lateinit var players: RoomPlayerRepository
     protected lateinit var games: RoomGameRepository
     protected lateinit var ratings: RatingsRepository
+    protected lateinit var backup: RoomBackupRepository
 
     private var clock = 1_000L
     private var nextId = 0
@@ -30,6 +31,7 @@ abstract class DatabaseTest {
         players = RoomPlayerRepository(db, now = { clock++ }, newId = { "id-${nextId++}" })
         games = RoomGameRepository(db, now = { clock++ }, newId = { "game-${nextId++}" })
         ratings = RatingsRepository(players, games)
+        backup = RoomBackupRepository(db)
     }
 
     @After
