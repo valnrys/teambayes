@@ -39,7 +39,11 @@ class FirstRunScreenTest {
         override suspend fun addPlayersInOrder(namesBestToWorst: List<String>) {
             saved = namesBestToWorst
         }
+        override val playerIdsInGames: Flow<Set<String>> = MutableStateFlow(emptySet())
         override suspend fun addPlayer(name: String, startingMu: Double): String = error("unused")
+        override suspend fun renamePlayer(id: String, newName: String) = error("unused")
+        override suspend fun setActive(id: String, active: Boolean) = error("unused")
+        override suspend fun deletePlayer(id: String) = error("unused")
     }
 
     @Test

@@ -32,5 +32,10 @@ class FakePlayerRepository : PlayerRepository {
         saves += namesBestToWorst
     }
 
+    override val playerIdsInGames: Flow<Set<String>> = flowOf(emptySet())
+
     override suspend fun addPlayer(name: String, startingMu: Double): String = error("Not used by first run")
+    override suspend fun renamePlayer(id: String, newName: String) = error("Not used by first run")
+    override suspend fun setActive(id: String, active: Boolean) = error("Not used by first run")
+    override suspend fun deletePlayer(id: String) = error("Not used by first run")
 }

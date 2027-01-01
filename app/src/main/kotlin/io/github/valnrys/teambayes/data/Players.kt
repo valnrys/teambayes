@@ -6,6 +6,7 @@ import io.github.valnrys.teambayes.data.db.TeamBayesDatabase
 import io.github.valnrys.teambayes.engine.Prior
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import androidx.room3.withWriteTransaction
 
@@ -30,20 +31,75 @@ data class StoredPlayer(
     val createdAt: Long,
 )
 
-/** Where the app's players live. */
+/**
+ * Where the app's players live.
+ *
+ * Every write is a single database transaction: it fully happens or not at all.
+ */
 interface PlayerRepository {
     /** All players, active and inactive, alphabetical by name. */
     val players: Flow<List<StoredPlayer>>
+
+    /**
+     * The ids of every player who appears in at least one game, pending or final. These
+     * are the players [deletePlayer] refuses; the Players screen uses it to offer Delete
+     * only where it will work. Updates whenever a game is saved, changed or deleted.
+     */
+    val playerIdsInGames: Flow<Set<String>>
 
     /** First run: names best-to-worst; starting mu from Prior.fromRankOrder. Rejects duplicates (case-insensitive) with DuplicateNameException. */
     suspend fun addPlayersInOrder(namesBestToWorst: List<String>)
 
     /** Later add, with a starting mu chosen by the caller (Prior.insertBetween). Returns the new id. */
     suspend fun addPlayer(name: String, startingMu: Double): String
+
+    /**
+     * Gives player [id] a new name, cleaned as when adding (see [normaliseName]).
+     *
+     * The same duplicate rule as adding: no two players may share a name, ignoring case,
+     * and that includes letters beyond A-Z ("Émile" and "émile"). Inactive players count.
+     * A player may be renamed to their own name in a different case ("ottoline" to
+     * "Ottoline"). Renaming to exactly the current name does nothing.
+     *
+     * @throws DuplicateNameException if another player already has the name.
+     * @throws NoSuchPlayerException if there is no player [id].
+     * @throws IllegalArgumentException if the name is blank.
+     */
+    suspend fun renamePlayer(id: String, newName: String)
+
+    /**
+     * Marks player [id] active (on the match-day roster) or inactive (hidden from it, but
+     * kept with all their games, ratings and name). This is how a player leaves the group:
+     * their history still counts.
+     *
+     * @throws NoSuchPlayerException if there is no player [id].
+     */
+    suspend fun setActive(id: String, active: Boolean)
+
+    /**
+     * Deletes player [id] for good. Only allowed for a player who has never appeared in
+     * any game, pending or final (say, a typo added by mistake), because deleting anyone
+     * else would rewrite every rating they played against. For everyone else, deactivate
+     * with [setActive] instead.
+     *
+     * @throws PlayerHasGamesException if the player appears in any game.
+     * @throws NoSuchPlayerException if there is no player [id].
+     */
+    suspend fun deletePlayer(id: String)
 }
 
 /** Thrown when a player's [name] is already taken, ignoring upper/lower case. */
 class DuplicateNameException(val name: String) : IllegalArgumentException("Player '$name' already exists")
+
+/** Thrown when there is no player with the given [id], for example one just deleted. */
+class NoSuchPlayerException(val id: String) : NoSuchElementException("No player '$id'")
+
+/**
+ * Thrown by [PlayerRepository.deletePlayer] for a player who appears in a game. Deactivate
+ * them instead.
+ */
+class PlayerHasGamesException(val id: String) :
+    IllegalStateException("Player '$id' has played, so can only be deactivated")
 
 /**
  * [PlayerRepository] backed by the Room database.
@@ -62,6 +118,10 @@ class RoomPlayerRepository(
     override val players: Flow<List<StoredPlayer>> =
         dao.observeAll().map { rows -> rows.map { it.toStoredPlayer() } }
 
+    override val playerIdsInGames: Flow<Set<String>> =
+        // Goal taps rewrite `appearances` too; only pass on a change in who has played.
+        dao.observeIdsWithAppearances().map { it.toSet() }.distinctUntilChanged()
+
     override suspend fun addPlayersInOrder(namesBestToWorst: List<String>) {
         val names = namesBestToWorst.map(::cleanName)
         val mus = Prior.fromRankOrder(names.size)
@@ -73,6 +133,33 @@ class RoomPlayerRepository(
         val player = NewPlayer(newId(), cleanName(name), startingMu)
         insertAll(listOf(player))
         return player.id
+    }
+
+    override suspend fun renamePlayer(id: String, newName: String) {
+        val name = cleanName(newName)
+        database.withWriteTransaction {
+            val all = dao.getAll()
+            val current = all.firstOrNull { it.id == id } ?: throw NoSuchPlayerException(id)
+            if (current.name == name) return@withWriteTransaction
+            // Compared in Kotlin, not just by the NOCASE index, so "Émile" and "émile" clash too.
+            if (all.any { it.id != id && it.name.lowercase() == name.lowercase() }) throw DuplicateNameException(name)
+            dao.rename(id, name)
+        }
+    }
+
+    override suspend fun setActive(id: String, active: Boolean) {
+        database.withWriteTransaction {
+            if (dao.setActive(id, active) == 0) throw NoSuchPlayerException(id)
+        }
+    }
+
+    override suspend fun deletePlayer(id: String) {
+        database.withWriteTransaction {
+            if (dao.existingIds(listOf(id)).isEmpty()) throw NoSuchPlayerException(id)
+            // The foreign key would refuse too, but with a raw constraint error; this says why.
+            if (dao.appearanceCount(id) > 0) throw PlayerHasGamesException(id)
+            dao.delete(id)
+        }
     }
 
     /** A player about to be added. */

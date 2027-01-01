@@ -77,6 +77,42 @@ class PendingGameExistsException : IllegalStateException("A pending game already
 /** Thrown when an operation needs a pending game and there is none. */
 class NoPendingGameException : IllegalStateException("There is no pending game")
 
+/** Thrown when there is no *final* game with the given [id]: it was deleted, or is still pending. */
+class NoSuchGameException(val id: String) : NoSuchElementException("No final game '$id'")
+
+/**
+ * A corrected version of a final game, for [GameRepository.updateFinalGame]. Everything
+ * the organiser can fix after the night: the day, who played on which side, each
+ * player's goals, the score and the winner.
+ *
+ * @property playedAt when the game was played, epoch milliseconds (local noon on the day;
+ *   see `toPlayedAt`).
+ * @property teamA team A's players with their goals. Order doesn't matter.
+ * @property teamB team B's players with their goals.
+ * @property outcome who won. As with [GameRepository.finalise] it is not forced to agree
+ *   with the score; the screen decides it.
+ */
+data class FinalGameEdit(
+    val id: String,
+    val playedAt: Long,
+    val teamA: List<PlayerGoals>,
+    val teamB: List<PlayerGoals>,
+    val scoreA: Int,
+    val scoreB: Int,
+    val outcome: Outcome,
+)
+
+/** The edit that leaves [this] game exactly as it is: a starting point for an edit screen. */
+fun FinalGame.toEdit() = FinalGameEdit(
+    id = id,
+    playedAt = playedAt,
+    teamA = teamA,
+    teamB = teamB,
+    scoreA = scoreA,
+    scoreB = scoreB,
+    outcome = outcome,
+)
+
 /**
  * Where games live. A game is first *pending* (teams chosen, goals being counted) and
  * becomes *final* once the organiser confirms the result. Only final games count towards
@@ -134,6 +170,32 @@ interface GameRepository {
 
     /** Throws the pending game away, with its goals. Does nothing if there is none. */
     suspend fun discardPending()
+
+    /** The final game [id], or `null` if there is none (deleted, or still pending). */
+    suspend fun getFinalGame(id: String): FinalGame?
+
+    /**
+     * Replaces a final game's day, line-ups, goals, score and winner with [edit]. Ratings
+     * follow by themselves, because they are replayed from the games (never stored).
+     *
+     * The game keeps its id and entry time, so among games on the same day it keeps its
+     * place. If a balancer-picked game's line-ups change, its selection becomes
+     * [Selection.EDITED], so it no longer claims to be the balancer's split.
+     *
+     * @throws NoSuchGameException if there is no final game [FinalGameEdit.id]. A pending
+     *   game can't be edited this way.
+     * @throws IllegalArgumentException if a team is empty, a player is listed twice or is
+     *   unknown, or goals or a score are negative.
+     */
+    suspend fun updateFinalGame(edit: FinalGameEdit)
+
+    /**
+     * Deletes final game [id] and its goals, for good. Ratings are replayed without it.
+     *
+     * @throws NoSuchGameException if there is no final game [id]. The pending game is
+     *   thrown away with [discardPending] instead.
+     */
+    suspend fun deleteFinalGame(id: String)
 }
 
 /**
@@ -219,4 +281,58 @@ class RoomGameRepository(
             games.getPending()?.let { games.deletePendingGame(it.id) }
         }
     }
+
+    override suspend fun getFinalGame(id: String): FinalGame? = games.getFinal(id)?.toFinalGame()
+
+    override suspend fun updateFinalGame(edit: FinalGameEdit) {
+        validateEdit(edit)
+        val everyone = (edit.teamA + edit.teamB).map { it.playerId }
+        database.withWriteTransaction {
+            val existing = games.getFinal(edit.id)?.toFinalGame() ?: throw NoSuchGameException(edit.id)
+            val known = players.existingIds(everyone).toSet()
+            val unknown = everyone.filter { it !in known }
+            require(unknown.isEmpty()) { "Unknown player(s): ${unknown.joinToString()}" }
+
+            val selection = selectionAfterEdit(existing, edit)
+            games.updateFinal(edit.id, edit.playedAt, edit.outcome.toCode(), edit.scoreA, edit.scoreB, selection.toCode())
+            // Simplest correct way to change who played: replace every appearance.
+            games.deleteAppearances(edit.id)
+            games.insertAppearances(
+                edit.teamA.map { AppearanceEntity(edit.id, it.playerId, Team.A.toCode(), it.goals) } +
+                    edit.teamB.map { AppearanceEntity(edit.id, it.playerId, Team.B.toCode(), it.goals) },
+            )
+        }
+    }
+
+    override suspend fun deleteFinalGame(id: String) {
+        database.withWriteTransaction {
+            // The appearances go with it: the foreign key cascades the delete.
+            if (games.deleteFinalGame(id) == 0) throw NoSuchGameException(id)
+        }
+    }
+}
+
+/**
+ * The checks [GameRepository.updateFinalGame] makes before touching storage: the same as
+ * [GameRepository.savePending] and [GameRepository.finalise] make for a new game.
+ *
+ * @throws IllegalArgumentException on the first broken rule.
+ */
+internal fun validateEdit(edit: FinalGameEdit) {
+    require(edit.teamA.isNotEmpty() && edit.teamB.isNotEmpty()) { "Both teams need at least one player" }
+    val everyone = (edit.teamA + edit.teamB).map { it.playerId }
+    require(everyone.toSet().size == everyone.size) { "A player can only be in a game once" }
+    require((edit.teamA + edit.teamB).all { it.goals >= 0 }) { "Goals can't be negative" }
+    require(edit.scoreA >= 0 && edit.scoreB >= 0) { "A score can't be negative" }
+}
+
+/**
+ * How a game's teams count as chosen after [edit]. A balancer-picked game whose line-ups
+ * change becomes [Selection.EDITED]; goals, score, winner or date alone don't change it,
+ * and EDITED and MANUAL games stay as they are.
+ */
+internal fun selectionAfterEdit(existing: FinalGame, edit: FinalGameEdit): Selection {
+    fun List<PlayerGoals>.ids() = map { it.playerId }.toSet()
+    val sameTeams = existing.teamA.ids() == edit.teamA.ids() && existing.teamB.ids() == edit.teamB.ids()
+    return if (existing.selection == Selection.GENERATED && !sameTeams) Selection.EDITED else existing.selection
 }

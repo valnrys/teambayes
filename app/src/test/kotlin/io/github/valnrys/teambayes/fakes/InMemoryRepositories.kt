@@ -2,24 +2,32 @@ package io.github.valnrys.teambayes.fakes
 
 import io.github.valnrys.teambayes.data.DuplicateNameException
 import io.github.valnrys.teambayes.data.FinalGame
+import io.github.valnrys.teambayes.data.FinalGameEdit
 import io.github.valnrys.teambayes.data.GameRepository
 import io.github.valnrys.teambayes.data.NoPendingGameException
+import io.github.valnrys.teambayes.data.NoSuchGameException
+import io.github.valnrys.teambayes.data.NoSuchPlayerException
 import io.github.valnrys.teambayes.data.PendingGame
 import io.github.valnrys.teambayes.data.PendingGameExistsException
 import io.github.valnrys.teambayes.data.PlayerGoals
+import io.github.valnrys.teambayes.data.PlayerHasGamesException
 import io.github.valnrys.teambayes.data.PlayerRepository
 import io.github.valnrys.teambayes.data.Score
 import io.github.valnrys.teambayes.data.Selection
 import io.github.valnrys.teambayes.data.StoredPlayer
 import io.github.valnrys.teambayes.data.normaliseName
+import io.github.valnrys.teambayes.data.selectionAfterEdit
+import io.github.valnrys.teambayes.data.validateEdit
 import io.github.valnrys.teambayes.engine.Outcome
 import io.github.valnrys.teambayes.engine.Prior
 import io.github.valnrys.teambayes.matchday.Player
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.StateFlow
 
 // Repositories that keep everything in memory, so ViewModel tests run on the laptop
@@ -36,10 +44,15 @@ fun storedFrom(player: Player, active: Boolean = true) =
  * @param initial the players stored at the start.
  * @param reportAddsAtOnce if false, [players] doesn't show an added player until
  *   [reportAdds] is called, like a database whose flow emits a little after the write.
+ *   Renames, (de)activations and deletes are always reported at once.
+ * @param games where to look for who has played, for [playerIdsInGames] and the
+ *   [deletePlayer] guard, as the real repository looks at the appearances table. With
+ *   `null`, nobody has played.
  */
 class InMemoryPlayerRepository(
     initial: List<StoredPlayer> = emptyList(),
     private val reportAddsAtOnce: Boolean = true,
+    private val games: InMemoryGameRepository? = null,
 ) : PlayerRepository {
     /** What is stored, which [players] may not have reported yet. */
     private var stored = initial.sortedBy { it.name.lowercase() }
@@ -51,6 +64,14 @@ class InMemoryPlayerRepository(
     fun reportAdds() {
         reported.value = stored
     }
+
+    override val playerIdsInGames: Flow<Set<String>> = games?.playerIdsInGames ?: flowOf(emptySet())
+
+    /** If true, [renamePlayer], [setActive] and [deletePlayer] throw, like a write that fails. */
+    var failWrites = false
+
+    /** If set, [renamePlayer], [setActive] and [deletePlayer] wait for it, so a test can act mid-write. */
+    var writeGate: CompletableDeferred<Unit>? = null
 
     /** Each [addPlayer] call's name and starting mu, in order. */
     val added = mutableListOf<Pair<String, Double>>()
@@ -74,6 +95,39 @@ class InMemoryPlayerRepository(
         stored = (stored + player).sortedBy { it.name.lowercase() }
         if (reportAddsAtOnce) reportAdds()
         return player.id
+    }
+
+    override suspend fun renamePlayer(id: String, newName: String) {
+        beforeWrite()
+        val clean = normaliseName(newName)
+        require(clean.isNotEmpty()) { "A player's name can't be blank" }
+        val current = stored.firstOrNull { it.id == id } ?: throw NoSuchPlayerException(id)
+        if (current.name == clean) return
+        if (stored.any { it.id != id && it.name.lowercase() == clean.lowercase() }) throw DuplicateNameException(clean)
+        replaceStored(stored.map { if (it.id == id) it.copy(name = clean) else it })
+    }
+
+    override suspend fun setActive(id: String, active: Boolean) {
+        beforeWrite()
+        if (stored.none { it.id == id }) throw NoSuchPlayerException(id)
+        replaceStored(stored.map { if (it.id == id) it.copy(active = active) else it })
+    }
+
+    override suspend fun deletePlayer(id: String) {
+        beforeWrite()
+        if (stored.none { it.id == id }) throw NoSuchPlayerException(id)
+        if (games != null && id in games.playerIdsNow()) throw PlayerHasGamesException(id)
+        replaceStored(stored.filterNot { it.id == id })
+    }
+
+    private suspend fun beforeWrite() {
+        writeGate?.await()
+        check(!failWrites) { "Write failed" }
+    }
+
+    private fun replaceStored(players: List<StoredPlayer>) {
+        stored = players.sortedBy { it.name.lowercase() }
+        reportAdds()
     }
 }
 
@@ -111,6 +165,21 @@ class InMemoryGameRepository(finalGames: List<FinalGame> = emptyList()) : GameRe
 
     /** If true, [discardPending] throws. */
     var failDiscard = false
+
+    /** If true, [updateFinalGame] and [deleteFinalGame] throw, like a write that fails. */
+    var failFinalWrites = false
+
+    /** Each successful [updateFinalGame] call, in order. */
+    val updatedFinals = mutableListOf<FinalGameEdit>()
+
+    /** Each successful [deleteFinalGame] call's id, in order. */
+    val deletedFinals = mutableListOf<String>()
+
+    /**
+     * Player ids the fake treats as existing, for [updateFinalGame]'s "unknown player"
+     * check. `null` (the default) accepts any id.
+     */
+    var knownPlayerIds: Set<String>? = null
 
     /**
      * If set, [setGoals], [setScoreOverride] and [discardPending] wait for it, so a test
@@ -208,5 +277,51 @@ class InMemoryGameRepository(finalGames: List<FinalGame> = emptyList()) : GameRe
         writeGate?.await()
         check(!failDiscard) { "Discard failed" }
         pending.value = null
+    }
+
+    /** Everyone in the pending game or any final game, like the appearances table. */
+    val playerIdsInGames: Flow<Set<String>>
+        get() = combine(pending, finals) { game, games -> idsIn(game, games) }
+
+    /** [playerIdsInGames] right now. */
+    fun playerIdsNow(): Set<String> = idsIn(pending.value, finals.value)
+
+    private fun idsIn(game: PendingGame?, games: List<FinalGame>): Set<String> =
+        (game?.let { it.teamA + it.teamB }.orEmpty() + games.flatMap { it.teamA + it.teamB })
+            .map { it.playerId }
+            .toSet()
+
+    override suspend fun getFinalGame(id: String): FinalGame? = finals.value.firstOrNull { it.id == id }
+
+    override suspend fun updateFinalGame(edit: FinalGameEdit) {
+        writeGate?.await()
+        check(!failFinalWrites) { "Write failed" }
+        validateEdit(edit)
+        knownPlayerIds?.let { known ->
+            val unknown = (edit.teamA + edit.teamB).map { it.playerId }.filter { it !in known }
+            require(unknown.isEmpty()) { "Unknown player(s): ${unknown.joinToString()}" }
+        }
+        val existing = finals.value.firstOrNull { it.id == edit.id } ?: throw NoSuchGameException(edit.id)
+        val updated = existing.copy(
+            playedAt = edit.playedAt,
+            selection = selectionAfterEdit(existing, edit),
+            outcome = edit.outcome,
+            scoreA = edit.scoreA,
+            scoreB = edit.scoreB,
+            teamA = edit.teamA.sortedBy { it.playerId },
+            teamB = edit.teamB.sortedBy { it.playerId },
+        )
+        updatedFinals += edit
+        // Kept in replay order, as the real repository's query returns them.
+        finals.value = finals.value.map { if (it.id == edit.id) updated else it }
+            .sortedWith(compareBy({ it.playedAt }, { it.createdAt }, { it.id }))
+    }
+
+    override suspend fun deleteFinalGame(id: String) {
+        writeGate?.await()
+        check(!failFinalWrites) { "Write failed" }
+        if (finals.value.none { it.id == id }) throw NoSuchGameException(id)
+        deletedFinals += id
+        finals.value = finals.value.filterNot { it.id == id }
     }
 }
