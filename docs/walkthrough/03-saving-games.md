@@ -320,7 +320,7 @@ web version ([`Skill.kt:6-13`](../../app/src/main/kotlin/io/github/valnrys/teamb
 
 ### `AppContainer` and `TeamBayesApplication`: wiring without Hilt
 
-**`AppContainer`** ([`AppContainer.kt:22-78`](../../app/src/main/kotlin/io/github/valnrys/teambayes/AppContainer.kt#L22-L78)) builds the database and the repositories
+**`AppContainer`** ([`AppContainer.kt:23-78`](../../app/src/main/kotlin/io/github/valnrys/teambayes/AppContainer.kt#L23-L78)) builds the database and the repositories
 on top of it (players, games, ratings and, since milestone 5, backup), plus the one
 safety copy that a restore's undo depends on (see [walkthrough 5](05-backup-and-import.md)). That's the whole
 object graph: six objects. Many Android apps use a dependency-injection library such as

@@ -65,7 +65,7 @@ Five ideas carry the whole thing:
   ignored or cancel it (section 6).
 
 **How we know it's right.** On the laptop, the ViewModel tests (92 of them when
-milestone 3 landed; 113 now) drive whole match days, including the races between taps
+milestone 3 landed; 114 now) drive whole match days, including the races between taps
 and a running balancer, and 13 tests pin down the editing rules. The engine gained 7
 tests for `quality()`, including one that checks it ranks splits exactly as
 `predictDraw` does. On a phone, 7 UI tests tap through the real screens the way a person
@@ -726,7 +726,7 @@ Run them with `./gradlew test` (laptop) and `./gradlew :app:connectedDebugAndroi
 *Android idea here: see [learning.md](../learning.md#jvm-tests-vs-instrumented-tests).*
 
 **`QualityTest.kt`** (engine, 7 tests): an even split scores exactly 1
-([`QualityTest.kt:13-19`](../../engine/src/test/kotlin/io/github/valnrys/teambayes/engine/QualityTest.kt#L13-L19)), including uneven team sizes ([`QualityTest.kt:36-41`](../../engine/src/test/kotlin/io/github/valnrys/teambayes/engine/QualityTest.kt#L36-L41));
+([`QualityTest.kt:9-19`](../../engine/src/test/kotlin/io/github/valnrys/teambayes/engine/QualityTest.kt#L9-L19)), including uneven team sizes ([`QualityTest.kt:36-41`](../../engine/src/test/kotlin/io/github/valnrys/teambayes/engine/QualityTest.kt#L36-L41));
 quality equals an oracle built only from `predictDraw` ([`QualityTest.kt:21-34`](../../engine/src/test/kotlin/io/github/valnrys/teambayes/engine/QualityTest.kt#L21-L34)); worse
 splits score less ([`QualityTest.kt:43-53`](../../engine/src/test/kotlin/io/github/valnrys/teambayes/engine/QualityTest.kt#L43-L53)); swapping teams changes nothing
 ([`QualityTest.kt:55-60`](../../engine/src/test/kotlin/io/github/valnrys/teambayes/engine/QualityTest.kt#L55-L60)); every split of a 6-player roster ranks identically by
@@ -738,7 +738,7 @@ returns the same object for an unknown id, `nextPlace`, `isComplete`, the size w
 only above a gap of one, both lock rules, and the meter on empty, level and lopsided
 teams.
 
-**`MatchDayViewModelTest.kt`** (92 tests when milestone 3 landed, 113 now) drives whole
+**`MatchDayViewModelTest.kt`** (92 tests when milestone 3 landed, 114 now) drives whole
 match days on the laptop, on in-memory fake repositories. **The setup**
 ([`MatchDayViewModelTest.kt:68-81`](../../app/src/test/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModelTest.kt#L68-L81)) gives the ViewModel an unconfined "main"
 dispatcher, so its coroutine starts at once, and a standard "balancer" dispatcher that
@@ -793,11 +793,16 @@ because the balancer runs on a real thread the test rule doesn't track.
 **`BalancerTimingTest.kt`** (2 tests, on a phone) runs the balancer twice to warm up,
 then seven measured times, and logs the median and maximum to logcat
 ([`BalancerTimingTest.kt:48-66`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/matchday/BalancerTimingTest.kt#L48-L66)). 18 players must have a median under 200 ms
-([`BalancerTimingTest.kt:28-33`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/matchday/BalancerTimingTest.kt#L28-L33)); 20 players is logged only
+([`BalancerTimingTest.kt:26-33`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/matchday/BalancerTimingTest.kt#L26-L33)); 20 players is logged only
 ([`BalancerTimingTest.kt:35-39`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/matchday/BalancerTimingTest.kt#L35-L39)). **Why skip the limit on emulators?** An emulator's
 speed depends on the laptop running it. `isEmulator()` ([`BalancerTimingTest.kt:41-46`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/matchday/BalancerTimingTest.kt#L41-L46))
 spots one from its build strings, and the test measures and logs *before* the skip, so
 an emulator still records its numbers.
+
+**`PendingCardTest.kt`** (2 tests, on a phone, added with milestone 5) pins down the
+"Unfinished match day" card: it arrives after the roster has been drawn ({PCT2:46}), or
+is known before ({PCT2:59}), and either way is at the top of the list and in view. That
+is why the card lives inside the header's item (see the roster section above).
 
 ---
 

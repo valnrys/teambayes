@@ -583,7 +583,7 @@ exception is a game with no recorded score (below).
   stored score isn't simply the goal tally (an own goal, an unknown scorer, or a 0–0
   with no goals recorded), Adjust score starts **on** with the stored score typed in, so
   opening and saving a game never quietly changes its score. Tests:
-  [`GameDraftTest.kt:53`](../../app/src/test/kotlin/io/github/valnrys/teambayes/history/GameDraftTest.kt#L53), [`GameDraftTest.kt:60`](../../app/src/test/kotlin/io/github/valnrys/teambayes/history/GameDraftTest.kt#L60).
+  [`GameDraftTest.kt:57`](../../app/src/test/kotlin/io/github/valnrys/teambayes/history/GameDraftTest.kt#L57), [`GameDraftTest.kt:64`](../../app/src/test/kotlin/io/github/valnrys/teambayes/history/GameDraftTest.kt#L64).
 - **`moved`, `removed`, `added`** ([`GameDraft.kt:186-202`](../../app/src/main/kotlin/io/github/valnrys/teambayes/history/GameDraft.kt#L186-L202)) change the line-ups;
   **`withGoalChange`** ([`GameDraft.kt:205-209`](../../app/src/main/kotlin/io/github/valnrys/teambayes/history/GameDraft.kt#L205-L209)) and **`withTypedScore`**
   ([`GameDraft.kt:228-234`](../../app/src/main/kotlin/io/github/valnrys/teambayes/history/GameDraft.kt#L228-L234)) change goals and score. Typed scores keep only the digits 0
@@ -598,7 +598,7 @@ exception is a game with no recorded score (below).
   the winner follows the score like any other game. **`scoreRemoved`**
   ([`GameDraft.kt:260-268`](../../app/src/main/kotlin/io/github/valnrys/teambayes/history/GameDraft.kt#L260-L268)) undoes that before saving. Once saved with a score there is
   no way back: storage refuses to take a known score away, because only an import makes
-  a game without one. Tests: [`GameDraftTest.kt:238`](../../app/src/test/kotlin/io/github/valnrys/teambayes/history/GameDraftTest.kt#L238), [`GameDraftTest.kt:248`](../../app/src/test/kotlin/io/github/valnrys/teambayes/history/GameDraftTest.kt#L248),
+  a game without one. Tests: [`GameDraftTest.kt:242`](../../app/src/test/kotlin/io/github/valnrys/teambayes/history/GameDraftTest.kt#L242), [`GameDraftTest.kt:252`](../../app/src/test/kotlin/io/github/valnrys/teambayes/history/GameDraftTest.kt#L252),
   [`HistoryViewModelTest.kt:586`](../../app/src/test/kotlin/io/github/valnrys/teambayes/history/HistoryViewModelTest.kt#L586), [`HistoryViewModelTest.kt:623`](../../app/src/test/kotlin/io/github/valnrys/teambayes/history/HistoryViewModelTest.kt#L623),
   [`HistoryViewModelTest.kt:638`](../../app/src/test/kotlin/io/github/valnrys/teambayes/history/HistoryViewModelTest.kt#L638), [`HistoryViewModelTest.kt:653`](../../app/src/test/kotlin/io/github/valnrys/teambayes/history/HistoryViewModelTest.kt#L653).
 - **`problem`** ([`GameDraft.kt:139-146`](../../app/src/main/kotlin/io/github/valnrys/teambayes/history/GameDraft.kt#L139-L146)) says why a draft can't be saved yet: an empty
@@ -616,7 +616,7 @@ exception is a game with no recorded score (below).
   changed time zone, or it was imported) would move if every save rewrote its time to
   local noon, and that would shift everyone's ratings just because a goal was corrected.
   So **`toEdit`** ([`GameDraft.kt:159-170`](../../app/src/main/kotlin/io/github/valnrys/teambayes/history/GameDraft.kt#L159-L170)) keeps the stored moment unless the *day*
-  was changed. Tests: [`GameDraftTest.kt:174`](../../app/src/test/kotlin/io/github/valnrys/teambayes/history/GameDraftTest.kt#L174), [`HistoryViewModelTest.kt:398`](../../app/src/test/kotlin/io/github/valnrys/teambayes/history/HistoryViewModelTest.kt#L398).
+  was changed. Tests: [`GameDraftTest.kt:178`](../../app/src/test/kotlin/io/github/valnrys/teambayes/history/GameDraftTest.kt#L178), [`HistoryViewModelTest.kt:398`](../../app/src/test/kotlin/io/github/valnrys/teambayes/history/HistoryViewModelTest.kt#L398).
 - **Change who won.** With a score, the winner *follows* the score, and **no screen and
   no backup file can store one that disagrees** (the backup reader refuses it, see
   [walkthrough 5](05-backup-and-import.md)). **`keptWinner`** ([`GameDraft.kt:51-55`](../../app/src/main/kotlin/io/github/valnrys/teambayes/history/GameDraft.kt#L51-L55)) is the guard for the one
@@ -624,9 +624,13 @@ exception is a game with no recorded score (below).
   so they can't quietly change who won, and the first change to a goal or a score drops
   it and the winner follows the score as usual ([`GameDraft.kt:208`](../../app/src/main/kotlin/io/github/valnrys/teambayes/history/GameDraft.kt#L208),
   [`GameDraft.kt:233`](../../app/src/main/kotlin/io/github/valnrys/teambayes/history/GameDraft.kt#L233), [`GameDraft.kt:274`](../../app/src/main/kotlin/io/github/valnrys/teambayes/history/GameDraft.kt#L274)). A property test runs 3000 random edit
-  sequences from every game the app or a file can hold and shows that none of them saves
-  a score that contradicts its winner ([`GameDraftTest.kt:364`](../../app/src/test/kotlin/io/github/valnrys/teambayes/history/GameDraftTest.kt#L364)). Tests:
-  [`GameDraftTest.kt:193`](../../app/src/test/kotlin/io/github/valnrys/teambayes/history/GameDraftTest.kt#L193), [`GameDraftTest.kt:209`](../../app/src/test/kotlin/io/github/valnrys/teambayes/history/GameDraftTest.kt#L209), [`HistoryViewModelTest.kt:409`](../../app/src/test/kotlin/io/github/valnrys/teambayes/history/HistoryViewModelTest.kt#L409).
+  sequences from every game the app or a file can hold, with typed scores from blank
+  through 99, too long, negative and not-digits, and it counts only edits that really
+  changed the draft. Each edit that can be saved is then written through
+  `BackupCodec.export`, which reads its own file back with the restore rules, and must
+  come out `Ready`: so it checks the very rule a restore applies
+  ([`GameDraftTest.kt:367`](../../app/src/test/kotlin/io/github/valnrys/teambayes/history/GameDraftTest.kt#L367)). Tests: [`GameDraftTest.kt:197`](../../app/src/test/kotlin/io/github/valnrys/teambayes/history/GameDraftTest.kt#L197), [`GameDraftTest.kt:213`](../../app/src/test/kotlin/io/github/valnrys/teambayes/history/GameDraftTest.kt#L213),
+  [`HistoryViewModelTest.kt:409`](../../app/src/test/kotlin/io/github/valnrys/teambayes/history/HistoryViewModelTest.kt#L409).
 
 ### `SavedEdit`: an edit that survives the app being killed
 
@@ -636,7 +640,7 @@ goals as two matching lists (ids, counts), the typed score, the stored moment, t
 winner and any winner held apart from the score ([`SavedEdit.kt:34-47`](../../app/src/main/kotlin/io/github/valnrys/teambayes/history/SavedEdit.kt#L34-L47)). Names are
 never saved; they're read from storage again. **`readFrom`** ([`SavedEdit.kt:50-68`](../../app/src/main/kotlin/io/github/valnrys/teambayes/history/SavedEdit.kt#L50-L68))
 returns `null` if anything is missing. "Is an edit open?" is simply "is there a game
-id". *Android idea here: see [learning.md](../learning.md#savedstatehandle-for-an-edit-in-progress).* Test: [`GameDraftTest.kt:224`](../../app/src/test/kotlin/io/github/valnrys/teambayes/history/GameDraftTest.kt#L224).
+id". *Android idea here: see [learning.md](../learning.md#savedstatehandle-for-an-edit-in-progress).* Test: [`GameDraftTest.kt:228`](../../app/src/test/kotlin/io/github/valnrys/teambayes/history/GameDraftTest.kt#L228).
 
 ### `HistoryViewModel`
 
@@ -794,11 +798,11 @@ that each screen does what it says.
 
 At the end of this milestone the count was 346 app tests on the laptop (167 before it)
 and 84 on a phone or emulator (38 before). The last full count, from the `@Test`
-annotations in the files, after milestone 5 is **596 app tests on the laptop**, **87
+annotations in the files, after milestone 5 is **599 app tests on the laptop**, **87
 engine tests** (unchanged) and **130 on a phone or emulator**. The counts below are
 today's.
 
-- **`AppNavigationTest`** ([`AppNavigationTest.kt:13-136`](../../app/src/test/kotlin/io/github/valnrys/teambayes/AppNavigationTest.kt#L13-L136), 12 tests) pins the tab
+- **`AppNavigationTest`** ([`AppNavigationTest.kt:11-136`](../../app/src/test/kotlin/io/github/valnrys/teambayes/AppNavigationTest.kt#L11-L136), 12 tests) pins the tab
   rules: back from any tab but Match day goes to Match day
   ([`AppNavigationTest.kt:20`](../../app/src/test/kotlin/io/github/valnrys/teambayes/AppNavigationTest.kt#L20)); a player opened from Rankings returns to Rankings
   ([`AppNavigationTest.kt:31`](../../app/src/test/kotlin/io/github/valnrys/teambayes/AppNavigationTest.kt#L31)); choosing a tab by hand forgets the way back; tapping
@@ -810,16 +814,16 @@ today's.
   whatever order games arrive in, and keeps five; same-day games order by entry time
   ([`StandingsTest.kt:65`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/StandingsTest.kt#L65)); provisional until three games ([`StandingsTest.kt:72`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/StandingsTest.kt#L72));
   the last history point equals the current rating ([`StandingsTest.kt:116`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/StandingsTest.kt#L116)).
-- **`GameEditRulesTest`** ([`GameEditRulesTest.kt:14-69`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/GameEditRulesTest.kt#L14-L69), 7 tests): what makes a game
+- **`GameEditRulesTest`** ([`GameEditRulesTest.kt:9-69`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/GameEditRulesTest.kt#L9-L69), 7 tests): what makes a game
   `EDITED`, and what doesn't, and that an edit can add a missing score but never take a
   recorded one away.
-- **`RatingsSkewTest`** ([`RatingsSkewTest.kt:31-118`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/RatingsSkewTest.kt#L31-L118), 6 tests): the pair check, a
+- **`RatingsSkewTest`** ([`RatingsSkewTest.kt:27-118`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/RatingsSkewTest.kt#L27-L118), 6 tests): the pair check, a
   deleted player skipped rather than replayed, and `keepWatching`'s retry and reset,
   using virtual time so the waits cost nothing. **`PhoneClockTest`** (3 tests,
   [`PhoneClockTest.kt:18`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/PhoneClockTest.kt#L18)) changes the JVM's default zone and checks the clock follows
   it.
 - **`RankingsViewModelTest`** (11 tests), **`PlayersViewModelTest`** (46),
-  **`GameDraftTest`** (38) and **`HistoryViewModelTest`** (49) drive each screen's
+  **`GameDraftTest`** (39) and **`HistoryViewModelTest`** (49) drive each screen's
   logic. The Players tests include the races: another pencil tapped while a save runs
   ([`PlayersViewModelTest.kt:199`](../../app/src/test/kotlin/io/github/valnrys/teambayes/players/PlayersViewModelTest.kt#L199)), a delete refused at the last moment
   ([`PlayersViewModelTest.kt:382`](../../app/src/test/kotlin/io/github/valnrys/teambayes/players/PlayersViewModelTest.kt#L382)), the same notice twice being two notices

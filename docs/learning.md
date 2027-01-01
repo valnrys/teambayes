@@ -941,12 +941,15 @@ order is reversed: make the bytes, *read them back with the same reader a restor
 only if that passes open the picker.
 
 ```kotlin
-val bytes = encode(snapshot, exportedAt, zone, exportedBy).toByteArray(Charsets.UTF_8)
-return when (val check = decodeBytes(bytes, exportedAt)) {
+val stamp = maxOf(exportedAt, latestTime(snapshot))
+val bytes = encode(snapshot, stamp, zone, exportedBy).toByteArray(Charsets.UTF_8)
+return when (val check = decodeBytes(bytes, stamp)) {
     is DecodeResult.Ok -> ExportResult.Ready(bytes, check.summary)
     is DecodeResult.Invalid -> ExportResult.Refused(check.problem)
 }
 ```
+(`stamp` is the later of the phone's clock and the newest time in the data, so the file is
+never dated before its own games. More on that in the entry about writers and readers.)
 The bytes that were checked are the bytes written. This also catches things the database
 allows but a backup can't hold (a name no screen can type, more than 99 goals), and says so
 in the words a restore would use. The promise the
@@ -964,12 +967,13 @@ The fix is two layers, because either alone has a gap. The copy itself refuses t
 written over, and the ViewModel refuses a restore while one is kept:
 
 ```kotlin
-suspend fun save(json: String): Unit = withContext(io) {
+suspend fun save(json: String, restoring: String? = null): Unit = withContext(io) {
     if (file.exists()) throw IOException("A safety copy is already kept")
-    // ... write to a temporary file, sync, rename
+    // ... write the note, then a temporary file, sync, rename
 }
 ```
-(Simplified: the folder check and the clean-up are left out.) The page switches "Restore
+(Simplified: the folder check, the note and the clean-up are left out. `restoring` is the
+fingerprint described in a later entry.) The page switches "Restore
 from a file" off and says why. The ViewModel checks again when the file is picked and again
 at the final "yes", inside a `Mutex` that every copy operation shares, because the question
 can be minutes old and "Keep restored data" could have run in between. Two smaller rules
@@ -994,11 +998,16 @@ another screen, or the start-up code, could act. Three habits fixed it:
 private suspend fun <T> withCopy(block: suspend () -> T): T = safety.lock.withLock {
     val result = block()
     val status = withContext(io) { safety.status() }
-    _state.update { it.copy(copyKept = status.kept, undoSince = status.savedAt.takeIf { status.kept }) }
+    _state.update {
+        it.copy(copyKept = status.kept, undoSince = status.savedAt.takeIf { status.kept }, copyKind = status.kind)
+    }
     result
 }
 ```
-   (Simplified: the type of the state is left out.) The same rule covers a question that
+   (Simplified: the type of the state is left out.) That one update is the *only* change to
+   the page made inside the lock. The block works out what to show and returns it (a
+   `Step`: an outcome, or a question to ask), and one more update after the lock is let go
+   applies it, so an outcome never appears next to an out-of-date offer. The same rule covers a question that
    has been waiting: at the "yes", the restore checks again that the phone still holds the
    numbers of players and games it described, and an undo checks that the copy still holds
    what it described. If not, they ask again rather than act.
@@ -1034,7 +1043,7 @@ if (BackupCodec.fingerprint(phone) == under.fingerprint) markUndo()
 ```
 (Simplified: the surrounding checks are left out.) Same data always gives the same hash, so a
 match proves where the step got to, and a game played meanwhile changes the hash and proves
-nothing. See [BackupCodec.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/data/backup/BackupCodec.kt).
+nothing. See [SafetyCopy.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/backup/SafetyCopy.kt) (`forgetIfNothingToUndo`) and [BackupCodec.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/data/backup/BackupCodec.kt).
 
 ### A written safety argument gets reviewed like code
 "Can't" usually means "almost never, and here is what it costs". The argument that the
