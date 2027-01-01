@@ -67,9 +67,36 @@ private const val ROWS_OF_CONTEXT = 2
  * **Why the sheet can't be swiped down.** Dragging a row down would fight the sheet's own
  * swipe-to-close. Cancel, Back and tapping outside still close it.
  */
+@Composable
+internal fun PlacementSheet(state: MatchDayUiState, placing: NewPlayerPlacement, actions: MatchDayActions) =
+    PlacementSheet(
+        ranking = state.ranking,
+        placing = placing,
+        onMove = actions::moveNewPlayer,
+        onSave = actions::saveNewPlayer,
+        onCancel = actions::cancelNewPlayer,
+    )
+
+/**
+ * The same sheet without match day's state, so another screen (the Players tab's
+ * "+ New player") can place a new player the same way.
+ *
+ * @param ranking everyone to place among, best first by current mu (see
+ *   [MatchDayUiState.ranking]); [startingMuAt] turns the chosen place into a starting mu.
+ * @param placing the new player's name, place in [ranking], and whether a save is running.
+ * @param onMove the new player dragged, or moved with TalkBack, to a new place.
+ * @param onSave **Save ✓**.
+ * @param onCancel Cancel, back or a tap outside. Ignore it while saving, as match day does.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PlacementSheet(state: MatchDayUiState, placing: NewPlayerPlacement, actions: MatchDayActions) {
+internal fun PlacementSheet(
+    ranking: List<Player>,
+    placing: NewPlayerPlacement,
+    onMove: (position: Int) -> Unit,
+    onSave: () -> Unit,
+    onCancel: () -> Unit,
+) {
     // Read through rememberUpdatedState: the sheet state below is remembered once, but must
     // see whether a save is running now, not when the sheet opened.
     val saving by rememberUpdatedState(placing.saving)
@@ -79,7 +106,7 @@ internal fun PlacementSheet(state: MatchDayUiState, placing: NewPlayerPlacement,
         confirmValueChange = { it != SheetValue.Hidden || !saving },
     )
     ModalBottomSheet(
-        onDismissRequest = actions::cancelNewPlayer,
+        onDismissRequest = onCancel,
         sheetState = sheetState,
         sheetGesturesEnabled = false,
     ) {
@@ -94,9 +121,9 @@ internal fun PlacementSheet(state: MatchDayUiState, placing: NewPlayerPlacement,
                 modifier = Modifier.padding(top = 8.dp, bottom = 12.dp),
             )
             PlacementList(
-                ranking = state.ranking,
+                ranking = ranking,
                 placing = placing,
-                onMove = actions::moveNewPlayer,
+                onMove = onMove,
                 // weight(fill = false): as tall as the list needs, but the buttons always fit.
                 modifier = Modifier.weight(1f, fill = false),
             )
@@ -104,13 +131,13 @@ internal fun PlacementSheet(state: MatchDayUiState, placing: NewPlayerPlacement,
                 ButtonRow {
                     GhostButton(
                         text = stringResource(R.string.cancel),
-                        onClick = actions::cancelNewPlayer,
+                        onClick = onCancel,
                         enabled = !placing.saving,
                         modifier = Modifier.weight(1f),
                     )
                     PrimaryButton(
                         text = stringResource(if (placing.saving) R.string.saving else R.string.save),
-                        onClick = actions::saveNewPlayer,
+                        onClick = onSave,
                         enabled = !placing.saving,
                         modifier = Modifier.weight(1f),
                     )
