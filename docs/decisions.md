@@ -275,6 +275,13 @@ while you move players. On the roster, everything else (title, search, players a
 reach every part. While the keyboard is open the footer hides, so typing never squeezes
 the list; the screen's `safeDrawing` insets keep the list clear of the keyboard.
 
+Added 2027-01-01, with the tab bar taking height too: a pair of footer buttons sits side
+by side only when both labels fit their half on one line; otherwise they stack, full
+width, rather than break a label with its arrow alone on a second line. The roster's
+pair is worded to fit a 360dp phone at normal text size ("Pick manually", "Generate
+(n) →"). The done step pins only "Start another match day"; "View full Rankings →" ends
+the movement list, which gives the list room and shows where it ends.
+
 ## Room 3 with the bundled SQLite driver
 *2026-11-17*
 
@@ -374,9 +381,10 @@ on the phone that holds the group's games: use an emulator or a spare phone.
 
 After first run the app has four tabs on a bottom bar: Match day, Rankings, Players and
 History, in the original web version's order. There is no navigation library. One saved
-value says which tab shows, a `SaveableStateHolder` keeps each tab's remembered state (a
-scroll position, a half-typed name) while it's off screen, and the ViewModels belong to
-the activity, so each tab comes back as it was, through rotation too. The only request
+value says which tab shows, a `SaveableStateHolder` keeps each tab's remembered state
+(a scroll position, say) while it's off screen, and the ViewModels belong to the
+activity (that's where a half-typed name lives), so each tab comes back as it was,
+through rotation too. The only request
 between tabs is "open this player", from Rankings or History; back from that player's
 page returns to the tab it came from, as the browser's back does in the original. Back
 from any tab but Match day goes to Match day. These rules fit in a small class,
@@ -384,6 +392,11 @@ from any tab but Match day goes to Match day. These rules fit in a small class,
 syntax and a back stack we don't need; it earns its place if deep links or screens
 several levels deep arrive. The bar hides while the keyboard is open, like match day's
 footers, so typing never squeezes a screen.
+
+A player's page opened from Rankings or History has a back button named for where it
+goes ("← Rankings"), not "← Players". Tapping the Players tab while it shows closes any
+player's page and shows the list, as tapping the current tab does in most apps; it also
+forgets the tab the page came from, since the organiser chose where to go.
 
 ## Each screen keeps its words in its own strings file
 *2027-01-01*
@@ -398,7 +411,9 @@ and the tab names.
 
 The four bottom-bar icons are small vector drawables drawn for TeamBayes: a ball, podium
 bars, two people and a clock. The Material icons library would be a new dependency for
-four shapes.
+four shapes. The Players list's row buttons (rename, deactivate, reactivate, delete, save,
+cancel) are drawn the same way, replacing the web version's emoji, which looked different
+on every phone and couldn't follow the theme's colours.
 
 ## Deleting a player only before they've played
 *2027-01-01*
@@ -432,3 +447,35 @@ the manual board or the confirm step include them, those teams are dropped and t
 organiser lands on the roster with a short notice, the same rule match day already uses
 when a saved match day comes back after the app was closed. A game already saved (being
 recorded, or done) keeps everyone, and shows an inactive player by name.
+
+## Ratings wait for players and games to agree
+*2027-01-01*
+
+Ratings are replayed from two queries, players and final games, and each reports its
+own changes, so for a moment one can run ahead of the other. Take someone out of their
+last game and delete them, and the new player list can meet the old games, which still
+name them; replaying that fails. `RatingsRepository` skips any such pair and waits the
+moment it takes for the other query to catch up (the database's foreign keys mean the two
+always agree in the end). Reading both in one transaction would also work, but Room's
+flows re-run each query on its own, so it would need a hand-written flow; the check is
+one line and is tested. Separately, every screen that watches storage keeps watching
+after a failure (`keepWatching`): it shows "Couldn't load…" once, tries again after a
+pause that grows to 30 seconds, and clears the message when a read works. One bad read no
+longer leaves a tab dead, or crashes match day, until the app is restarted.
+
+## Renaming saves only on Done or the tick
+*2027-01-01*
+
+The original web version saves a rename when the field loses focus. On a phone, focus
+moves for reasons that don't mean "save": TalkBack stepping to the cancel button,
+rotating, switching tab. So only the keyboard's Done and the tick save; the cross and the
+back gesture abandon the change.
+
+## The done step follows edits made on History
+*2027-01-01*
+
+Match day's done step shows the game just finished. If that game is edited on the History
+tab (or an earlier game is, which moves this game's Skill changes), the result and the
+movement are worked out again. If it's deleted, match day goes back to an empty roster
+with a notice saying why, rather than showing a game that no longer exists.
+
