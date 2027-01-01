@@ -587,7 +587,9 @@ either all of it happens or none of it does. There is no merge; two copies of a 
 can't be joined safely when the same game may be in both. Before anything changes the
 organiser sees what the file holds and what it replaces, and says yes ("Replace
 everything on this phone?"). That yes is held only in memory, so if Android closes the
-app the file is picked again.
+app the file is picked again. If what's on the phone holds a value no backup can hold (a
+corrupt row with a number JSON can't write), the question asks "Replace anyway?" like any
+other data that can't be copied, rather than the app stopping.
 
 Just before replacing, the phone's current data is written as a backup file of its own
 (`filesDir/backup/before-restore.json`, written to a temporary file and renamed). If
@@ -618,6 +620,33 @@ phone before that restore, so:
   visit to the page (the page's ViewModel lives as long as the activity, so "when it
   starts" would mean only the first visit), and at once when an undo or failed restore
   can't remove its copy.
+
+**Whether a copy is an undo is kept on disk.** A copy is an undo only once its restore
+has replaced the phone's data. A small note beside the copy's folder says when it is not,
+or may not be:
+- written ("restoring") before the copy, so a restore whose note can't be written stops
+  with nothing changed;
+- cleared once the replace commits;
+- rewritten when a failed restore can't remove its copy ("not restored") or an undo has
+  put the copy back but can't remove it ("put back"); an undo notes "undoing" before it
+  replaces anything.
+
+`SafetyCopy.status()` reads the note with the copy, on io and under the lock, so a new
+screen after Android closes the app still knows. Only a copy with no note (as from
+before the note existed) is offered as "Undo restore". Any other copy is offered only for
+removing ("Remove the copy", shown as "Removing the copy…"), worded for what it is. When
+the note can't be read or was left by work that never said how it ended, the wording is
+true either way: "A copy of this phone's data from an earlier restore is kept. This app
+can't tell whether putting it back would be right, so it only offers to remove it." Being
+wrong that way can cost an undo, never a game. An undo that can't remove its copy says
+"Put back … from before the restore, but the copy couldn't be removed afterwards. Remove
+it below."
+
+The note is a file in `filesDir`, beside the `backup` folder rather than in it (a folder
+that refuses to let a file go may refuse new ones too), written to a temporary file and
+renamed. SharedPreferences would also be a file under the app's data folder, with no
+stronger promise about a disk that misbehaves, and its writes can't be made part of the
+same locked, tested steps on the laptop's JVM tests.
 
 **A yes is carried out to the end.** Once the organiser says yes, the restore's steps
 (write the copy, replace, and on failure remove the copy it made) and the undo's (replace,

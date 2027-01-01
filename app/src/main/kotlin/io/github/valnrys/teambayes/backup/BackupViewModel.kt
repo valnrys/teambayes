@@ -263,7 +263,9 @@ interface BackupActions {
  * undo or a restore, even from another screen's ViewModel.
  *
  * **The safety copy's states and rules.** The copy is either *absent* or *kept* (on disk,
- * perhaps with no readable time). It goes absent to kept only by a confirmed restore on a
+ * perhaps with no readable time). A kept copy is also of a kind, kept on disk beside it
+ * ([SafetyCopy.Kind]): an undo, or one that may only be removed (its restore failed, its
+ * undo is done, or this app can't tell). Only an undo is ever put back. It goes absent to kept only by a confirmed restore on a
  * phone with data, and kept to absent only by:
  * 1. "Keep restored data";
  * 2. an undo, after its replace has committed;
