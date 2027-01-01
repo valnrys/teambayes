@@ -102,7 +102,11 @@ class AppNavigation(
      * open but its back button would have lost the tab it promised to return to.)
      */
     fun selectTab(tab: Tab) {
-        if (tab == Tab.PLAYERS && this.tab == Tab.PLAYERS) showPlayerListRequest = true
+        // Only a reselect of Players asks for its list; going anywhere else drops an unused ask.
+        showPlayerListRequest = tab == Tab.PLAYERS && this.tab == Tab.PLAYERS
+        // A player request not yet acted on is dropped too, so it can't open a page
+        // later, on some unrelated tap of Players.
+        openPlayerRequest = null
         returnTab = null
         this.tab = tab
     }
@@ -116,6 +120,7 @@ class AppNavigation(
     fun openPlayer(playerId: String) {
         returnTab = tab.takeIf { it != Tab.PLAYERS }
         openPlayerRequest = playerId
+        showPlayerListRequest = false // the page wins over a list asked for a moment ago
         tab = Tab.PLAYERS
     }
 

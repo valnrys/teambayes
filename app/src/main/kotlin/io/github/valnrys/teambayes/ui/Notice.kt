@@ -1,6 +1,7 @@
 package io.github.valnrys.teambayes.ui
 
 import androidx.annotation.StringRes
+import androidx.activity.compose.LocalActivity
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -40,6 +41,10 @@ data class Notice(
  * that, the tab's ViewModel (which outlives the trip to another tab) would still hold the
  * notice, and it would pop up again on return.
  *
+ * **Except on rotation.** Rotating disposes this effect too, but the same screen comes
+ * straight back, so the notice is kept and shown again from the start: otherwise "Ottoline
+ * deactivated · Undo" would lose its Undo on a turn of the phone.
+ *
  * The ViewModel must clear only the notice with that id (`if (it.notice?.id == id)`), so a
  * newer notice that arrived meanwhile isn't wiped by the old one's `finally`.
  *
@@ -55,6 +60,7 @@ fun NoticeEffect(
 ) {
     val text = notice?.let { if (it.argument != null) stringResource(it.message, it.argument) else stringResource(it.message) }
     val actionLabel = notice?.action?.let { stringResource(it) }
+    val activity = LocalActivity.current
     LaunchedEffect(notice) {
         if (notice == null || text == null) return@LaunchedEffect
         try {
@@ -65,7 +71,7 @@ fun NoticeEffect(
             )
             if (result == SnackbarResult.ActionPerformed) onAction(notice)
         } finally {
-            onShown(notice.id)
+            if (activity?.isChangingConfigurations != true) onShown(notice.id)
         }
     }
 }

@@ -79,6 +79,34 @@ class AppNavigationTest {
     }
 
     @Test
+    fun aPlayerRequestNotYetActedOn_isDroppedByATabTap() {
+        val nav = AppNavigation(tab = Tab.RANKINGS)
+        nav.openPlayer("p1")
+        nav.selectTab(Tab.HISTORY) // before the Players tab got to it
+        assertNull(nav.openPlayerRequest)
+        nav.selectTab(Tab.PLAYERS)
+        assertNull("A later tap on Players must show the list, not p1", nav.openPlayerRequest)
+    }
+
+    @Test
+    fun aListRequestNotYetActedOn_isDroppedOnLeavingPlayers() {
+        val nav = AppNavigation(tab = Tab.PLAYERS)
+        nav.selectTab(Tab.PLAYERS)
+        assertTrue(nav.showPlayerListRequest)
+        nav.selectTab(Tab.RANKINGS)
+        assertFalse(nav.showPlayerListRequest)
+    }
+
+    @Test
+    fun openingAPlayer_cancelsAListRequest() {
+        val nav = AppNavigation(tab = Tab.PLAYERS)
+        nav.selectTab(Tab.PLAYERS)
+        nav.openPlayer("p1")
+        assertFalse(nav.showPlayerListRequest)
+        assertEquals("p1", nav.openPlayerRequest)
+    }
+
+    @Test
     fun tappingPlayersFromAnotherTab_isNotAReselect() {
         val nav = AppNavigation(tab = Tab.RANKINGS)
         nav.selectTab(Tab.PLAYERS)

@@ -55,7 +55,9 @@ data class PlayerStanding(
 /**
  * One point on a player's rating chart: their rating straight after one game.
  *
- * @property playedAt when that game was played, epoch milliseconds (local noon).
+ * @property playedAt when that game was played, epoch milliseconds. Games saved by the app
+ *   are dated at local noon, but don't rely on the time of day: an edited or imported game
+ *   keeps the time it came with. Use only its date.
  */
 data class RatingHistoryPoint(val gameId: String, val playedAt: Long, val rating: Rating) {
     /** The Skill number at this point, as the chart plots it. */

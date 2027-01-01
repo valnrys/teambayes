@@ -294,7 +294,10 @@ class RoomGameRepository(
             require(unknown.isEmpty()) { "Unknown player(s): ${unknown.joinToString()}" }
 
             val selection = selectionAfterEdit(existing, edit)
-            games.updateFinal(edit.id, edit.playedAt, edit.outcome.toCode(), edit.scoreA, edit.scoreB, selection.toCode())
+            // Checked above too; the row count confirms it (SQLite counts rows matched, changed or not).
+            if (games.updateFinal(edit.id, edit.playedAt, edit.outcome.toCode(), edit.scoreA, edit.scoreB, selection.toCode()) == 0) {
+                throw NoSuchGameException(edit.id)
+            }
             // Simplest correct way to change who played: replace every appearance.
             games.deleteAppearances(edit.id)
             games.insertAppearances(

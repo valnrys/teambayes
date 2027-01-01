@@ -319,20 +319,31 @@ internal fun MeterLine(meter: Meter?) {
  *
  * The test is each button's natural one-line width against its share, so it needs no
  * guess at font sizes.
+ *
+ * @param weights each button's share of the width, in order, when side by side: for
+ *   example `listOf(1f, 1.6f)` gives a long second label more room. Equal if `null`.
+ *   (A `Modifier.weight` on a button does nothing here: this isn't a Row.)
  */
 @Composable
-internal fun ButtonRow(content: @Composable () -> Unit) {
+internal fun ButtonRow(weights: List<Float>? = null, content: @Composable () -> Unit) {
     Layout(content = content, modifier = Modifier.fillMaxWidth()) { measurables, constraints ->
         val spacing = BUTTON_ROW_SPACING.roundToPx()
         val width = constraints.maxWidth
         val count = measurables.size.coerceAtLeast(1)
-        val share = (width - spacing * (count - 1)) / count
-        val sideBySide = measurables.all { it.maxIntrinsicWidth(constraints.maxHeight) <= share }
+        val shareOf = weights?.takeIf { it.size == measurables.size }.orEmpty().ifEmpty { List(count) { 1f } }
+        val total = shareOf.sum()
+        val room = width - spacing * (count - 1)
+        val shares = shareOf.map { (room * it / total).toInt() }
+        val sideBySide = measurables.withIndex().all { (i, m) -> m.maxIntrinsicWidth(constraints.maxHeight) <= shares[i] }
         if (sideBySide) {
-            val placeables = measurables.map { it.measure(Constraints.fixedWidth(share)) }
+            val placeables = measurables.mapIndexed { i, m -> m.measure(Constraints.fixedWidth(shares[i])) }
             val height = placeables.maxOfOrNull { it.height } ?: 0
             layout(width, height) {
-                placeables.forEachIndexed { i, p -> p.placeRelative(i * (share + spacing), (height - p.height) / 2) }
+                var x = 0
+                placeables.forEach { p ->
+                    p.placeRelative(x, (height - p.height) / 2)
+                    x += p.width + spacing
+                }
             }
         } else {
             val placeables = measurables.map { it.measure(Constraints.fixedWidth(width)) }

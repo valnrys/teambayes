@@ -32,6 +32,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -146,13 +147,14 @@ internal fun EditPage(state: HistoryUiState, session: EditSession, actions: Hist
         footer = {
             ProblemText(problem?.message)
             // One compact row: everything else scrolls with the page.
-            ButtonRow {
-                GhostButton(stringResource(R.string.back), onClick = actions::back, enabled = !state.busy, modifier = Modifier.weight(1f))
+            // Save's label is the longer: more of the width, so both fit side by side on a
+            // 360dp phone at normal text size (they stack if they don't).
+            ButtonRow(weights = listOf(1f, 1.6f)) {
+                GhostButton(stringResource(R.string.back), onClick = actions::back, enabled = !state.busy)
                 PrimaryButton(
                     text = stringResource(if (state.busy) R.string.saving else R.string.history_save),
                     onClick = actions::save,
                     enabled = canSave,
-                    modifier = Modifier.weight(1.6f),
                 )
             }
         },
@@ -415,10 +417,14 @@ private fun DateRow(date: LocalDate, today: LocalDate, enabled: Boolean, onOpen:
         Text(shown, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
     }
     if (picking) {
-        val pickerState = rememberDatePickerState(
-            initialSelectedDateMillis = date.toUtcMidnightMillis(),
-            selectableDates = remember(today) { UpToToday(today) },
-        )
+        // Keyed on today: if midnight passes (or the date arrives a frame late) while the
+        // picker is open, it starts again with the new limit rather than keep the old one.
+        val pickerState = key(today) {
+            rememberDatePickerState(
+                initialSelectedDateMillis = date.toUtcMidnightMillis(),
+                selectableDates = UpToToday(today),
+            )
+        }
         DatePickerDialog(
             onDismissRequest = { picking = false },
             confirmButton = {

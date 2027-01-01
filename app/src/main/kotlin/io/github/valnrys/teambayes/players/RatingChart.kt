@@ -46,8 +46,8 @@ private const val PADDING_FRACTION = 0.08f
  * The rating-history line chart, drawn with Compose [Canvas]: no chart library, so no
  * new dependency and no big chunk to ship.
  *
- * Dots are spaced evenly, one per game (the web's chart does the same: its x axis is a
- * list of dates, not a time scale). The lowest and highest Skill are written beside the
+ * Games are spaced evenly along the line, one step each (the web's chart does the same:
+ * its x axis is a list of dates, not a time scale). One dot marks the latest rating. The lowest and highest Skill are written beside the
  * plot, each level with its own grid line (one label when the line is flat), and the left
  * and right ends are labelled "Start" and the last game's date, lined up with the plot.
  *
@@ -80,9 +80,10 @@ internal fun RatingChart(points: List<ChartPoint>, zone: ZoneId, modifier: Modif
     // The Skill labels are drawn beside their own grid lines, so they're measured first:
     // the widest sets where the plot starts, and the "Start" label below lines up with it.
     // A flat line (every rating the same) has one grid line and one label.
+    // The measurer is remade when density or font scale changes, so keying on it re-measures then.
     val measurer = rememberTextMeasurer()
-    val highText = remember(high, labelStyle) { measurer.measure(high.toString(), labelStyle) }
-    val lowText = remember(low, labelStyle) { measurer.measure(low.toString(), labelStyle) }
+    val highText = remember(measurer, high, labelStyle) { measurer.measure(high.toString(), labelStyle) }
+    val lowText = remember(measurer, low, labelStyle) { measurer.measure(low.toString(), labelStyle) }
     val gap = 8.dp
     val density = LocalDensity.current
     val labelWidth = with(density) { maxOf(highText.size.width, lowText.size.width).toDp() }.coerceAtLeast(MIN_LABEL_WIDTH)

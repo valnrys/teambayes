@@ -20,6 +20,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -36,6 +37,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
@@ -79,6 +81,13 @@ fun RankingsScreen(
     onOpenPlayer: (playerId: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // The rank column is wide enough for "99" at the current text size, so names line up
+    // once ranks reach 10. Measured once here, again only if density or font scale change.
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val rankWidth = remember(measurer, density) {
+        with(density) { measurer.measure("99", TeamBayesTypography.numbers).size.width.toDp() }
+    }
     Scaffold(modifier = modifier, contentWindowInsets = WindowInsets.safeDrawing) { innerPadding ->
         LazyColumn(
             modifier = Modifier.padding(innerPadding),
@@ -93,7 +102,7 @@ fun RankingsScreen(
                 item { Box(Modifier.testTag(RANKINGS_EMPTY_TAG)) { HintText(stringResource(R.string.rankings_empty)) } }
             }
             items(state.ranked, key = { "ranked-" + it.standing.player.id }) { row ->
-                RankedCard(row, onClick = { onOpenPlayer(row.standing.player.id) })
+                RankedCard(row, rankWidth, onClick = { onOpenPlayer(row.standing.player.id) })
             }
             if (state.provisional.isNotEmpty()) {
                 item {
@@ -114,7 +123,7 @@ fun RankingsScreen(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RankedCard(row: RankedRow, onClick: () -> Unit) {
+private fun RankedCard(row: RankedRow, rankWidth: Dp, onClick: () -> Unit) {
     val s = row.standing
     val formText = formDescription(s.form)
     val description = stringResource(
@@ -122,10 +131,6 @@ private fun RankedCard(row: RankedRow, onClick: () -> Unit) {
         row.rank, s.player.name, s.skill, s.wins, s.draws, s.losses, s.goals, s.gamesPlayed, formText,
     )
     val openLabel = stringResource(R.string.rankings_open_player)
-    // Wide enough for "99" whatever the font size, so names line up once ranks reach 10.
-    val rankWidth = with(LocalDensity.current) {
-        rememberTextMeasurer().measure("99", TeamBayesTypography.numbers).size.width.toDp()
-    }
     Surface(
         shape = TeamBayesShapes.card,
         color = MaterialTheme.colorScheme.surfaceContainer,

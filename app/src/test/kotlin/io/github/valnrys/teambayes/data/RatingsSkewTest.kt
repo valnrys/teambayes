@@ -4,6 +4,7 @@ import io.github.valnrys.teambayes.engine.Outcome
 import io.github.valnrys.teambayes.fakes.InMemoryGameRepository
 import io.github.valnrys.teambayes.fakes.InMemoryPlayerRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.launchIn
@@ -65,11 +66,17 @@ class RatingsSkewTest {
 
     @Test
     fun ratingChange_waitsForAPairThatFits() = runTest(UnconfinedTestDispatcher()) {
-        val games = InMemoryGameRepository(listOf(game))
+        // g2 names Zephyra, who isn't in the player list yet: the two don't fit.
+        val g2 = finalGame("g2", listOf("Ottoline"), listOf("Zephyra"), Outcome.DRAW, playedAt = 2)
+        val games = InMemoryGameRepository(listOf(game, g2))
         val players = InMemoryPlayerRepository(listOf(player("Ottoline"), player("Bramwell")))
         val ratings = RatingsRepository(players, games, dispatcher = UnconfinedTestDispatcher(testScheduler))
-        val change = ratings.ratingChange("g1")
-        assertEquals(setOf("Ottoline", "Bramwell"), change.keys)
+
+        val change = async { ratings.ratingChange("g1") }
+        assertFalse("Waits rather than replaying a pair that doesn't fit", change.isCompleted)
+
+        games.deleteFinalGame("g2") // the games catch up
+        assertEquals(setOf("Ottoline", "Bramwell"), change.await().keys)
     }
 
     @Test
