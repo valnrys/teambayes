@@ -57,7 +57,7 @@ class PlayersScreenTest {
     private var requestsHandled = 0
     private var leaves = 0
 
-    private fun showScreen(request: String? = null) {
+    private fun showScreen(request: String? = null, waitFor: String = "Show inactive") {
         composeRule.setContent {
             TeamBayesTheme {
                 PlayersRoute(
@@ -68,7 +68,7 @@ class PlayersScreenTest {
                 )
             }
         }
-        waitForText("Show inactive")
+        waitForText(waitFor)
     }
 
     private fun waitForText(text: String) {
@@ -175,8 +175,7 @@ class PlayersScreenTest {
 
     @Test
     fun aRequestFromAnotherTab_opensThatPlayersPageAndIsMarkedHandled() {
-        showScreen(request = augustinaId)
-        waitForText("← Players")
+        showScreen(request = augustinaId, waitFor = "← Players")
         composeRule.onNodeWithText("Augustina").assertIsDisplayed()
         assertEquals(1, requestsHandled)
     }
