@@ -1372,6 +1372,29 @@ class MatchDayViewModelTest {
     }
 
     @Test
+    fun restore_aFailedFirstRefreshKeepsTheRestoredMovement() = runTest(mainDispatcher) {
+        val vm = recording()
+        vm.changeGoals(nonBib, +1)
+        vm.finalise()
+        val worked = vm.now.finished!!.movements
+        assertEquals(4, worked.size)
+
+        // The app comes back on the done step. The restore works the movement out, then
+        // the roster is read, then the done step's first refresh, the last read, fails.
+        // A dry run counts the reads, so the test doesn't guess their order.
+        val refresh = RatingsGames().also { newViewModel(ratingsGames = it) }.reads
+        val ratingsGames = RatingsGames()
+        ratingsGames.failReadNumbers = setOf(refresh)
+        val restored = newViewModel(ratingsGames = ratingsGames)
+
+        assertEquals(Step.DONE, restored.now.step)
+        assertEquals("The refresh did run (and fail)", refresh, ratingsGames.reads)
+        assertEquals("The same game, so the restored movement stays", worked, restored.now.finished!!.movements)
+        advanceTimeBy(1_001)
+        assertEquals(worked, restored.now.finished!!.movements)
+    }
+
+    @Test
     fun done_leavingTheDoneStepStopsTheRetries() = runTest(mainDispatcher) {
         val ratingsGames = RatingsGames()
         val vm = newViewModel(ratingsGames = ratingsGames).toRecording()

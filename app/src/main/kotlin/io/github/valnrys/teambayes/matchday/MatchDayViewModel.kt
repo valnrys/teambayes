@@ -1148,7 +1148,10 @@ class MatchDayViewModel(
         val shown = it.finished
         when {
             it.step != Step.DONE || shown?.gameId != read.gameId -> it // moved on meanwhile
-            game == null -> it.freshRoster().copy(notice = Notice(R.string.notice_finished_game_deleted))
+            game == null -> {
+                movementBasis = null
+                it.freshRoster().copy(notice = Notice(R.string.notice_finished_game_deleted))
+            }
             else -> {
                 val basis = MovementBasis(game)
                 val movements = when {
@@ -1171,7 +1174,10 @@ class MatchDayViewModel(
      * "Start another match day": back to an empty roster, ticks cleared, as in the
      * original web version.
      */
-    override fun startAnotherMatchDay() = _state.update { it.freshRoster() }
+    override fun startAnotherMatchDay() {
+        movementBasis = null
+        _state.update { it.freshRoster() }
+    }
 
     /** An empty roster, ticks cleared, today's date: where a new match day starts. */
     private fun MatchDayUiState.freshRoster() = copy(
