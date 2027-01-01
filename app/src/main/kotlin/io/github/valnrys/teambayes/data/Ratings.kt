@@ -8,6 +8,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -34,7 +35,7 @@ class RatingsRepository(
      * Every player with their current rating, alphabetical by name. This is the one flow
      * screens should collect: it watches players and games once and replays once per
      * change, so a screen needn't combine the player list with ratings itself. Emits again
-     * whenever a player is added or a game is finalised.
+     * whenever a player or a final game is added, changed or deleted.
      */
     val roster: Flow<List<RatedPlayer>> =
         combine(playerRepository.players, gameRepository.finalGames) { players, games ->
@@ -44,6 +45,28 @@ class RatingsRepository(
     /** The same ratings as [roster], as a map by player id. */
     val ratings: Flow<Map<String, Rating>> =
         roster.map { players -> players.associate { it.stored.id to it.rating } }
+
+    /**
+     * Every player's line for the Rankings table (Skill, W-D-L, goals, form, provisional
+     * or not), highest Skill first. Inactive players and players with no games are
+     * included; the screen chooses whom to show. One replay per change of players or
+     * final games, on [dispatcher]. See [PlayerStanding].
+     */
+    val standings: Flow<List<PlayerStanding>> =
+        combine(playerRepository.players, gameRepository.finalGames) { players, games ->
+            standingsOf(players, games)
+        }.flowOn(dispatcher)
+
+    /**
+     * Player [playerId]'s rating after each of their final games, for the chart on their
+     * detail page. Emits again whenever players or final games change (an edited or
+     * deleted game redraws the chart), and `null` if the player doesn't exist, for
+     * example once deleted.
+     */
+    fun ratingHistory(playerId: String): Flow<PlayerRatingHistory?> =
+        combine(playerRepository.players, gameRepository.finalGames) { players, games ->
+            ratingHistoryOf(players, games, playerId)
+        }.distinctUntilChanged().flowOn(dispatcher)
 
     /**
      * What game [gameId] did to each of its players: their rating just **before** it and
@@ -90,9 +113,6 @@ internal fun FinalGame.toEngineGame() = Game(
     teamB = teamB.map { it.playerId },
     outcome = outcome,
 )
-
-/** The order `replay` applies games in: played time, then entry time, then id. */
-private val replayOrder = compareBy<FinalGame>({ it.playedAt }, { it.createdAt }, { it.id })
 
 /** Replays all [games] from the players' starting ratings. */
 internal fun currentRatings(players: List<StoredPlayer>, games: List<FinalGame>): Map<String, Rating> =
