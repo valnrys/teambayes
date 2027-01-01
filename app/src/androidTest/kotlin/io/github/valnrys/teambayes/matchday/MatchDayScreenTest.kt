@@ -64,9 +64,12 @@ class MatchDayScreenTest {
     /** A tappable chip for [name] on either side. Only the chosen card's chips are buttons. */
     private fun anyChip(name: String) = hasContentDescription("$name, ", substring = true) and isButton
 
+    /** How many times "View full Rankings →" was tapped. */
+    private var rankingsTaps = 0
+
     private fun showScreen() {
         composeRule.setContent {
-            TeamBayesTheme { MatchDayRoute(container) }
+            TeamBayesTheme { MatchDayRoute(container, onViewRankings = { rankingsTaps++ }) }
         }
         waitForText("Who's playing?")
     }
@@ -249,6 +252,11 @@ class MatchDayScreenTest {
         composeRule.onNodeWithText("Rating movement", ignoreCase = true).assertExists()
         composeRule.onAllNodes(hasContentDescription("Skill up", substring = true)).onFirst().assertExists()
         composeRule.onAllNodes(hasContentDescription("Skill down", substring = true)).onFirst().assertExists()
+
+        // The link is the shell's to follow; the done step just reports the tap and stays.
+        tap("View full Rankings →")
+        composeRule.runOnIdle { org.junit.Assert.assertEquals(1, rankingsTaps) }
+        composeRule.onNodeWithText("Rating movement", ignoreCase = true).assertExists()
 
         tap("Start another match day")
         waitForText("Who's playing?")

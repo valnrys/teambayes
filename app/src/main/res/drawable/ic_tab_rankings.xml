@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bottom bar: Rankings. Three podium bars, tallest in the middle. Drawn for this app;
+     the bar tints it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M3,11h5.5v10H3Z M9.25,4h5.5v17h-5.5Z M15.5,14H21v7h-5.5Z" />
+</vector>

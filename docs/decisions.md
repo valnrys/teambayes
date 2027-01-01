@@ -368,3 +368,67 @@ app has no test switch: it only lets a subclass build its container.
 deletes every stored player and game. `android.injected.androidTest.leaveApksInstalledAfterRun`
 is set to keep it installed. Neither that nor the in-memory runner makes it safe to test
 on the phone that holds the group's games: use an emulator or a spare phone.
+
+## Tabs without a navigation library
+*2027-01-01*
+
+After first run the app has four tabs on a bottom bar: Match day, Rankings, Players and
+History, in the original web version's order. There is no navigation library. One saved
+value says which tab shows, a `SaveableStateHolder` keeps each tab's remembered state (a
+scroll position, a half-typed name) while it's off screen, and the ViewModels belong to
+the activity, so each tab comes back as it was, through rotation too. The only request
+between tabs is "open this player", from Rankings or History; back from that player's
+page returns to the tab it came from, as the browser's back does in the original. Back
+from any tab but Match day goes to Match day. These rules fit in a small class,
+`AppNavigation`, tested on the laptop. Navigation Compose would add a dependency, a route
+syntax and a back stack we don't need; it earns its place if deep links or screens
+several levels deep arrive. The bar hides while the keyboard is open, like match day's
+footers, so typing never squeezes a screen.
+
+## Each screen keeps its words in its own strings file
+*2027-01-01*
+
+The Players, History and Rankings screens each have a `strings_<screen>.xml`. Android
+merges them, so nothing changes for the app, but three screens can be built at the same
+time without editing one shared file. `strings.xml` keeps the words shared across screens
+and the tab names.
+
+## Tab icons are drawn for the app
+*2027-01-01*
+
+The four bottom-bar icons are small vector drawables drawn for TeamBayes: a ball, podium
+bars, two people and a clock. The Material icons library would be a new dependency for
+four shapes.
+
+## Deleting a player only before they've played
+*2027-01-01*
+
+A player can be deleted only if they appear in no game, pending or final: a name added by
+mistake. Anyone who has played can only be deactivated, which hides them from the
+match-day roster but keeps their games, because deleting them would silently change the
+rating of everyone they ever played with or against. The original web version had no
+delete at all; this adds one for typos and keeps history safe. The database's foreign key
+would refuse the delete anyway; the repository checks first so the screen gets a clear
+reason.
+
+## Final games can be edited and deleted
+*2027-01-01*
+
+The History screen can correct a finished game (the day, who played for which side, the
+goals, the score and the winner) or delete it. The original web version could do
+neither. It's safe because ratings are replayed from the games, never stored: change a
+game and every rating after it follows. An edited game keeps its id and entry time, so it
+keeps its place among games on the same day. If a game the balancer picked has its
+line-ups changed, it is marked Edited, so it no longer claims to be the balancer's split.
+A pending game still can't be changed or deleted this way; Discard remains the only way to
+throw one away.
+
+## Unsaved teams let go of a player who leaves the roster
+*2027-01-01*
+
+With tabs, a player can be deactivated or deleted on the Players tab while match day has
+them ticked or on the teams being picked. A ticked player is unticked. If the proposals,
+the manual board or the confirm step include them, those teams are dropped and the
+organiser lands on the roster with a short notice, the same rule match day already uses
+when a saved match day comes back after the app was closed. A game already saved (being
+recorded, or done) keeps everyone, and shows an inactive player by name.

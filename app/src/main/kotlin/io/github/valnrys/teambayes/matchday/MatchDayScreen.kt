@@ -106,28 +106,39 @@ object NoActions : MatchDayActions {
  *
  * @param container where the ViewModel gets its repositories, through
  *   [MatchDayViewModel.factory]. `viewModel()` builds it only the first time; after a
- *   rotation it hands back the same one.
+ *   rotation, or a trip to another tab, it hands back the same one.
+ * @param onViewRankings "View full Rankings →" on the done step: the app shell switches
+ *   to the Rankings tab. Match day stays on the done step meanwhile.
  */
 @Composable
 fun MatchDayRoute(
     container: AppContainer,
+    onViewRankings: () -> Unit,
+    modifier: Modifier = Modifier,
     viewModel: MatchDayViewModel = viewModel(factory = MatchDayViewModel.factory(container)),
 ) {
     // collectAsStateWithLifecycle stops listening while the app is in the background.
     val state by viewModel.state.collectAsStateWithLifecycle()
-    MatchDayScreen(state = state, actions = viewModel)
+    MatchDayScreen(state = state, actions = viewModel, onViewRankings = onViewRankings, modifier = modifier)
 }
 
 /**
  * Match day: roster → pick a split (or the manual board) → confirm → record → done.
  *
- * Stateless: it draws [state] and reports taps through [actions]. One step shows at a
+ * Stateless: it draws [state] and reports taps through [actions], except
+ * [onViewRankings], which leaves match day and so belongs to the app shell rather than
+ * the ViewModel. One step shows at a
  * time, chosen by [MatchDayUiState.step]; the "Where do they fit?" sheet, the "Discard
  * your edits?" dialog and the snackbar sit on top of whichever it is. Until the players
  * have loaded from storage the screen is blank: a flash of an empty roster would be worse.
  */
 @Composable
-fun MatchDayScreen(state: MatchDayUiState, actions: MatchDayActions, modifier: Modifier = Modifier) {
+fun MatchDayScreen(
+    state: MatchDayUiState,
+    actions: MatchDayActions,
+    modifier: Modifier = Modifier,
+    onViewRankings: () -> Unit = {},
+) {
     // The phone's back gesture goes one step back, like "← Back". On the roster it's off,
     // so back leaves the app as usual.
     BackHandler(enabled = state.step != Step.ROSTER, onBack = actions::back)
@@ -156,7 +167,7 @@ fun MatchDayScreen(state: MatchDayUiState, actions: MatchDayActions, modifier: M
             Step.MANUAL -> ManualStep(state, actions, innerPadding)
             Step.CONFIRM -> ConfirmStep(state, actions, innerPadding)
             Step.RECORD -> RecordStep(state, actions, innerPadding)
-            Step.DONE -> DoneStep(state, actions, innerPadding)
+            Step.DONE -> DoneStep(state, actions, innerPadding, onViewRankings)
         }
     }
 

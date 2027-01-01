@@ -7,7 +7,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import io.github.valnrys.teambayes.firstrun.FirstRunRoute
-import io.github.valnrys.teambayes.matchday.MatchDayRoute
 import kotlinx.coroutines.flow.first
 
 /** The app's top-level screens. */
@@ -15,22 +14,27 @@ enum class AppScreen {
     /** No players stored yet: add and rank them. */
     FIRST_RUN,
 
-    /** The everyday screen: pick who's playing and make teams. */
-    MATCH_DAY,
+    /** Everything else: the tabs (Match day, Rankings, Players, History). See [AppShell]. */
+    MAIN,
 }
 
 /**
- * The whole app: first run if no players are stored yet, match day otherwise.
+ * The whole app: first run if no players are stored yet, then the tabs ([AppShell]),
+ * starting on Match day.
  *
- * **Why no Navigation library.** There are two screens and one way between them (first
- * run → match day, once). One remembered value covers that. A navigation library earns
- * its place once there's a back stack to manage, such as a players list or settings.
+ * **Why no Navigation library.** There are four tabs, each with at most one inner page
+ * (a player's detail), and one request between them ("open this player"). One saved tab
+ * value, a `SaveableStateHolder` per tab and a few lines of rules in [AppNavigation]
+ * cover that, with nothing to learn and no new dependency. A library such as Navigation
+ * Compose earns its place once there are real back stacks to manage: deep links, or
+ * screens several levels deep. See docs/decisions.md, "Tabs without a navigation library".
  *
  * **How it decides.** The first time it is shown it reads the stored players once. It
- * doesn't keep watching them, so a player added on match day can't flip the screen, and
- * first run moves on only when it says it's [done][FirstRunRoute]. The choice is kept with
- * [rememberSaveable], so it survives rotation and Android closing the app in the
- * background. While the database answers (a few milliseconds) nothing is drawn.
+ * doesn't keep watching them, so deleting every player on the Players tab can't flip the
+ * app back to first run, and first run moves on only when it says it's
+ * [done][FirstRunRoute]. The choice is kept with [rememberSaveable], so it survives
+ * rotation and Android closing the app in the background. While the database answers (a
+ * few milliseconds) nothing is drawn.
  *
  * @param container the app's shared database and repositories.
  */
@@ -40,15 +44,15 @@ fun TeamBayesApp(container: AppContainer) {
     LaunchedEffect(container) {
         if (screen == null) {
             val anyPlayers = container.playerRepository.players.first().isNotEmpty()
-            screen = if (anyPlayers) AppScreen.MATCH_DAY else AppScreen.FIRST_RUN
+            screen = if (anyPlayers) AppScreen.MAIN else AppScreen.FIRST_RUN
         }
     }
     when (screen) {
         AppScreen.FIRST_RUN -> FirstRunRoute(
             repository = container.playerRepository,
-            onDone = { screen = AppScreen.MATCH_DAY },
+            onDone = { screen = AppScreen.MAIN },
         )
-        AppScreen.MATCH_DAY -> MatchDayRoute(container)
+        AppScreen.MAIN -> AppShell(container)
         null -> Unit
     }
 }

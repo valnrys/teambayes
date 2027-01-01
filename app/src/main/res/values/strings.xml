@@ -4,6 +4,12 @@
 
     <!-- Wording follows the original web version of this tool. -->
 
+    <!-- Bottom navigation bar. Each screen's own text lives in strings_<screen>.xml. -->
+    <string name="tab_match_day">Match day</string>
+    <string name="tab_rankings">Rankings</string>
+    <string name="tab_players">Players</string>
+    <string name="tab_history">History</string>
+
     <!-- Shared -->
     <string name="bibs">Bibs</string>
     <string name="non_bibs">Non-bibs</string>
@@ -124,6 +130,7 @@
     <string name="movement_down_spoken">%1$s, Skill down %2$d</string>
     <string name="movement_none_spoken">%1$s, Skill unchanged</string>
     <string name="no_movement">No rating change data available.</string>
+    <string name="view_full_rankings">View full Rankings →</string>
     <string name="start_another">Start another match day</string>
     <string name="notice_pending_game_exists">There\'s already an unfinished match day</string>
     <string name="notice_game_save_failed">Couldn\'t save the game. Please try again.</string>

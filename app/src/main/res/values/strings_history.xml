@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- History screen: finished games, newest first, with edit and delete.
+         Wording follows the original web version. Only the history screen adds to this file;
+         words shared across screens (Bibs, Cancel, ...) stay in strings.xml. -->
+    <string name="history_title">History</string>
+    <!-- Shown until the screen is built. Remove it with the placeholder. -->
+    <string name="history_placeholder">Coming soon.</string>
+</resources>
