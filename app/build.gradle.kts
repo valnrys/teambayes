@@ -1,3 +1,5 @@
+import java.io.StringReader
+import java.util.Properties
 import com.android.build.api.artifact.SingleArtifact
 import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
@@ -10,6 +12,106 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.androidx.room)
+}
+
+// ---------------------------------------------------------------------------------------
+// Version. The single source of truth is `versionName` (major.minor.patch, e.g. "0.1.0").
+// versionCode, which Google Play needs to go up with every upload, is derived from it as
+// major * 10000 + minor * 100 + patch, so it can't be forgotten or mistyped. To publish
+// another build, bump versionName; Play rejects an upload whose versionCode isn't higher.
+// Limits: minor and patch must stay below 100.
+// ---------------------------------------------------------------------------------------
+val appVersionName = "0.1.0"
+val appVersionCode = try {
+    AppVersion.code(appVersionName)
+} catch (e: IllegalArgumentException) {
+    throw GradleException("${e.message} (appVersionName is near the top of app/build.gradle.kts.)")
+}
+
+// Names the outputs `teambayes-<version>-<variant>.apk/.aab` (e.g. teambayes-0.1.0-release.apk).
+base.archivesName.set("teambayes-$appVersionName")
+
+// ---------------------------------------------------------------------------------------
+// Release signing. The key never lives in the repo. It is read from four Gradle properties,
+// which belong in the user-level ~/.gradle/gradle.properties (outside the repo); see
+// docs/release.md. Don't pass the passwords with -P: they would sit in shell history and
+// in the process list. There is no safe one-off form: use the user-level file.
+//
+// Debug work (tests, assembleDebug, IDE sync) is never blocked by the signing setup. The
+// checks below run only when a release packaging task is going to run:
+//   - none set: `assembleRelease` makes an unsigned APK (...-release-unsigned.apk, handy
+//     for checking size), and `bundleRelease` stops before compiling, because an unsigned
+//     bundle can't go to Play;
+//   - some set, or any left empty: any release packaging stops at once and names the missing
+//     or empty ones, so a typo can never quietly give an unsigned APK;
+//   - all four set: the values must have no stray space, and the keystore must be an
+//     existing file. A leading `~/` is expanded (Gradle doesn't do that itself).
+// Our own messages never print the keystore path (it holds the local user name). The Android
+// Gradle Plugin's own error for a wrong password does print it (checked), so don't publish
+// that one.
+//
+// The one check that always runs: no project property file may hold these keys, because
+// the repo is public.
+// ---------------------------------------------------------------------------------------
+val signingKeys = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+    .associateWith { providers.gradleProperty("teambayes.signing.$it").orNull }
+
+// Fallback only, for a file Properties.load can't read: a property line is a non-comment line
+// that starts with the key (`key=value`, `key: value`).
+val signingLine = Regex("""^\s*teambayes\.signing\.""")
+val projectPropertyFiles = (listOf(rootProject.file("local.properties")) +
+    rootProject.allprojects.map { it.file("gradle.properties") }).distinct()
+projectPropertyFiles.filter { it.isFile }.forEach { f ->
+    // Read it as Gradle would: a byte-order mark is skipped and \uXXXX escapes are decoded, by
+    // loading it with java.util.Properties. A file that can't be loaded that way (a broken
+    // escape) falls back to scanning its lines.
+    val text = f.readText().removePrefix("\uFEFF")
+    val offending = try {
+        Properties().apply { load(StringReader(text)) }.stringPropertyNames().any { it.startsWith("teambayes.signing.") }
+    } catch (_: Exception) {
+        text.lines().any { line ->
+            val t = line.trimStart()
+            !t.startsWith("#") && !t.startsWith("!") && signingLine.containsMatchIn(line)
+        }
+    }
+    if (offending) {
+        throw GradleException(
+            "${f.relativeTo(rootProject.projectDir)} in the project holds teambayes.signing.* values. Signing details must " +
+                "never be in the repo's folder: move them to ~/.gradle/gradle.properties (docs/release.md)."
+        )
+    }
+}
+
+val presentSigningKeys = signingKeys.filterValues { it != null }
+val hasSigningKey = signingKeys.values.all { !it.isNullOrBlank() }
+val signingStoreFile: File? = signingKeys["storeFile"]?.takeIf { it.isNotBlank() }?.let { raw ->
+    val expanded = if (raw.trim() == "~" || raw.trim().startsWith("~/")) System.getProperty("user.home") + raw.trim().removePrefix("~") else raw.trim()
+    File(expanded).let { if (it.isAbsolute) it else rootProject.file(expanded) }
+}
+
+/** What is wrong with the signing setup, or null if it is unset or fine. Never names the path. */
+fun signingProblem(): String? {
+    if (presentSigningKeys.isEmpty()) return null
+    val missing = signingKeys.keys - presentSigningKeys.keys
+    val empty = presentSigningKeys.filterValues { it!!.isBlank() }.keys
+    if (missing.isNotEmpty() || empty.isNotEmpty()) {
+        return "Release signing is half set up: " +
+            (if (missing.isNotEmpty()) "missing " + missing.joinToString { "teambayes.signing.$it" } else "") +
+            (if (missing.isNotEmpty() && empty.isNotEmpty()) "; " else "") +
+            (if (empty.isNotEmpty()) "empty " + empty.joinToString { "teambayes.signing.$it" } else "") +
+            ". Set all four (storeFile, storePassword, keyAlias, keyPassword) or none. See docs/release.md."
+    }
+    signingKeys.forEach { (name, value) ->
+        if (value != value!!.trim()) {
+            return "teambayes.signing.$name has a space or tab at the start or end. A properties file keeps a trailing " +
+                "space as part of the value: remove it."
+        }
+    }
+    if (signingStoreFile?.isFile != true) {
+        return "teambayes.signing.storeFile does not point at an existing file. Write the full path, and check the drive is " +
+            "connected. In a .properties file a backslash must be doubled (C:\\\\keys\\\\upload.jks) or use forward slashes."
+    }
+    return null
 }
 
 // Room writes each database version's schema as JSON here. The files are committed, and
@@ -26,8 +128,8 @@ android {
         applicationId = "io.github.valnrys.teambayes"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
         // Runs instrumented tests with an in-memory database, never the real one: see
         // TeamBayesTestRunner in src/androidTest.
         testInstrumentationRunner = "io.github.valnrys.teambayes.TeamBayesTestRunner"
@@ -37,6 +139,29 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    signingConfigs {
+        if (hasSigningKey) {
+            create("release") {
+                storeFile = signingStoreFile
+                storePassword = signingKeys.getValue("storePassword")
+                keyAlias = signingKeys.getValue("keyAlias")
+                keyPassword = signingKeys.getValue("keyPassword")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            // R8 shrinks and renames the code; resource shrinking drops unused resources.
+            // Rules for what R8 must keep are in proguard-rules.pro.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            isDebuggable = false
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (hasSigningKey) signingConfig = signingConfigs.getByName("release")
+        }
     }
 
     buildFeatures {
@@ -163,8 +288,9 @@ abstract class VerifyPermissions : DefaultTask() {
     }
 }
 
-// Insert the guard into each app variant's manifest pipeline (debug and release). The
-// androidTest APK has its own manifest, which this does not check.
+// Insert the guard into each app variant's manifest pipeline (debug and release), and into
+// the instrumented-test APK's manifest, which has its own pipeline. The guard transforms the
+// merged manifest, so it runs before anything that packages that manifest into an APK.
 androidComponents.onVariants { variant ->
     val variantName = variant.name.replaceFirstChar { it.uppercase() }
     val verify = tasks.register<VerifyPermissions>("verifyAllowedPermissions$variantName") {
@@ -176,4 +302,41 @@ androidComponents.onVariants { variant ->
         .use(verify)
         .wiredWithFiles(VerifyPermissions::inputManifest, VerifyPermissions::outputManifest)
         .toTransform(SingleArtifact.MERGED_MANIFEST)
+    // `check` runs the guard for every variant, so a forbidden permission can't slip past it.
+    tasks.named("check") { dependsOn(verify) }
+
+    variant.androidTest?.let { test ->
+        val verifyTest = tasks.register<VerifyPermissions>("verifyAllowedPermissions${variantName}AndroidTest") {
+            group = "verification"
+            description = "Fails if the ${variant.name} androidTest merged manifest has a permission not on its allowlist."
+            // The test libraries (Espresso, via the Compose UI test rule) ask for REORDER_TASKS so
+            // tests can bring their activity to the front. It exists only in the test APK, which
+            // is never shipped. Nothing else is allowed, and INTERNET certainly isn't.
+            allowed.set(listOf("android.permission.REORDER_TASKS"))
+        }
+        test.artifacts
+            .use(verifyTest)
+            .wiredWithFiles(VerifyPermissions::inputManifest, VerifyPermissions::outputManifest)
+            .toTransform(SingleArtifact.MERGED_MANIFEST)
+        tasks.named("check") { dependsOn(verifyTest) }
+    }
+}
+
+// Checked as soon as Gradle has worked out which tasks will run, before any of them (so
+// before compiling), and only if something is going to package a release. Unsigned release
+// *APKs* are allowed when no property is set, for size checks; an unsigned bundle isn't.
+gradle.taskGraph.whenReady {
+    val paths = allTasks.map { it.path }.toSet()
+    val packagesRelease = paths.any { it == ":app:packageRelease" || it == ":app:packageReleaseBundle" || it == ":app:assembleRelease" || it == ":app:bundleRelease" }
+    if (packagesRelease) {
+        signingProblem()?.let { throw GradleException(it) }
+        val wantsBundle = ":app:bundleRelease" in paths || ":app:packageReleaseBundle" in paths
+        if (wantsBundle && !hasSigningKey) {
+            throw GradleException(
+                "Can't build a signed release bundle: the signing properties are not set. Put all four " +
+                    "(teambayes.signing.storeFile, storePassword, keyAlias, keyPassword) in ~/.gradle/gradle.properties, " +
+                    "outside the repo. docs/release.md explains how to create the key."
+            )
+        }
+    }
 }

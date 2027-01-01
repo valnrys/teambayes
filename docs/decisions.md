@@ -880,6 +880,18 @@ ahead) or is refused with its reason, never for a date. Another restores backups
 fast-clock phones on a right-clock one, then backs up and restores again. The converter
 dropped its 2000 floor too, so its rules stay the phone's.
 
+## A backup that leaves out an unfinished game says so
+*2027-01-01*
+
+A backup file holds only finished games. So when "Back up to a file" succeeds while a game
+is unfinished on Match day, the success line adds: "The unfinished match day isn't in the
+file: finish it and back up again to include that game." The outcome carries a flag, read
+from the repository in the existing back-up path on the io thread after the write; backing
+up still takes no copy lock and touches no page state. It matters most before uninstalling
+the app (for instance to switch to a Play build), where the unfinished game would
+otherwise be lost silently; docs/release.md's warning box says to finish or discard it
+first.
+
 ## Backup names follow the repository's rule, which is stricter than the database's
 *2027-01-01*
 
@@ -891,3 +903,129 @@ file the reader accepts never fails in the database. `BackupNameRulesTest` check
 on the real SQLite: names differing only by case outside A to Z, by spaces, or by Unicode
 form; that the reader and the repository agree on each pair; and 300 random lists of
 awkward names. Neither rule needed changing.
+
+## Release signing keys are read from Gradle properties, never stored in the repo
+*2027-01-01*
+
+The release build reads four Gradle properties: `teambayes.signing.storeFile`,
+`storePassword`, `keyAlias` and `keyPassword`. The owner puts them in
+`~/.gradle/gradle.properties` (mode 600), which lives outside the repo. They are **not** to
+be passed with `-P`: the passwords would sit in shell history and the process list. The
+repo is public, so nothing secret can sit in it: `.gitignore` blocks `*.jks`, `*.keystore`,
+`*.p12`, `*.pfx`, `*.pk8`, `*.pem` and `keystore.properties` as a backstop, and the build
+refuses to run if the repo's own `gradle.properties` or `local.properties` holds any
+`teambayes.signing.` line.
+
+With no key, everything still configures, and debug builds and tests are unaffected.
+`assembleRelease` then makes an unsigned APK, named `...-release-unsigned.apk` so it can't
+be mistaken for an installable one; it is useful for checking size. With one to three of
+the four set, any release packaging stops as soon as Gradle has planned its tasks and names the
+missing ones, so a typo can't quietly give an unsigned APK. A leading `~/` in `storeFile` is
+expanded, a missing file or a space at the end of a value is refused, and the error never prints the path (it holds the
+local user name and ends up in shared logs). `bundleRelease` stops as soon as Gradle has
+planned its tasks, before compiling, because an unsigned bundle is useless to Google Play
+and failing early beats failing at upload.
+
+These signing checks run only when a release is going to be packaged, so a half-edited user
+file or an unplugged drive never blocks tests, the debug build or opening the project in the
+IDE. The one check that always runs is that no `gradle.properties` (root or any module) or
+`local.properties` in the project defines a `teambayes.signing.` property. Files are loaded the
+way Gradle loads them (a byte-order mark skipped, `\uXXXX` escapes decoded), with a line scan as
+the fallback; a comment naming the properties is fine, and the error names the file relative
+to the repo root. A signing property that is present but empty counts as set-but-empty: a
+release build fails naming it, rather than quietly making an unsigned APK.
+
+## Releases are shrunk with R8, and the app needs no keep rules of its own
+*2027-01-01*
+
+This replaces "Release shrinking is deferred" above. Release builds turn on R8 code
+shrinking and resource shrinking. `app/proguard-rules.pro` holds no keep rules beyond
+stack-trace attributes, and says why. The libraries ship their own (read in the build's
+`configuration.txt`): Room 3 keeps the generated database class, the bundled SQLite
+driver keeps its JNI methods, kotlinx-serialization brings its own, and so do coroutines
+and Compose. The app reads and writes backup files with kotlinx-serialization-json's tree
+API only (no `@Serializable` classes), and keeps its enums as text. The database and backup file codes are spelled out in `when` tables (see the entry
+below), and temporary saved screen state uses `.name` with `valueOf` or `entries`, which R8's
+default rules leave working.
+
+**This was tested, not assumed.** A signed release APK (about 7.2 MB against 19.0 MB for
+debug; the bundle is about 7.5 MB) was run on an emulator through first run, a full match
+day, closing and reopening the app mid-game and after finishing, Players, Rankings,
+History edit and delete, and Back up & restore (saving a file, restoring it, undoing it,
+restoring the invented converter file). Landscape was tried on match day and on the
+restore confirmation. Milestone 50's later code (the safety copy and its note file, `File.renameTo`, SHA-256 through
+`MessageDigest`, `java.time` in the backup fingerprint) uses no reflection and was re-checked
+by build only: the shrunk dex has no `getPermittedSubclasses` or `isSealed` call (the one
+use is in a JVM unit test) and lint is clean. Nothing crashed and the log held no class-not-found, no-such-method,
+serialization or SQLite errors, so no rule was added.
+
+## Every release gets an upgrade test
+*2027-01-01*
+
+Shrunk code can open a database fine on a fresh install and still fail on one created by
+an older build. So before a release: install the previous signed release, make data
+(players, a finished game, an unfinished game with a goal), install the new one over it
+with `adb install -r`, and check it all is still there. For 0.1.0 this was done twice: a
+milestone 49 release build (database version 1, built with the same throwaway key)
+upgraded to this one, which runs the 1 to 2 migration on a shrunk build, and then 0.1.0
+upgraded to a 0.1.1 test build. Both kept every player, the finished game and the
+unfinished game with its goal. A downgrade (100 over 101) was refused by Android, as
+intended. The throwaway key stayed outside the repo.
+
+## Versions come from one string, and outputs carry it in their names
+*2027-01-01*
+
+`versionName` is `major.minor.patch` and is set in one place in `app/build.gradle.kts`.
+`versionCode` is derived from it as `major * 10000 + minor * 100 + patch` (0.1.0 is 100),
+so it always rises when the version does and can't be forgotten. Minor and patch must
+stay below 100, and the build checks that. Outputs are named `teambayes-<versionName>-<variant>`,
+so a release is `teambayes-0.1.0-release.apk` or `.aab`.
+
+## The permission guard also checks the androidTest APK
+*2027-01-01*
+
+This lifts the limit noted under "The build fails on any unlisted permission". The same
+task now also sits inside the instrumented-test manifest's pipeline
+(`verifyAllowedPermissionsDebugAndroidTest`), so any build that packages that APK runs
+it. Its allowlist is exactly one permission, `android.permission.REORDER_TASKS`, which the
+Espresso test library adds so tests can bring their activity to the front. The test APK is
+never shipped, but the guard keeps the rule uniform: INTERNET fails there too (checked by
+adding it on purpose). The release variant and the bundle are covered by the existing
+guard, which ran in those builds.
+
+## Stored enum text is spelled out, not taken from constant names
+*2027-01-01*
+
+`Selection`, `GameSource` and `Team` used to be written to the database (and, for the first
+two, to backup files) as `name.lowercase()`, so renaming a Kotlin constant would have
+silently changed what is stored and broken old rows and files. They now use explicit `when`
+tables like `Outcome` always did, giving exactly the strings stored today, so no migration
+was needed. `CodeStringsTest` pins the stored text: selection and source are pinned and read
+back, team is pinned only (its reader is private), the winner's database text is pinned and
+read back, its backup-file words (`bibs`, `nonBibs`, `draw`) are pinned on writing only, and
+the two game statuses are pinned. The backup validator reads through the same tables. The
+temporary saved screen state (the tabs, match-day step, `AppScreen`) still uses names, but
+as text that isn't kept across versions; `AppScreen` is now saved as text with a `Saver` like
+the others, rather than as an enum object.
+
+## Version names are strict, and the check is tested
+*2027-01-01*
+
+`AppVersion` (in `buildSrc`) turns
+`major.minor.patch` into `versionCode`. It accepts exactly three plain numbers (no leading
+zeros, signs or extra parts), minor and patch 0 to 99, major up to 209,999 (so the code
+stays under Play's 2,100,000,000), and a code of at least 1. So two names never give one
+code and a later version never a lower one. `AppVersionTest` covers ordering, the
+rejected forms and the limits, and runs with `./gradlew test`. To test the very file the
+build uses without making one folder a source root of two modules (which IDEs drop from one
+of them, and which would break the engine's test compile if `buildSrc` ever used a Gradle
+API), a `Sync` task in the engine module copies just `AppVersion.kt` into the engine's build
+folder and only that copy is a test source root. An included build would also work but is
+heavier. Breaking the function (letting code 0 through) makes the test fail.
+
+## `check` runs every permission guard
+*2027-01-01*
+
+The permission checks for the debug build, the release build and the test APK used to run
+only when something packaged that variant, so `./gradlew check` could pass with a forbidden
+permission in the test APK. `check` now depends on all three.

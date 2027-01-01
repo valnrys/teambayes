@@ -1146,3 +1146,166 @@ when {
 UI values; the ViewModel still keeps the data. See
 [PlayersRoute.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/players/PlayersRoute.kt)
 and [AppShell.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/AppShell.kt).
+
+## Milestone 6: release
+
+This milestone turns the app into something Google Play can take. Most of what was new is
+about *builds*: how a build for the public differs from one for a developer, how to sign it
+without the key ever touching a public repo, and how to make sure a rule that guards
+the release stops only the release. A few lessons here are about trust: trusting a green
+result, a name that isn't really a stored value, and a command line.
+
+### A release build is a different build
+Gradle builds the app in **build types**. `debug` is what you run while you write the
+code. `release` is what you publish, and it is set apart in one block:
+
+```kotlin
+release {
+    isMinifyEnabled = true        // R8 removes unused code and renames the rest
+    isShrinkResources = true      // unused images, strings and layouts go too
+    isDebuggable = false
+    proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+    if (hasSigningKey) signingConfig = signingConfigs.getByName("release")
+}
+```
+(Simplified: comments are cut.) The release APK comes out at about 7.2 MB against about
+19 MB for debug. The price is that things which were fine in debug can break only here, so
+a release build must be *run*, not just compiled: see the smoke test in
+[docs/release.md](release.md). See
+[build.gradle.kts](../app/build.gradle.kts).
+
+### Checking a rule when it matters, not when Gradle starts
+Gradle reads every build file first ("configuration") and only then runs the tasks you
+asked for. A check written straight into the build file runs on *every* command: a typo in
+a key file, or an unplugged drive holding the keystore, would then stop `./gradlew test`
+and even Android Studio's project sync. So the signing checks wait until Gradle has worked
+out which tasks will run, and fire only if one of them packages a release:
+
+```kotlin
+gradle.taskGraph.whenReady {
+    val paths = allTasks.map { it.path }.toSet()
+    val packagesRelease = paths.any { it == ":app:packageRelease" || it == ":app:assembleRelease" /* … */ }
+    if (packagesRelease) {
+        signingProblem()?.let { throw GradleException(it) }
+    }
+}
+```
+(Simplified: the bundle check and the other task names are cut.) The same moment is early
+enough to stop a bundle *before* anything compiles. The one check that is cheap and must
+never be skipped, "no signing details inside the repo's own property files", does run at
+configuration. The rule of thumb: an expensive or environment-dependent check belongs where
+the task that needs it is in the plan. See
+[build.gradle.kts](../app/build.gradle.kts).
+
+### A password on a command line is a password in the history
+Gradle would happily take `-Pteambayes.signing.storePassword=…`. But what you type is saved
+in the shell's history file, and the process list shows a running command's arguments to
+other users and programs. The build reads them as ordinary Gradle properties, so it can't stop a `-P`. The release guide
+tells the owner to keep them only in the user-level `~/.gradle/gradle.properties`, which is
+outside every project, and the build refuses to run if it finds them in the project's own
+`gradle.properties` or `local.properties`. It reads
+those files the way Gradle does, with a byte-order mark skipped and `\u0074`-style escapes
+decoded, so an escape can't hide one. The build's own error messages never print the keystore path either,
+because it holds the computer's user name and error text is often pasted into shared logs.
+(The Android Gradle Plugin's own wrong-password error does print it, so that one is not to
+be pasted anywhere; the release checklist says so.)
+`.gitignore` also blocks the usual key file types, as a second net. The decision is in
+[decisions.md](decisions.md#release-signing-keys-are-read-from-gradle-properties-never-stored-in-the-repo).
+See [build.gradle.kts](../app/build.gradle.kts).
+
+### A shrinker can rename your enums
+R8 renames classes, methods and enum constants to short names, and removes what nothing
+reaches. That is safe for code that calls things directly, and fatal for anything that
+looks a name up as *text*. The app's enums were the risk: three of them were stored in the
+database (and in backup files) as `name.lowercase()`, so the stored text followed a Kotlin
+name. Rename the constant, by hand or by R8, and every old row stops reading back. So each
+stored value now has a written table:
+
+```kotlin
+internal fun Selection.toCode(): String = when (this) {
+    Selection.GENERATED -> "generated"
+    Selection.EDITED -> "edited"
+    Selection.MANUAL -> "manual"
+    Selection.UNKNOWN -> "unknown"
+}
+```
+The strings are exactly the ones already stored, so no migration was needed. `CodeStringsTest` pins the text of every code (selection, source, team, winner in the
+database and in the backup file, and the two game statuses) and reads back the ones whose
+reader isn't private (selection, source, the database's winner), and says what a failure means: fix the code, not
+the test, because changing a stored string needs a migration and a file version. The rule
+that falls out: **a name in the code is not a storage format.** Saved screen state (which
+tab, which step) still uses names as text, because it only has to survive a rotation or Android
+closing the app, never an upgrade; the one enum that was saved as an object, `AppScreen`,
+now goes through a `Saver` as text like the rest. The result: the app needed no keep
+rules at all. See [Mapping.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/data/Mapping.kt),
+[CodeStringsTest.kt](../app/src/test/kotlin/io/github/valnrys/teambayes/data/CodeStringsTest.kt)
+and [proguard-rules.pro](../app/proguard-rules.pro).
+
+### A version name is a string, a version code is a promise
+Google Play rejects an upload unless its `versionCode` is higher than every earlier one,
+and a phone refuses to install a lower code over a higher one. So the code is worked out
+from the name, and the rules are made so two promises hold: two names never share a code,
+and a later version never gets a lower one.
+
+```kotlin
+val code = major * 10_000 + minor * 100 + patch
+```
+For that to be true the name must be exactly three plain numbers (no leading zeros), minor
+and patch must stay under 100, and the result must fit Play's limit. A test walks a grid of
+versions and checks the codes strictly rise. See
+[AppVersion.kt](../buildSrc/src/main/kotlin/AppVersion.kt) and
+[AppVersionTest.kt](../engine/src/test/kotlin/buildlogic/AppVersionTest.kt).
+
+### Count what actually ran
+The version rule lives in `buildSrc`, a folder of build code that has no tests of its own,
+and is tested from the engine module, which does. The engine's build copies that one file
+into its own build folder and makes only the copy a test source, so the *very file the
+build uses* is tested:
+
+```kotlin
+val copyAppVersionForTest = tasks.register<Sync>("copyAppVersionForTest") {
+    from("../buildSrc/src/main/kotlin/AppVersion.kt")
+    into(layout.buildDirectory.dir("generated/appversion/kotlin"))
+}
+```
+The lesson is not the copy but how to trust it. A green result proves something only if the
+test really ran against the real code. Here that was shown by breaking the function (letting
+code 0 through) and watching the test fail, and the total was *counted* (698 tests in the
+app and engine, matching what the build reported) rather than assumed from a passing
+task. If a number you expected doesn't appear, the test didn't run. See
+[build.gradle.kts](../engine/build.gradle.kts) and
+[decisions.md](decisions.md#version-names-are-strict-and-the-check-is-tested).
+
+### An upgrade test installs the old build first
+Shrunk code can open a database fine on a fresh install and still fail on one an older build
+made, because the old file goes through a migration the fresh one never sees. So before a
+release: install the *previous* signed build, make data (players, a finished game, an
+unfinished game with a goal), install the new build over it with `adb install -r`, and check
+it is all still there. It is the first step of the checklist's smoke test, before the clean
+install and the walk through the app, because it must be done first: Android won't put an older version over a
+newer one, so it can't be done afterwards without uninstalling. It needs two local APKs
+signed by the same key. The decision, and what it found for version 0.1.0, is in
+[decisions.md](decisions.md#every-release-gets-an-upgrade-test), and the steps are in
+[docs/release.md](release.md).
+
+### A signature mismatch means uninstall, and uninstalling deletes the data
+Android only installs an update signed by the same key as the app already there. The copy
+installed with Gradle on a developer's phone and the one Google Play delivers are signed
+with different keys, so one can't be put over the other. The only way is to uninstall, and
+**uninstalling deletes every player and game on the phone.** That is why the release
+checklist has a warning box at the very top (back up to a file, check the file on a spare
+device, *then* uninstall), why the README repeats it, and why the backup page now says when
+an unfinished game isn't in the file. See [docs/release.md](release.md) and
+[BackupViewModel.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt).
+
+### Guards that always run
+The permission guard only ran when something packaged a build, so
+`./gradlew check` could pass while a forbidden permission sat in the test APK. The fix is
+to make `check` depend on all three guard tasks (debug app, release app and the debug
+test APK), so the one command people run before committing runs them all:
+
+```kotlin
+tasks.named("check") { dependsOn(verify) }
+```
+See [build.gradle.kts](../app/build.gradle.kts) and
+[decisions.md](decisions.md#check-runs-every-permission-guard).

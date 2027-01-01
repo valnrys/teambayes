@@ -32,22 +32,37 @@ internal fun outcomeFromCode(code: String): Outcome = when (code) {
     else -> error("Unknown winner code '$code' in the database")
 }
 
-/** The text stored in `games.selection`. */
-internal fun Selection.toCode(): String = name.lowercase()
+// The codes below are written to the database and to backup files, so they are spelled out
+// here and must never follow the Kotlin names: renaming a constant must not change what
+// is stored. CodeStringsTest pins every string.
+
+/** The text stored in `games.selection` (and a backup file's `selection`). */
+internal fun Selection.toCode(): String = when (this) {
+    Selection.GENERATED -> "generated"
+    Selection.EDITED -> "edited"
+    Selection.MANUAL -> "manual"
+    Selection.UNKNOWN -> "unknown"
+}
 
 internal fun selectionFromCode(code: String): Selection =
     Selection.entries.firstOrNull { it.toCode() == code }
         ?: error("Unknown selection code '$code' in the database")
 
-/** The text stored in `games.source`. */
-internal fun GameSource.toCode(): String = name.lowercase()
+/** The text stored in `games.source` (and a backup file's `source`). */
+internal fun GameSource.toCode(): String = when (this) {
+    GameSource.APP -> "app"
+    GameSource.IMPORT -> "import"
+}
 
 internal fun sourceFromCode(code: String): GameSource =
     GameSource.entries.firstOrNull { it.toCode() == code }
         ?: error("Unknown source code '$code' in the database")
 
 /** The text stored in `appearances.team`. */
-internal fun Team.toCode(): String = name.lowercase()
+internal fun Team.toCode(): String = when (this) {
+    Team.A -> "a"
+    Team.B -> "b"
+}
 
 private fun teamFromCode(code: String): Team =
     Team.entries.firstOrNull { it.toCode() == code } ?: error("Unknown team code '$code' in the database")

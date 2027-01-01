@@ -61,8 +61,12 @@ enum class BackupWork {
 
 /** How the last thing the organiser asked for ended, shown as a line on the page. */
 sealed interface BackupOutcome {
-    /** A backup file was written. */
-    data class Saved(val players: Int, val games: Int) : BackupOutcome
+    /**
+     * A backup file was written. [unfinishedLeftOut] is true when a game was unfinished on
+     * Match day at that moment: a backup file holds only finished games, so the line says
+     * that game isn't in it.
+     */
+    data class Saved(val players: Int, val games: Int, val unfinishedLeftOut: Boolean = false) : BackupOutcome
 
     /**
      * Writing the backup file failed. Nothing on the phone changes when saving, whatever
@@ -456,7 +460,9 @@ class BackupViewModel(
                     when (file) {
                         is ExportResult.Ready -> try {
                             documents.write(document, file.bytes)
-                            BackupOutcome.Saved(file.summary.players, file.summary.games)
+                            // Read after the write, from storage, on this io thread. Backing up takes
+                            // no copy lock and touches no page state, so this only fills the outcome.
+                            BackupOutcome.Saved(file.summary.players, file.summary.games, unfinishedLeftOut = pendingGameNow())
                         } catch (e: CancellationException) {
                             throw e
                         } catch (_: DocumentNotOpenedException) {
@@ -889,7 +895,18 @@ class BackupViewModel(
     /** An outcome that only says a kept copy is in the way (which the page says anyway). */
     private val BackupOutcome.blocksOnly get() = this == BackupOutcome.UndoFirst || this == BackupOutcome.RemoveCopyFirst
 
-    /** A read failure counts as "no": [BackupRepository.replaceAll] checks again anyway. */
+    /**
+     * Whether a game is unfinished on Match day right now. A read failure counts as "no".
+     *
+     * Two uses. A restore or undo asks first ([BackupRepository.replaceAll] checks again
+     * anyway, so "no" on a failed read is safe). A successful back-up asks after the write, to
+     * say the unfinished game isn't in the file. That answer is read at the moment of writing,
+     * not at the moment the file's contents were read (which was before the file picker
+     * opened, possibly minutes earlier), so a game finished or started in between can make
+     * the line wrong in either direction. Making them agree would mean carrying the flag
+     * inside [Snapshot], which every reader of it would then have to handle; for a line that
+     * only nudges, that isn't worth it.
+     */
     private suspend fun pendingGameNow(): Boolean = try {
         games.pendingGame.first() != null
     } catch (e: CancellationException) {

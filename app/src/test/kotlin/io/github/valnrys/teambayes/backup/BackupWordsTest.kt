@@ -128,6 +128,11 @@ class BackupWordsTest {
             Words.Text(R.string.backup_saved, listOf(Words.Count(R.plurals.backup_players, 12), Words.Count(R.plurals.backup_games, 34))),
             BackupOutcome.Saved(12, 34).sentence(::day),
         )
+        assertEquals(
+            Words.Text(R.string.backup_saved_unfinished, listOf(Words.Count(R.plurals.backup_players, 12), Words.Count(R.plurals.backup_games, 34))),
+            BackupOutcome.Saved(12, 34, unfinishedLeftOut = true).sentence(::day),
+        )
+        assertFalse(BackupOutcome.Saved(12, 34, unfinishedLeftOut = true).isProblem)
         assertEquals(setOf(BackupOutcome.Saved(12, 34), BackupOutcome.Restored(17, 26), BackupOutcome.Undone(2, 1)), all.filterNot { it.isProblem }.toSet())
     }
 
