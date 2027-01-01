@@ -4,6 +4,7 @@ import io.github.valnrys.teambayes.data.DuplicateNameException
 import io.github.valnrys.teambayes.data.FinalGame
 import io.github.valnrys.teambayes.data.FinalGameEdit
 import io.github.valnrys.teambayes.data.GameRepository
+import io.github.valnrys.teambayes.data.GameSource
 import io.github.valnrys.teambayes.data.NoPendingGameException
 import io.github.valnrys.teambayes.data.NoSuchGameException
 import io.github.valnrys.teambayes.data.NoSuchPlayerException
@@ -16,6 +17,7 @@ import io.github.valnrys.teambayes.data.Score
 import io.github.valnrys.teambayes.data.Selection
 import io.github.valnrys.teambayes.data.StoredPlayer
 import io.github.valnrys.teambayes.data.normaliseName
+import io.github.valnrys.teambayes.data.requireScoreKept
 import io.github.valnrys.teambayes.data.selectionAfterEdit
 import io.github.valnrys.teambayes.data.validateEdit
 import io.github.valnrys.teambayes.engine.Outcome
@@ -255,9 +257,9 @@ class InMemoryGameRepository(finalGames: List<FinalGame> = emptyList()) : GameRe
             playedAt = game.playedAt,
             createdAt = game.createdAt,
             selection = game.selection,
+            source = GameSource.APP,
             outcome = winner,
-            scoreA = scoreA,
-            scoreB = scoreB,
+            score = Score(scoreA, scoreB),
             teamA = game.teamA,
             teamB = game.teamB,
         )
@@ -302,12 +304,12 @@ class InMemoryGameRepository(finalGames: List<FinalGame> = emptyList()) : GameRe
             require(unknown.isEmpty()) { "Unknown player(s): ${unknown.joinToString()}" }
         }
         val existing = finals.value.firstOrNull { it.id == edit.id } ?: throw NoSuchGameException(edit.id)
+        requireScoreKept(existing, edit)
         val updated = existing.copy(
             playedAt = edit.playedAt,
             selection = selectionAfterEdit(existing, edit),
             outcome = edit.outcome,
-            scoreA = edit.scoreA,
-            scoreB = edit.scoreB,
+            score = edit.score,
             teamA = edit.teamA.sortedBy { it.playerId },
             teamB = edit.teamB.sortedBy { it.playerId },
         )

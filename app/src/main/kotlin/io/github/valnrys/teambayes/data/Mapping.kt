@@ -39,6 +39,13 @@ internal fun selectionFromCode(code: String): Selection =
     Selection.entries.firstOrNull { it.toCode() == code }
         ?: error("Unknown selection code '$code' in the database")
 
+/** The text stored in `games.source`. */
+internal fun GameSource.toCode(): String = name.lowercase()
+
+internal fun sourceFromCode(code: String): GameSource =
+    GameSource.entries.firstOrNull { it.toCode() == code }
+        ?: error("Unknown source code '$code' in the database")
+
 /** The text stored in `appearances.team`. */
 internal fun Team.toCode(): String = name.lowercase()
 
@@ -64,6 +71,17 @@ internal fun GameWithAppearances.toPendingGame(): PendingGame {
     )
 }
 
+/**
+ * A final game's score: `null` if neither side was recorded (an imported game).
+ *
+ * @throws IllegalStateException if only one side is, which nothing ever writes.
+ */
+private fun GameEntity.finalScore(): Score? = when {
+    scoreA != null && scoreB != null -> Score(scoreA, scoreB)
+    scoreA == null && scoreB == null -> null
+    else -> error("Final game $id has only half a score")
+}
+
 /** @throws IllegalStateException if the row is not a finalised game. */
 internal fun GameWithAppearances.toFinalGame(): FinalGame {
     check(game.status == GameStatus.FINAL) { "Game ${game.id} is not final" }
@@ -72,13 +90,35 @@ internal fun GameWithAppearances.toFinalGame(): FinalGame {
         playedAt = game.playedAt,
         createdAt = game.createdAt,
         selection = selectionFromCode(game.selection),
+        source = sourceFromCode(game.source),
         outcome = outcomeFromCode(checkNotNull(game.winner) { "Final game ${game.id} has no winner" }),
-        scoreA = checkNotNull(game.scoreA) { "Final game ${game.id} has no score" },
-        scoreB = checkNotNull(game.scoreB) { "Final game ${game.id} has no score" },
+        score = game.finalScore(),
         teamA = appearancesOf(Team.A).map { PlayerGoals(it.playerId, it.goals) },
         teamB = appearancesOf(Team.B).map { PlayerGoals(it.playerId, it.goals) },
     )
 }
+
+/** The row for [this] final game exactly as it is, id, times and all, for a restore. */
+internal fun FinalGame.toEntity() = GameEntity(
+    id = id,
+    playedAt = playedAt,
+    status = GameStatus.FINAL,
+    pendingSlot = null,
+    winner = outcome.toCode(),
+    scoreA = score?.a,
+    scoreB = score?.b,
+    selection = selection.toCode(),
+    createdAt = createdAt,
+    source = source.toCode(),
+)
+
+/** [this] final game's appearances, as rows. */
+internal fun FinalGame.toAppearanceEntities(): List<AppearanceEntity> =
+    teamA.map { AppearanceEntity(id, it.playerId, Team.A.toCode(), it.goals) } +
+        teamB.map { AppearanceEntity(id, it.playerId, Team.B.toCode(), it.goals) }
+
+internal fun StoredPlayer.toEntity() =
+    PlayerEntity(id = id, name = name, active = active, startingMu = startingMu, createdAt = createdAt)
 
 internal fun newGameRow(
     id: String,
@@ -95,4 +135,5 @@ internal fun newGameRow(
     scoreB = null,
     selection = selection.toCode(),
     createdAt = createdAt,
+    source = GameSource.APP.toCode(),
 )

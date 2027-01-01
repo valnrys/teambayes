@@ -22,7 +22,7 @@ class GameEditRulesTest {
             unchanged.copy(teamB = emptyList()),
             unchanged.copy(teamB = unchanged.teamB + PlayerGoals("a", 0)),
             unchanged.copy(teamA = listOf(PlayerGoals("a", -1), PlayerGoals("b", 0))),
-            unchanged.copy(scoreB = -1),
+            unchanged.copy(score = Score(0, -1)),
         )
         bad.forEach { edit -> assertThrows(IllegalArgumentException::class.java) { validateEdit(edit) } }
     }
@@ -40,8 +40,7 @@ class GameEditRulesTest {
     fun `goals, score, winner and date alone keep the selection`() {
         val corrected = unchanged.copy(
             playedAt = 5,
-            scoreA = 3,
-            scoreB = 3,
+            score = Score(3, 3),
             outcome = Outcome.DRAW,
             teamA = listOf(PlayerGoals("b", 0), PlayerGoals("a", 3)), // Same players, new order.
         )
@@ -49,9 +48,23 @@ class GameEditRulesTest {
     }
 
     @Test
-    fun `manual and edited games stay as they are`() {
+    fun `manual, edited and unknown games stay as they are`() {
         val moved = unchanged.copy(teamA = listOf(PlayerGoals("a", 0)), teamB = listOf(PlayerGoals("b", 0)))
         assertEquals(Selection.MANUAL, selectionAfterEdit(game.copy(selection = Selection.MANUAL), moved))
         assertEquals(Selection.EDITED, selectionAfterEdit(game.copy(selection = Selection.EDITED), moved))
+        assertEquals(Selection.UNKNOWN, selectionAfterEdit(game.copy(selection = Selection.UNKNOWN), moved))
+    }
+
+    @Test
+    fun `an edit can keep a missing score missing, or add one`() {
+        val imported = game.copy(score = null)
+        requireScoreKept(imported, imported.toEdit())
+        requireScoreKept(imported, imported.toEdit().copy(score = Score(2, 1)))
+        validateEdit(imported.toEdit())
+    }
+
+    @Test
+    fun `an edit can't take a recorded score away`() {
+        assertThrows(IllegalArgumentException::class.java) { requireScoreKept(game, unchanged.copy(score = null)) }
     }
 }

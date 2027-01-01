@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.valnrys.teambayes.data.Score
 import io.github.valnrys.teambayes.data.Selection
 import io.github.valnrys.teambayes.engine.Outcome
 import io.github.valnrys.teambayes.inMemoryContainer
@@ -101,7 +102,7 @@ class HistoryScreenTest {
             composeRule.onAllNodes(hasText("2 – 0")).fetchSemanticsNodes().isNotEmpty()
         }
         val game = storedGame().single()
-        assertEquals(2 to 0, game.scoreA to game.scoreB)
+        assertEquals(Score(2, 0), game.score)
         assertEquals(2, game.teamA.first { it.playerId == ids.getValue("Ottoline") }.goals)
         composeRule.onNodeWithText("Game saved. Ratings recalculated.").assertExists()
     }
@@ -115,7 +116,7 @@ class HistoryScreenTest {
         composeRule.onNodeWithText("Discard your edits?").assertExists()
         composeRule.onNodeWithText("Discard").performClick()
         composeRule.onNodeWithText(shownDate).assertExists()
-        assertEquals(1, storedGame().single().scoreA)
+        assertEquals(1, storedGame().single().score?.a)
     }
 
     @Test

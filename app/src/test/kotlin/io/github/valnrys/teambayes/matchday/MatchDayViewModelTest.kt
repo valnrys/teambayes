@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import io.github.valnrys.teambayes.R
 import io.github.valnrys.teambayes.data.FinalGame
 import io.github.valnrys.teambayes.data.GameRepository
+import io.github.valnrys.teambayes.data.GameSource
 import io.github.valnrys.teambayes.data.PlayerRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.emitAll
@@ -155,7 +156,7 @@ class MatchDayViewModelTest {
         val (b1, b2) = players.takeLast(2).map { it.id }
         val game = FinalGame(
             id = "g1", playedAt = 0, createdAt = 0, selection = Selection.GENERATED,
-            outcome = Outcome.A_WINS, scoreA = 3, scoreB = 1,
+            source = GameSource.APP, outcome = Outcome.A_WINS, score = Score(3, 1),
             teamA = listOf(PlayerGoals(a1, 0), PlayerGoals(a2, 0)),
             teamB = listOf(PlayerGoals(b1, 0), PlayerGoals(b2, 0)),
         )
@@ -1121,7 +1122,7 @@ class MatchDayViewModelTest {
         // History turns the 0–1 into a 2–1 win for the Bibs.
         val stored = gameRepository.finalGames.value.single { it.id == gameId }
         val teamA = stored.teamA.mapIndexed { i, p -> p.copy(goals = if (i == 0) 2 else 0) }
-        gameRepository.updateFinalGame(stored.toEdit().copy(teamA = teamA, scoreA = 2, scoreB = 1, outcome = Outcome.A_WINS))
+        gameRepository.updateFinalGame(stored.toEdit().copy(teamA = teamA, score = Score(2, 1), outcome = Outcome.A_WINS))
 
         assertEquals(Step.DONE, vm.now.step)
         assertEquals(MatchResult(2, 1, Outcome.A_WINS), vm.now.finished!!.result)
@@ -1150,7 +1151,7 @@ class MatchDayViewModelTest {
         val stored = gameRepository.finalGames.value.single { it.id == id }
         val teamA = stored.teamA.mapIndexed { i, p -> p.copy(goals = if (i == 0) 2 else 0) }
         val teamB = stored.teamB.mapIndexed { i, p -> p.copy(goals = if (i == 0) 1 else 0) }
-        gameRepository.updateFinalGame(stored.toEdit().copy(teamA = teamA, teamB = teamB, scoreA = 2, scoreB = 1, outcome = Outcome.A_WINS))
+        gameRepository.updateFinalGame(stored.toEdit().copy(teamA = teamA, teamB = teamB, score = Score(2, 1), outcome = Outcome.A_WINS))
     }
 
     @Test
@@ -1249,8 +1250,7 @@ class MatchDayViewModelTest {
         gameRepository.updateFinalGame(
             stored.toEdit().copy(
                 teamA = stored.teamA.mapIndexed { i, p -> p.copy(goals = if (i == 0) 1 else 0) },
-                scoreA = 1,
-                scoreB = 1,
+                score = Score(1, 1),
                 outcome = Outcome.DRAW,
             ),
         )
@@ -1360,8 +1360,7 @@ class MatchDayViewModelTest {
         gameRepository.updateFinalGame(
             stored.toEdit().copy(
                 teamA = stored.teamA.mapIndexed { i, p -> p.copy(goals = if (i == 0) 1 else 0) },
-                scoreA = 1,
-                scoreB = 1,
+                score = Score(1, 1),
                 outcome = Outcome.DRAW,
             ),
         )

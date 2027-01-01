@@ -21,6 +21,18 @@ enum class Selection {
 
     /** Picked by hand, without the balancer. */
     MANUAL,
+
+    /** Not recorded: the game came from the original web version, which didn't always say. */
+    UNKNOWN,
+}
+
+/** Where a final game was first entered. */
+enum class GameSource {
+    /** Recorded on this app (on this phone, or on one whose backup was restored here). */
+    APP,
+
+    /** Brought across from the original web version. */
+    IMPORT,
 }
 
 /** The two sides of a game. */
@@ -55,18 +67,23 @@ data class PendingGame(
 /**
  * A finished game, which counts towards ratings.
  *
+ * @property source where the game was first entered.
  * @property outcome who won, using the engine's own type.
- * @property scoreA team A's final score (may differ from the sum of [teamA] goals).
- * @property scoreB team B's final score.
+ * @property score the final score (may differ from the sum of the goals), or `null` if it
+ *   was never recorded. Only an imported game can lack one: a game finished on the app
+ *   always has a score, and History can add a missing score but never take one away.
+ *   [outcome] is known either way, so ratings don't need the score.
+ * @property teamA team A's players with their goals (in player-id order when read from storage).
+ * @property teamB team B's players with their goals.
  */
 data class FinalGame(
     val id: String,
     val playedAt: Long,
     val createdAt: Long,
     val selection: Selection,
+    val source: GameSource,
     val outcome: Outcome,
-    val scoreA: Int,
-    val scoreB: Int,
+    val score: Score?,
     val teamA: List<PlayerGoals>,
     val teamB: List<PlayerGoals>,
 )
@@ -89,6 +106,9 @@ class NoSuchGameException(val id: String) : NoSuchElementException("No final gam
  *   see `toPlayedAt`).
  * @property teamA team A's players with their goals. Order doesn't matter.
  * @property teamB team B's players with their goals.
+ * @property score the corrected score, or `null` to leave a score that was never recorded
+ *   still unrecorded. `null` is refused for a game that has a score: an edit can add a
+ *   missing score, but never take a known one away.
  * @property outcome who won. As with [GameRepository.finalise] it is not forced to agree
  *   with the score; the screen decides it.
  */
@@ -97,8 +117,7 @@ data class FinalGameEdit(
     val playedAt: Long,
     val teamA: List<PlayerGoals>,
     val teamB: List<PlayerGoals>,
-    val scoreA: Int,
-    val scoreB: Int,
+    val score: Score?,
     val outcome: Outcome,
 )
 
@@ -108,8 +127,7 @@ fun FinalGame.toEdit() = FinalGameEdit(
     playedAt = playedAt,
     teamA = teamA,
     teamB = teamB,
-    scoreA = scoreA,
-    scoreB = scoreB,
+    score = score,
     outcome = outcome,
 )
 
@@ -178,14 +196,15 @@ interface GameRepository {
      * Replaces a final game's day, line-ups, goals, score and winner with [edit]. Ratings
      * follow by themselves, because they are replayed from the games (never stored).
      *
-     * The game keeps its id and entry time, so among games on the same day it keeps its
-     * place. If a balancer-picked game's line-ups change, its selection becomes
-     * [Selection.EDITED], so it no longer claims to be the balancer's split.
+     * The game keeps its id, entry time and [FinalGame.source], so among games on the same
+     * day it keeps its place. If a balancer-picked game's line-ups change, its selection
+     * becomes [Selection.EDITED], so it no longer claims to be the balancer's split.
      *
      * @throws NoSuchGameException if there is no final game [FinalGameEdit.id]. A pending
      *   game can't be edited this way.
      * @throws IllegalArgumentException if a team is empty, a player is listed twice or is
-     *   unknown, or goals or a score are negative.
+     *   unknown, goals or a score are negative, or [FinalGameEdit.score] is `null` for a
+     *   game whose score is known.
      */
     suspend fun updateFinalGame(edit: FinalGameEdit)
 
@@ -293,9 +312,14 @@ class RoomGameRepository(
             val unknown = everyone.filter { it !in known }
             require(unknown.isEmpty()) { "Unknown player(s): ${unknown.joinToString()}" }
 
+            requireScoreKept(existing, edit)
+
             val selection = selectionAfterEdit(existing, edit)
             // Checked above too; the row count confirms it (SQLite counts rows matched, changed or not).
-            if (games.updateFinal(edit.id, edit.playedAt, edit.outcome.toCode(), edit.scoreA, edit.scoreB, selection.toCode()) == 0) {
+            val updated = games.updateFinal(
+                edit.id, edit.playedAt, edit.outcome.toCode(), edit.score?.a, edit.score?.b, selection.toCode(),
+            )
+            if (updated == 0) {
                 throw NoSuchGameException(edit.id)
             }
             // Simplest correct way to change who played: replace every appearance.
@@ -326,13 +350,24 @@ internal fun validateEdit(edit: FinalGameEdit) {
     val everyone = (edit.teamA + edit.teamB).map { it.playerId }
     require(everyone.toSet().size == everyone.size) { "A player can only be in a game once" }
     require((edit.teamA + edit.teamB).all { it.goals >= 0 }) { "Goals can't be negative" }
-    require(edit.scoreA >= 0 && edit.scoreB >= 0) { "A score can't be negative" }
+    require(edit.score == null || (edit.score.a >= 0 && edit.score.b >= 0)) { "A score can't be negative" }
+}
+
+/**
+ * An edit may add a score that was never recorded, or keep it unrecorded, but never turn a
+ * known score into an unknown one: only an import creates a game without a score.
+ *
+ * @throws IllegalArgumentException if [edit] has no score and [existing] has one.
+ */
+internal fun requireScoreKept(existing: FinalGame, edit: FinalGameEdit) {
+    require(edit.score != null || existing.score == null) { "A recorded score can't be removed" }
 }
 
 /**
  * How a game's teams count as chosen after [edit]. A balancer-picked game whose line-ups
  * change becomes [Selection.EDITED]; goals, score, winner or date alone don't change it,
- * and EDITED and MANUAL games stay as they are.
+ * and EDITED, MANUAL and UNKNOWN games stay as they are (nobody knows how an UNKNOWN game's
+ * teams were first chosen, so an edit can't say either).
  */
 internal fun selectionAfterEdit(existing: FinalGame, edit: FinalGameEdit): Selection {
     fun List<PlayerGoals>.ids() = map { it.playerId }.toSet()

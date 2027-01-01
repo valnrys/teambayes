@@ -196,8 +196,9 @@ class HistoryViewModel(
             id = id,
             date = Instant.ofEpochMilli(playedAt).atZone(zone).toLocalDate(),
             outcome = outcome,
-            scoreA = scoreA,
-            scoreB = scoreB,
+            // TODO(P4): score not recorded. The card shows 0–0 for now.
+            scoreA = score?.a ?: 0,
+            scoreB = score?.b ?: 0,
             teamA = teamA.named(),
             teamB = teamB.named(),
         )

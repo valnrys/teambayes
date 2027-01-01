@@ -1,7 +1,9 @@
 package io.github.valnrys.teambayes.history
 
 import io.github.valnrys.teambayes.data.FinalGame
+import io.github.valnrys.teambayes.data.GameSource
 import io.github.valnrys.teambayes.data.PlayerGoals
+import io.github.valnrys.teambayes.data.Score
 import io.github.valnrys.teambayes.data.Selection
 import io.github.valnrys.teambayes.data.Team
 import io.github.valnrys.teambayes.engine.Outcome
@@ -34,9 +36,9 @@ class GameDraftTest {
         playedAt = LocalDate.of(2026, 11, 14).toPlayedAt(zone),
         createdAt = 5,
         selection = Selection.GENERATED,
+        source = GameSource.APP,
         outcome = outcome,
-        scoreA = scoreA,
-        scoreB = scoreB,
+        score = Score(scoreA, scoreB),
         teamA = listOf(PlayerGoals("ottoline", goals["ottoline"] ?: 0), PlayerGoals("bramwell", goals["bramwell"] ?: 0)),
         teamB = listOf(PlayerGoals("zephyra", goals["zephyra"] ?: 0)),
     )
@@ -70,7 +72,7 @@ class GameDraftTest {
     fun `toEdit stores local noon, the tally and a winner that follows it`() {
         val edit = draft.toEdit(zone)
         assertEquals(LocalDate.of(2026, 11, 14).toPlayedAt(zone), edit.playedAt)
-        assertEquals(2 to 1, edit.scoreA to edit.scoreB)
+        assertEquals(Score(2, 1), edit.score)
         assertEquals(Outcome.A_WINS, edit.outcome)
         assertEquals(listOf(PlayerGoals("ottoline", 2), PlayerGoals("bramwell", 0)), edit.teamA)
     }

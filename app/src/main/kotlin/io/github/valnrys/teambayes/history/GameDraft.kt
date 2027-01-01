@@ -5,6 +5,7 @@ import io.github.valnrys.teambayes.R
 import io.github.valnrys.teambayes.data.FinalGame
 import io.github.valnrys.teambayes.data.FinalGameEdit
 import io.github.valnrys.teambayes.data.PlayerGoals
+import io.github.valnrys.teambayes.data.Score
 import io.github.valnrys.teambayes.data.Team
 import io.github.valnrys.teambayes.matchday.MAX_SCORE_DIGITS
 import io.github.valnrys.teambayes.matchday.MatchResult
@@ -93,6 +94,9 @@ fun FinalGame.toDraft(zone: ZoneId): GameDraft {
     val a = ids(teamA)
     val b = ids(teamB)
     val tally = sumGoals(goals, a) to sumGoals(goals, b)
+    // TODO(P4): score not recorded. Opened as a typed 0–0 for now, so saving writes 0–0.
+    val scoreA = score?.a ?: 0
+    val scoreB = score?.b ?: 0
     val adjusted = (scoreA to scoreB) != tally || tally == 0 to 0
     return GameDraft(
         gameId = id,
@@ -132,8 +136,8 @@ fun GameDraft.toEdit(zone: ZoneId): FinalGameEdit {
             ?: date.toPlayedAt(zone),
         teamA = teamA.map { PlayerGoals(it, goalsOf(it)) },
         teamB = teamB.map { PlayerGoals(it, goalsOf(it)) },
-        scoreA = result.scoreA,
-        scoreB = result.scoreB,
+        // TODO(P4): score not recorded. Always saves a score for now (see toDraft).
+        score = Score(result.scoreA, result.scoreB),
         outcome = result.winner,
     )
 }

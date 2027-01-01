@@ -3,7 +3,9 @@ package io.github.valnrys.teambayes.history
 import androidx.lifecycle.SavedStateHandle
 import io.github.valnrys.teambayes.R
 import io.github.valnrys.teambayes.data.FinalGame
+import io.github.valnrys.teambayes.data.GameSource
 import io.github.valnrys.teambayes.data.PlayerGoals
+import io.github.valnrys.teambayes.data.Score
 import io.github.valnrys.teambayes.data.Selection
 import io.github.valnrys.teambayes.data.StoredPlayer
 import io.github.valnrys.teambayes.data.Team
@@ -59,7 +61,7 @@ class HistoryViewModelTest {
     /** Ottoline (2 goals) and Bramwell v Zephyra (1 goal): 2–1 to the Bibs. */
     private fun game(id: String, playedAt: Long, createdAt: Long = 0) = FinalGame(
         id = id, playedAt = playedAt, createdAt = createdAt, selection = Selection.GENERATED,
-        outcome = Outcome.A_WINS, scoreA = 2, scoreB = 1,
+        source = GameSource.APP, outcome = Outcome.A_WINS, score = Score(2, 1),
         teamA = listOf(PlayerGoals("o", 2), PlayerGoals("b", 0)),
         teamB = listOf(PlayerGoals("z", 1)),
     )
@@ -130,7 +132,7 @@ class HistoryViewModelTest {
         vm.save()
         val edit = games.updatedFinals.single()
         assertEquals("new", edit.id)
-        assertEquals(2 to 3, edit.scoreA to edit.scoreB)
+        assertEquals(Score(2, 3), edit.score)
         assertEquals(Outcome.B_WINS, edit.outcome)
         assertEquals(day(14), edit.playedAt)
         assertNull(vm.ui.editing)
@@ -205,7 +207,7 @@ class HistoryViewModelTest {
         vm.setTypedScore(Team.B, "")
         vm.save()
         val edit = games.updatedFinals.single()
-        assertEquals(1 to 0, edit.scoreA to edit.scoreB)
+        assertEquals(Score(1, 0), edit.score)
         assertEquals(Outcome.A_WINS, edit.outcome)
     }
 
@@ -407,7 +409,7 @@ class HistoryViewModelTest {
     @Test
     fun `a game with a winner but no score keeps its winner through an unrelated edit`() {
         val imported = game("imp", day(14)).copy(
-            outcome = Outcome.B_WINS, scoreA = 0, scoreB = 0,
+            outcome = Outcome.B_WINS, score = Score(0, 0),
             teamA = listOf(PlayerGoals("o", 0), PlayerGoals("b", 0)), teamB = listOf(PlayerGoals("z", 0)),
         )
         val repo = InMemoryGameRepository(listOf(imported))
@@ -422,7 +424,7 @@ class HistoryViewModelTest {
         restored.save()
         val edit = repo.updatedFinals.single()
         assertEquals(Outcome.B_WINS, edit.outcome)
-        assertEquals(0 to 0, edit.scoreA to edit.scoreB)
+        assertEquals(Score(0, 0), edit.score)
     }
 
     @Test

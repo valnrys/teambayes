@@ -54,7 +54,7 @@ class GameRepositoryTest : DatabaseTest() {
         games.savePending(1, listOf(a), listOf(b), Selection.MANUAL)
         val second = io.github.valnrys.teambayes.data.db.GameEntity(
             id = "sneaky", playedAt = 2, status = "pending", pendingSlot = 1, winner = null,
-            scoreA = null, scoreB = null, selection = "manual", createdAt = 2,
+            scoreA = null, scoreB = null, selection = "manual", createdAt = 2, source = "app",
         )
         // Skips the repository's check on purpose: the unique index must stop it.
         assertThrows(Exception::class.java) {
@@ -120,7 +120,7 @@ class GameRepositoryTest : DatabaseTest() {
         val final = games.finalGames.first().single()
         assertEquals(id, final.id)
         assertEquals(Outcome.A_WINS, final.outcome)
-        assertEquals(2, final.scoreA)
+        assertEquals(Score(2, 0), final.score)
         assertEquals(2, final.teamA.single().goals)
 
         // A new pending game is now allowed.
@@ -211,8 +211,7 @@ class GameRepositoryTest : DatabaseTest() {
                 playedAt = 500,
                 teamA = listOf(PlayerGoals(a, 1), PlayerGoals(c, 0)),
                 teamB = listOf(PlayerGoals(b, 3), PlayerGoals(d, 0)),
-                scoreA = 1,
-                scoreB = 3,
+                score = Score(1, 3),
                 outcome = Outcome.B_WINS,
             ),
         )
@@ -223,7 +222,7 @@ class GameRepositoryTest : DatabaseTest() {
         assertEquals(listOf(PlayerGoals(a, 1), PlayerGoals(c, 0)).sortedBy { it.playerId }, after.teamA)
         assertEquals(listOf(PlayerGoals(b, 3), PlayerGoals(d, 0)).sortedBy { it.playerId }, after.teamB)
         assertEquals(Outcome.B_WINS, after.outcome)
-        assertEquals(1 to 3, after.scoreA to after.scoreB)
+        assertEquals(Score(1, 3), after.score)
         assertEquals(Selection.EDITED, after.selection) // the balancer's split was changed
     }
 
@@ -247,7 +246,7 @@ class GameRepositoryTest : DatabaseTest() {
     fun updateFinalGameRefusesAPendingOrMissingGame() = runTest {
         val (a, b) = fourPlayers()
         val pendingId = games.savePending(1, listOf(a), listOf(b), Selection.MANUAL)
-        val edit = FinalGameEdit(pendingId, 1, listOf(PlayerGoals(a, 0)), listOf(PlayerGoals(b, 0)), 0, 0, Outcome.DRAW)
+        val edit = FinalGameEdit(pendingId, 1, listOf(PlayerGoals(a, 0)), listOf(PlayerGoals(b, 0)), Score(0, 0), Outcome.DRAW)
         assertThrows(NoSuchGameException::class.java) {
             kotlinx.coroutines.runBlocking { games.updateFinalGame(edit) }
         }
@@ -268,7 +267,8 @@ class GameRepositoryTest : DatabaseTest() {
             good.copy(teamB = good.teamB + PlayerGoals(a, 0)),
             good.copy(teamB = good.teamB + PlayerGoals("ghost", 0)),
             good.copy(teamA = listOf(PlayerGoals(a, -1), PlayerGoals(b, 0))),
-            good.copy(scoreA = -1),
+            good.copy(score = Score(-1, 0)),
+            good.copy(score = null), // a recorded score can't be removed
         ).forEach { bad ->
             assertThrows(IllegalArgumentException::class.java) {
                 kotlinx.coroutines.runBlocking { games.updateFinalGame(bad) }
@@ -297,6 +297,68 @@ class GameRepositoryTest : DatabaseTest() {
         assertThrows(NoSuchGameException::class.java) {
             kotlinx.coroutines.runBlocking { games.deleteFinalGame(first) }
         }
+    }
+
+    @Test
+    fun aFinishedGameHasAScoreAndComesFromTheApp() = runTest {
+        val (a, b, c, d) = fourPlayers()
+        val id = finalGame(a, b, c, d)
+        val game = games.getFinalGame(id)!!
+        assertEquals(Score(2, 1), game.score)
+        assertEquals(GameSource.APP, game.source)
+    }
+
+    /** Stores an imported-style final game with no score, straight through the DAO. */
+    private suspend fun unscoredGame(a: String, b: String): String {
+        db.gameDao().insertGame(
+            io.github.valnrys.teambayes.data.db.GameEntity(
+                id = "imported", playedAt = 10, status = "final", pendingSlot = null, winner = "b",
+                scoreA = null, scoreB = null, selection = "unknown", createdAt = 11, source = "import",
+            ),
+        )
+        db.gameDao().insertAppearances(
+            listOf(
+                io.github.valnrys.teambayes.data.db.AppearanceEntity("imported", a, "a", 0),
+                io.github.valnrys.teambayes.data.db.AppearanceEntity("imported", b, "b", 1),
+            ),
+        )
+        return "imported"
+    }
+
+    @Test
+    fun anUnscoredGameCanBeEditedWithoutAScoreAndKeepsItsSource() = runTest {
+        val (a, b, c) = fourPlayers()
+        val id = unscoredGame(a, b)
+        val before = games.getFinalGame(id)!!
+        assertNull(before.score)
+
+        games.updateFinalGame(before.toEdit().copy(teamA = before.teamA + PlayerGoals(c, 0)))
+
+        val after = games.getFinalGame(id)!!
+        assertNull(after.score)
+        assertEquals(Outcome.B_WINS, after.outcome)
+        assertEquals(Selection.UNKNOWN, after.selection) // not claimed as the balancer's, or anyone's
+        assertEquals(GameSource.IMPORT, after.source)
+        assertEquals(setOf(a, c), after.teamA.map { it.playerId }.toSet())
+    }
+
+    @Test
+    fun anUnscoredGameCanBeGivenAScore() = runTest {
+        val (a, b) = fourPlayers()
+        val id = unscoredGame(a, b)
+        games.updateFinalGame(games.getFinalGame(id)!!.toEdit().copy(score = Score(0, 1)))
+        assertEquals(Score(0, 1), games.getFinalGame(id)!!.score)
+    }
+
+    @Test
+    fun aRecordedScoreCantBeRemoved() = runTest {
+        val (a, b, c, d) = fourPlayers()
+        val id = finalGame(a, b, c, d)
+        val before = games.getFinalGame(id)!!
+        assertThrows(IllegalArgumentException::class.java) {
+            kotlinx.coroutines.runBlocking { games.updateFinalGame(before.toEdit().copy(score = null)) }
+        }
+        assertEquals(before, games.getFinalGame(id))
     }
 
     @Test

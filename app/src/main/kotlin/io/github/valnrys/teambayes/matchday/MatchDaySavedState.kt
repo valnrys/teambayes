@@ -193,6 +193,8 @@ internal fun SavedMatchDay.restore(players: List<Player>): MatchDayUiState {
             Selection.GENERATED -> splits.isNotEmpty()
             Selection.EDITED -> splits.isNotEmpty() && workingCopy != null
             Selection.MANUAL -> workingCopy != null
+            // Only imported games are UNKNOWN; match day never saves teams that way.
+            Selection.UNKNOWN -> false
         }
         Step.RECORD, Step.DONE -> false
     }

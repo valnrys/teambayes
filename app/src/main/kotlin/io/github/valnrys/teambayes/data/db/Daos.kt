@@ -67,7 +67,7 @@ interface GameDao {
         "UPDATE games SET played_at = :playedAt, winner = :winner, score_a = :scoreA, score_b = :scoreB, " +
             "selection = :selection WHERE id = :gameId AND status = 'final'",
     )
-    suspend fun updateFinal(gameId: String, playedAt: Long, winner: String, scoreA: Int, scoreB: Int, selection: String): Int
+    suspend fun updateFinal(gameId: String, playedAt: Long, winner: String, scoreA: Int?, scoreB: Int?, selection: String): Int
 
     @Query("DELETE FROM appearances WHERE game_id = :gameId")
     suspend fun deleteAppearances(gameId: String)

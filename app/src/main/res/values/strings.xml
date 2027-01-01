@@ -17,6 +17,8 @@
     <string name="back">← Back</string>
     <string name="continue_button">Continue →</string>
     <string name="empty_column">—</string>
+    <!-- Shown in place of the score for a game imported without one. -->
+    <string name="score_not_recorded">Score not recorded</string>
 
     <!-- Roster step -->
     <string name="roster_heading">Who\'s playing?</string>

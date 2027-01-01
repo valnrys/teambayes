@@ -5,6 +5,8 @@ import androidx.room3.Database
 import androidx.room3.Room
 import androidx.room3.RoomDatabase
 import androidx.room3.migration.Migration
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.execSQL
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import kotlinx.coroutines.Dispatchers
 
@@ -12,13 +14,24 @@ import kotlinx.coroutines.Dispatchers
  * The current schema version. Bump it with every schema change (see [TeamBayesDatabase]);
  * `MigrationTest` checks it matches the newest exported schema file.
  */
-const val SCHEMA_VERSION = 1
+const val SCHEMA_VERSION = 2
 
 /**
- * Every migration between schema versions, oldest first. Empty while the schema is still
- * version 1. Add each new `Migration` here, and nowhere else.
+ * Version 1 to 2: games gain `source`, saying where each was first entered. Every game
+ * already on the phone was entered on the app. Adding a column with a default keeps every
+ * row and index as it is, so the table isn't rebuilt.
  */
-val ALL_MIGRATIONS: List<Migration> = emptyList()
+val MIGRATION_1_2: Migration = object : Migration(1, 2) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE games ADD COLUMN source TEXT NOT NULL DEFAULT 'app'")
+    }
+}
+
+/**
+ * Every migration between schema versions, oldest first. Add each new `Migration` here,
+ * and nowhere else.
+ */
+val ALL_MIGRATIONS: List<Migration> = listOf(MIGRATION_1_2)
 
 /**
  * The app's SQLite database: players, games and appearances.
