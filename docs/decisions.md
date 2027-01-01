@@ -891,3 +891,51 @@ file the reader accepts never fails in the database. `BackupNameRulesTest` check
 on the real SQLite: names differing only by case outside A to Z, by spaces, or by Unicode
 form; that the reader and the repository agree on each pair; and 300 random lists of
 awkward names. Neither rule needed changing.
+
+## Release signing keys are read from Gradle properties, never stored in the repo
+*2027-01-01*
+
+The release build reads four Gradle properties: `teambayes.signing.storeFile`,
+`storePassword`, `keyAlias` and `keyPassword`. The owner puts them in
+`~/.gradle/gradle.properties`, which lives outside the repo (they can also be passed with
+`-P` for one run). The repo is public, so nothing secret can sit in it, and `.gitignore`
+now blocks `*.jks`, `*.keystore`, `*.p12` and `keystore.properties` as a backstop.
+
+With no key, everything still configures, and debug builds and tests are unaffected.
+`assembleRelease` then makes an unsigned APK, named `...-release-unsigned.apk` so it can't
+be mistaken for an installable one; it is useful for checking size. `bundleRelease` stops
+at once with a plain-English message naming the missing properties, because an unsigned
+bundle is useless to Google Play and failing early beats failing at upload.
+
+## Releases are shrunk with R8, and the app needs no keep rules of its own
+*2027-01-01*
+
+This replaces "Release shrinking is deferred" above. Release builds turn on R8 code
+shrinking and resource shrinking. `app/proguard-rules.pro` holds no keep rules beyond
+stack-trace attributes, and says why. The libraries ship their own: Room 3 keeps the
+generated database class, the bundled SQLite driver keeps its JNI methods, and coroutines
+and Compose bring theirs. The app has no reflection or serialization library, and stores
+its enums as text read back with `valueOf`, which R8's default rules protect. The release
+APK is about 7.0 MB against 18.1 MB for debug. It was built and inspected, but the shrunk
+build has not yet been run on a phone; that smoke test is still to do.
+
+## Versions come from one string, and outputs carry it in their names
+*2027-01-01*
+
+`versionName` is `major.minor.patch` and is set in one place in `app/build.gradle.kts`.
+`versionCode` is derived from it as `major * 10000 + minor * 100 + patch` (0.1.0 is 100),
+so it always rises when the version does and can't be forgotten. Minor and patch must
+stay below 100, and the build checks that. Outputs are named `teambayes-<versionName>-<variant>`,
+so a release is `teambayes-0.1.0-release.apk` or `.aab`.
+
+## The permission guard also checks the androidTest APK
+*2027-01-01*
+
+This lifts the limit noted under "The build fails on any unlisted permission". The same
+task now also sits inside the instrumented-test manifest's pipeline
+(`verifyAllowedPermissionsDebugAndroidTest`), so any build that packages that APK runs
+it. Its allowlist is exactly one permission, `android.permission.REORDER_TASKS`, which the
+Espresso test library adds so tests can bring their activity to the front. The test APK is
+never shipped, but the guard keeps the rule uniform: INTERNET fails there too (checked by
+adding it on purpose). The release variant and the bundle are covered by the existing
+guard, which ran in those builds.

@@ -22,7 +22,16 @@ You need the Android SDK with platform 37 (`compileSdk 37`), either through Andr
 ./gradlew :app:installDebug    # installs it on a connected phone or emulator
 ```
 
-TeamBayes is offline by design. Every app build (debug and release) checks the final merged manifest with `verifyAllowedPermissions` and fails if the app asks for any permission that isn't on a short allowlist. INTERNET is not on it. The instrumented-test APK has its own manifest, which isn't checked.
+TeamBayes is offline by design. Every app build (debug and release) checks the final merged manifest with `verifyAllowedPermissions` and fails if the app asks for any permission that isn't on a short allowlist. INTERNET is not on it. The instrumented-test APK's manifest is checked too, against its own allowlist (just `REORDER_TASKS`, which the Espresso test library asks for).
+
+## Build a release
+
+```sh
+./gradlew :app:assembleRelease   # shrunk APK; unsigned unless a signing key is set up
+./gradlew :app:bundleRelease     # the signed .aab that Google Play takes; needs the key
+```
+
+Release builds are shrunk with R8 and named with the version, e.g. `teambayes-0.1.0-release.apk`. The signing key is never in the repo: it comes from Gradle properties in `~/.gradle/gradle.properties`. Without it `assembleRelease` makes an unsigned APK and `bundleRelease` stops with a message saying what's missing. [docs/release.md](docs/release.md) is the step-by-step guide, including how to create the key and what Play Console asks for.
 
 ## Run the tests
 
