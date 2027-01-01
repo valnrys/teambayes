@@ -1193,23 +1193,46 @@ class MatchDayViewModelTest {
         assertEquals(R.string.notice_finished_game_deleted, vm.now.notice?.message)
     }
 
+    /**
+     * The ratings' view of the games, which the test can hold at a gate or make fail.
+     * [reads] counts every time the Skill changes are worked out.
+     */
+    private inner class RatingsGames : GameRepository by gameRepository {
+        var reads = 0
+        var failing = false
+        /** Reads, by number (the first is 1), that fail. */
+        var failReadNumbers = emptySet<Int>()
+        var gateNext: CompletableDeferred<Unit>? = null
+        override val finalGames = flow {
+            reads++
+            gateNext?.let { gate ->
+                gateNext = null
+                gate.await()
+            }
+            if (failing) error("Read failed")
+            if (reads in failReadNumbers) error("Read failed")
+            emitAll(gameRepository.finalGames)
+        }
+    }
+
     @Test
     fun done_aNewerEditWinsOverAnOlderRefreshStillWorking() = runTest(mainDispatcher) {
-        val slow = StandardTestDispatcher(scheduler)
-        val vm = newViewModel(ratingsDispatcher = slow)
-        advanceUntilIdle()
-        vm.toRecording()
-        advanceUntilIdle()
+        val ratingsGames = RatingsGames()
+        val vm = newViewModel(ratingsGames = ratingsGames).toRecording()
         vm.changeGoals(nonBib, +1)
-        advanceUntilIdle()
         vm.finalise()
-        advanceUntilIdle()
         assertEquals(Step.DONE, vm.now.step)
         val gameId = vm.now.finished!!.gameId
 
-        editToBibsWin(gameId) // 2–1: its refresh now waits on the Skill changes…
+        // The first edit's refresh reads the 2–1, then is held working out the Skill changes.
+        val older = CompletableDeferred<Unit>()
+        ratingsGames.gateNext = older
+        editToBibsWin(gameId)
+        assertNull("The older refresh is waiting at the gate", ratingsGames.gateNext)
+
+        // A second edit makes it 1–1, and its refresh lands while the older is still held.
         val stored = gameRepository.finalGames.value.single { it.id == gameId }
-        gameRepository.updateFinalGame( // …when a second edit makes it 1–1
+        gameRepository.updateFinalGame(
             stored.toEdit().copy(
                 teamA = stored.teamA.mapIndexed { i, p -> p.copy(goals = if (i == 0) 1 else 0) },
                 scoreA = 1,
@@ -1217,30 +1240,80 @@ class MatchDayViewModelTest {
                 outcome = Outcome.DRAW,
             ),
         )
-        advanceUntilIdle()
+        assertEquals(MatchResult(1, 1, Outcome.DRAW), vm.now.finished!!.result)
 
+        // Only now may the older refresh finish. Its 2–1 must not land on top.
+        older.complete(Unit)
+        advanceUntilIdle()
         assertEquals(MatchResult(1, 1, Outcome.DRAW), vm.now.finished!!.result)
     }
 
     @Test
     fun done_showsAnEditedResultEvenIfTheMovementCantBeWorkedOut() = runTest(mainDispatcher) {
-        var ratingsFail = false
-        val ratingsGames = object : GameRepository by gameRepository {
-            override val finalGames = flow {
-                if (ratingsFail) error("Read failed")
-                emitAll(gameRepository.finalGames)
-            }
-        }
+        val ratingsGames = RatingsGames()
         val vm = newViewModel(ratingsGames = ratingsGames).toRecording()
         vm.changeGoals(nonBib, +1)
         vm.finalise()
         assertEquals(Step.DONE, vm.now.step)
 
-        ratingsFail = true
+        ratingsGames.failing = true
         editToBibsWin(vm.now.finished!!.gameId)
 
         assertEquals("The score is right even so", MatchResult(2, 1, Outcome.A_WINS), vm.now.finished!!.result)
         assertTrue("…and the movement says it isn't available", vm.now.finished!!.movements.isEmpty())
+
+        // It keeps trying, after a pause that grows: 1s, then 2s, then 4s.
+        val failedReads = ratingsGames.reads
+        advanceTimeBy(999)
+        assertEquals("No try before the first pause is up", failedReads, ratingsGames.reads)
+        advanceTimeBy(2)
+        assertEquals(failedReads + 1, ratingsGames.reads)
+        advanceTimeBy(1_998)
+        assertEquals("The second pause is longer", failedReads + 1, ratingsGames.reads)
+        advanceTimeBy(2)
+        assertEquals(failedReads + 2, ratingsGames.reads)
+
+        // Once storage reads again, the movement turns up without any other edit.
+        ratingsGames.failing = false
+        advanceTimeBy(4_001)
+        assertEquals(MatchResult(2, 1, Outcome.A_WINS), vm.now.finished!!.result)
+        assertTrue("The Bibs won, so went up", vm.now.finished!!.movements.single { it.playerId == bib }.change > 0)
+    }
+
+    @Test
+    fun done_aFailedFollowUpReadKeepsTheMovementFinaliseWorkedOut() = runTest(mainDispatcher) {
+        val ratingsGames = RatingsGames()
+        val vm = newViewModel(ratingsGames = ratingsGames).toRecording()
+        vm.changeGoals(nonBib, +1)
+        // finalise's own read works; the done step's follow-up read straight after fails.
+        val followUp = ratingsGames.reads + 2
+        ratingsGames.failReadNumbers = setOf(followUp)
+
+        vm.finalise()
+
+        assertTrue("The follow-up read did run (and fail)", ratingsGames.reads >= followUp)
+        val worked = vm.now.finished!!.movements
+        assertEquals("Same result, same players: finalise's movement stays", 4, worked.size)
+
+        advanceTimeBy(1_001) // the retry works, and agrees
+        assertEquals(followUp + 1, ratingsGames.reads)
+        assertEquals(worked, vm.now.finished!!.movements)
+    }
+
+    @Test
+    fun done_leavingTheDoneStepStopsTheRetries() = runTest(mainDispatcher) {
+        val ratingsGames = RatingsGames()
+        val vm = newViewModel(ratingsGames = ratingsGames).toRecording()
+        vm.changeGoals(nonBib, +1)
+        vm.finalise()
+        ratingsGames.failing = true
+        editToBibsWin(vm.now.finished!!.gameId)
+        assertTrue(vm.now.finished!!.movements.isEmpty())
+
+        vm.startAnotherMatchDay()
+        val reads = ratingsGames.reads
+        advanceTimeBy(120_000)
+        assertEquals("No more tries once the done step has gone", reads, ratingsGames.reads)
     }
 
     @Test

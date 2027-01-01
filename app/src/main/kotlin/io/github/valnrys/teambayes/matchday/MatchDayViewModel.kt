@@ -440,7 +440,8 @@ class MatchDayViewModel(
         // The game on the done step can be edited or deleted on the History tab. One
         // pipeline, re-run whenever the done step's game changes (entering or leaving the
         // step) or the final games do; a newer run cancels an older one still working, so
-        // an out-of-date result can't land last. A failed read is tried again.
+        // an out-of-date result can't land last. A failed read is tried again, after a
+        // pause that grows each time (see keepWatching), until it works.
         viewModelScope.launch {
             val doneGameId = state.map { it.finished?.gameId?.takeIf { _ -> it.step == Step.DONE } }.distinctUntilChanged()
             @OptIn(ExperimentalCoroutinesApi::class) // mapLatest
@@ -1061,14 +1062,22 @@ class MatchDayViewModel(
         }
     }
 
-    /** Game [gameId] as storage holds it now (`null` if deleted), with what it did to each player's rating. */
-    private class FinishedRead(val gameId: String, val game: FinalGame?, val changes: Map<String, Pair<Rating, Rating>>)
+    /**
+     * Game [gameId] as storage holds it now (`null` if deleted), with what it did to each
+     * player's rating (`null` if that couldn't be worked out this time).
+     */
+    private class FinishedRead(val gameId: String, val game: FinalGame?, val changes: Map<String, Pair<Rating, Rating>>?)
 
     /**
      * Reads the done step's game afresh. The History tab can edit the game just finished
      * (its score, winner or line-ups) or an earlier one (which moves this game's Skill
      * changes too), or delete it. The game is read directly rather than taken from the
      * list that triggered this, which can be a moment behind a game just finalised.
+     *
+     * If the Skill changes can't be worked out, the result is shown at once anyway, and
+     * then the failure is passed on so the watcher tries again. It isn't returned as a
+     * success: that would leave "not available" showing until some unrelated edit, and
+     * would reset the watcher's growing pause between tries.
      */
     private suspend fun readFinished(gameId: String): FinishedRead {
         val game = gameRepository.getFinalGame(gameId) ?: return FinishedRead(gameId, null, emptyMap())
@@ -1077,8 +1086,8 @@ class MatchDayViewModel(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // The result is still right; the screen says the movement isn't available.
-            emptyMap()
+            showFinished(FinishedRead(gameId, game, changes = null))
+            throw e
         }
         return FinishedRead(gameId, game, changes)
     }
@@ -1086,19 +1095,28 @@ class MatchDayViewModel(
     /**
      * Shows [read] on the done step, if that game is still the one showing. A deleted game
      * leaves nothing to show: match day starts afresh, with a notice saying why.
+     *
+     * With no Skill changes in [read], the movement already showing stays if it's for the
+     * same result and the same players (say finalise worked it out a moment ago); otherwise
+     * the screen says the movement isn't available.
      */
     private fun showFinished(read: FinishedRead) = _state.update {
         val game = read.game
+        val shown = it.finished
         when {
-            it.step != Step.DONE || it.finished?.gameId != read.gameId -> it // moved on meanwhile
+            it.step != Step.DONE || shown?.gameId != read.gameId -> it // moved on meanwhile
             game == null -> it.freshRoster().copy(notice = Notice(R.string.notice_finished_game_deleted))
-            else -> it.copy(
-                finished = FinishedGame(
-                    game.id,
-                    MatchResult(game.scoreA, game.scoreB, game.outcome),
-                    movementsFrom(read.changes, it.namesById),
-                ),
-            )
+            else -> {
+                val result = MatchResult(game.scoreA, game.scoreB, game.outcome)
+                val movements = when {
+                    read.changes != null -> movementsFrom(read.changes, it.namesById)
+                    shown.result == result &&
+                        shown.movements.map { m -> m.playerId }.toSet() == (game.teamA + game.teamB).map { p -> p.playerId }.toSet() ->
+                        shown.movements
+                    else -> emptyList()
+                }
+                it.copy(finished = FinishedGame(game.id, result, movements))
+            }
         }
     }
 
