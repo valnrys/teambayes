@@ -16,6 +16,7 @@ import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
@@ -62,9 +63,9 @@ class AppContainer(val database: TeamBayesDatabase, val safetyCopy: SafetyCopy) 
      * Runs [forgetLeftoverSafetyCopy] in the background, ignoring failures (the Backup page
      * checks again). Called as the process starts and each time the activity is made, so a
      * return to the app checks too. Backup work in flight holds the copy's lock, so this
-     * waits for it to finish.
+     * waits for it to finish. The app doesn't wait for the returned job; tests join it.
      */
-    fun forgetLeftoverSafetyCopySoon() {
+    fun forgetLeftoverSafetyCopySoon(): Job =
         appScope.launch {
             try {
                 forgetLeftoverSafetyCopy()
@@ -74,5 +75,4 @@ class AppContainer(val database: TeamBayesDatabase, val safetyCopy: SafetyCopy) 
                 // The Backup page checks again on every visit.
             }
         }
-    }
 }

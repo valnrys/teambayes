@@ -14,7 +14,6 @@ import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -76,8 +75,9 @@ class LeftoverCheckTest {
         SafetyCopy(dir).save(exported(phone), restoring = BackupCodec.fingerprint(phone))
         assertTrue(note.isFile)
 
-        started().forgetLeftoverSafetyCopySoon()
-        withTimeout(10_000) { while (status().kept) delay(20) }
+        // The job holds the copy's lock for the whole check: once it's done, so is every file change.
+        withTimeout(10_000) { started().forgetLeftoverSafetyCopySoon().join() }
+        assertFalse(status().kept)
         assertFalse(note.exists())
     }
 
@@ -92,8 +92,8 @@ class LeftoverCheckTest {
         assertEquals("undoing:" + BackupCodec.fingerprint(phone), note.readText())
         assertEquals(SafetyCopy.Kind.UNSURE, status().kind)
 
-        started().forgetLeftoverSafetyCopySoon()
-        withTimeout(10_000) { while (status().kind != SafetyCopy.Kind.UNDO) delay(20) }
+        withTimeout(10_000) { started().forgetLeftoverSafetyCopySoon().join() }
+        assertEquals(SafetyCopy.Kind.UNDO, status().kind)
         assertTrue(status().kept)
         assertFalse(note.exists())
     }
@@ -103,9 +103,10 @@ class LeftoverCheckTest {
         val (phone, before) = phoneAndOther()
         SafetyCopy(dir).save(exported(before), restoring = BackupCodec.fingerprint(phone))
 
-        started().forgetLeftoverSafetyCopySoon()
-        withTimeout(10_000) { while (status().kind != SafetyCopy.Kind.UNDO) delay(20) }
+        withTimeout(10_000) { started().forgetLeftoverSafetyCopySoon().join() }
+        assertEquals(SafetyCopy.Kind.UNDO, status().kind)
         assertTrue(status().kept)
+        assertFalse(note.exists())
     }
 
     @Test
