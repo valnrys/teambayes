@@ -1104,6 +1104,22 @@ class BackupViewModelTest {
         assertFalse(vm.state.value.copyKept)
     }
 
+    @Test fun anUndoWhoseDeleteFailsOnce_triesAgainAtOnce() {
+        var failures = 1
+        val flaky = object : SafetyCopy(safetyDir, dispatcher) {
+            override suspend fun delete() {
+                if (failures-- > 0) throw IOException("busy") else super.delete()
+            }
+        }
+        val vm = BackupViewModel(backup, games, flaky, documents, { NOW }, { LONDON }, "TeamBayes test", dispatcher).also { it.pageOpened() }
+        vm.restore()
+        vm.askUndo()
+        vm.confirmUndo()
+        assertEquals(BackupOutcome.Undone(2, 1), vm.state.value.outcome)
+        assertNull(safetyCopyText())
+        assertFalse(vm.state.value.copyKept)
+    }
+
     @Test fun rotation_isNotANewVisit() {
         val vm = viewModel()
         vm.pageOpened() // the page composed again after rotation: pageClosed wasn't called

@@ -654,9 +654,13 @@ class BackupViewModel(
                         // The copy is deleted only once this has committed; if it throws, the
                         // copy and the offer stay.
                         backup.replaceAll(snapshot)
-                        // Done with it. If this fails the offer stays: the phone now equals
-                        // the copy, which the next "same as the phone" check forgets.
-                        runCatching { safety.delete() }
+                        // Done with it. If that fails, the phone now equals the copy, so the
+                        // "same as the phone" check tries again at once (and on later visits).
+                        try {
+                            safety.delete()
+                        } catch (_: Exception) {
+                            withContext(io) { safety.forgetIfNothingToUndo(backup, clock()) }
+                        }
                         Step.Finish(BackupOutcome.Undone(snapshot.players.size, snapshot.games.size))
                     }
                 } catch (e: CancellationException) {
