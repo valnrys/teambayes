@@ -116,7 +116,7 @@ same key as the app already on the phone. A key lives in a **keystore** (a `.jks
 with an **alias** (the key's name inside it) and passwords. The JDK's `keytool` makes a
 PKCS12 keystore that doesn't ask for a separate key password, so the build's two
 password properties (`storePassword`, `keyPassword`) normally hold the same password
-(release.md, step 1).
+([docs/release.md](../release.md), step 1).
 
 **Which key, and what Play changes.** A build the owner installs straight onto a phone
 (sideloaded) is signed with whatever key built it, so if that key is lost or leaked,

@@ -61,7 +61,9 @@ screen over this page.
 
 ## 1. Make your upload key, once **(you)**
 
-This key signs everything you upload to Play and every APK you install yourself, and Play will only accept later uploads signed with it (or a replacement you have registered with Play, which is a hassle), so keep it safe and backed up. Run this **outside the repo**, for
+This key signs everything you upload to Play and every release APK you install yourself,
+and Play will only accept later uploads signed with it (or a replacement you have registered
+with Play, which is a hassle), so keep it safe and backed up. Run this **outside the repo**, for
 example in your home folder:
 
 ```sh
