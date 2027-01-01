@@ -96,6 +96,7 @@ interface HistoryActions {
     fun back()
     fun confirmDiscard()
     fun dismissDiscard()
+    fun refreshToday()
     fun setDate(date: LocalDate)
     fun movePlayer(playerId: String)
     fun removePlayer(playerId: String)
@@ -118,6 +119,7 @@ internal object NoHistoryActions : HistoryActions {
     override fun back() = Unit
     override fun confirmDiscard() = Unit
     override fun dismissDiscard() = Unit
+    override fun refreshToday() = Unit
     override fun setDate(date: LocalDate) = Unit
     override fun movePlayer(playerId: String) = Unit
     override fun removePlayer(playerId: String) = Unit

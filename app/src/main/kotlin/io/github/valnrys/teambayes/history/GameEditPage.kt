@@ -105,7 +105,7 @@ internal fun EditPage(state: HistoryUiState, session: EditSession, actions: Hist
             ) {
                 StepHeading(stringResource(R.string.history_edit_heading))
                 HintText(stringResource(R.string.history_recalc_note))
-                DateRow(draft.date, state.today, enabled = !state.busy, onDateChange = actions::setDate)
+                DateRow(draft.date, state.today, enabled = !state.busy, onOpen = actions::refreshToday, onDateChange = actions::setDate)
                 ResultLine(draft)
                 ScoreBoxes(draft, enabled = !state.busy, onType = actions::setTypedScore)
                 FilterChip(
@@ -383,7 +383,7 @@ private fun CandidateRow(player: StoredPlayer, onAdd: (String) -> Unit) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DateRow(date: LocalDate, today: LocalDate, enabled: Boolean, onDateChange: (LocalDate) -> Unit) {
+private fun DateRow(date: LocalDate, today: LocalDate, enabled: Boolean, onOpen: () -> Unit, onDateChange: (LocalDate) -> Unit) {
     var picking by rememberSaveable { mutableStateOf(false) }
     val shown = remember(date) { date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)) }
     val changeLabel = stringResource(R.string.change_date)
@@ -391,7 +391,10 @@ private fun DateRow(date: LocalDate, today: LocalDate, enabled: Boolean, onDateC
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = MinTouchTarget)
-            .clickable(enabled = enabled, onClickLabel = changeLabel, role = Role.Button) { picking = true },
+            .clickable(enabled = enabled, onClickLabel = changeLabel, role = Role.Button) {
+                onOpen() // the picker must offer today's date as of now, not as of when the page opened
+                picking = true
+            },
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {

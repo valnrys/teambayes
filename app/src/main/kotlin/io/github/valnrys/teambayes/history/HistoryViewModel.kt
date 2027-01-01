@@ -49,11 +49,12 @@ data class HistoryGame(
  *
  * @property draft the edit so far.
  * @property original what the game was when the edit began, to tell whether anything
- *   changed. `null` only for the instant after a restart, before storage has been read.
+ *   changed. `null` only for the instant after a restart, before storage has been read;
+ *   until then the edit counts as changed, so Back still asks "Discard your edits?".
  * @property addingTo the side a player is being added to (the "Add a player" list is open), or `null`.
  */
 data class EditSession(val draft: GameDraft, val original: GameDraft?, val addingTo: Team? = null) {
-    val changed: Boolean get() = original != null && draft != original
+    val changed: Boolean get() = original == null || draft != original
 }
 
 /**
@@ -110,6 +111,9 @@ class HistoryViewModel(
 
     private val zone = clock.zone
 
+    /** Today's date, asked for afresh each time: the app can stay open past midnight. */
+    private fun today(): LocalDate = LocalDate.now(clock)
+
     private val _state = MutableStateFlow(
         HistoryUiState(
             today = LocalDate.now(clock),
@@ -142,11 +146,18 @@ class HistoryViewModel(
             val session = current.editing
             val game = session?.let { s -> games.firstOrNull { it.id == s.draft.gameId } }
             val gone = session != null && game == null
-            val editing = when {
+            val withOriginal = when {
                 session == null || gone -> null
                 session.original == null -> session.copy(original = game!!.toDraft(zone))
                 else -> session
             }
+            // Someone added to this edit may have been deleted on the Players tab since
+            // (it's allowed while they have no games). Saving them would fail every time.
+            val missing = withOriginal?.draft?.everyone.orEmpty().filter { it !in names }
+            val editing = if (missing.isEmpty()) withOriginal else withOriginal!!.copy(
+                draft = missing.fold(withOriginal.draft) { draft, id -> draft.removed(id) },
+                addingTo = withOriginal.addingTo,
+            )
             if (gone) {
                 savedStateHandle.remove<Any>(SavedEdit.KEY_GAME_ID)
             }
@@ -158,9 +169,14 @@ class HistoryViewModel(
                 editing = editing,
                 discardPrompt = current.discardPrompt && editing != null,
                 deletePrompt = current.deletePrompt && editing != null,
-                notice = if (announce) R.string.history_notice_game_gone else current.notice,
+                notice = when {
+                    announce -> R.string.history_notice_game_gone
+                    missing.isNotEmpty() -> R.string.history_notice_player_gone
+                    else -> current.notice
+                },
             )
         }
+        _state.value.editing?.let { SavedEdit.writeTo(savedStateHandle, it.draft) }
     }
 
     private fun FinalGame.toCard(names: Map<String, String>): HistoryGame {
@@ -201,6 +217,7 @@ class HistoryViewModel(
                 return@launch
             }
             val draft = game.toDraft(zone)
+            _state.update { it.copy(today = today()) }
             val opened = _state.updateAndGet { s ->
                 if (s.editing != null) s else s.copy(editing = EditSession(draft, original = draft))
             }
@@ -246,9 +263,14 @@ class HistoryViewModel(
         _state.value.editing?.let { SavedEdit.writeTo(savedStateHandle, it.draft) }
     }
 
+    /** The page or the date picker is about to use "today": take it fresh (see [today]). */
+    override fun refreshToday() = _state.update { it.copy(today = today()) }
+
     /** A new day. A day after today is refused (the picker doesn't offer one either). */
     override fun setDate(date: LocalDate) {
-        if (date.isAfter(_state.value.today)) return
+        val today = today()
+        _state.update { it.copy(today = today) }
+        if (date.isAfter(today)) return
         edit { it.withDate(date) }
     }
 
@@ -300,7 +322,9 @@ class HistoryViewModel(
         val current = _state.value
         val session = current.editing ?: return
         if (current.busy || !session.changed) return
-        if (session.draft.problem(current.today) != null) return
+        val today = today()
+        _state.update { it.copy(today = today) }
+        if (session.draft.problem(today) != null) return
         val edit = session.draft.toEdit(zone)
         _state.update { it.copy(busy = true) }
         viewModelScope.launch {

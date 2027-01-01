@@ -44,7 +44,7 @@ class GameDraftTest {
     @Test
     fun `a game whose score is its goal tally opens with Adjust score off`() {
         val opened = stored(2, 1, Outcome.A_WINS, mapOf("ottoline" to 2, "zephyra" to 1)).toDraft(zone)
-        assertEquals(draft.copy(goals = draft.goals + ("bramwell" to 0)), opened)
+        assertEquals(draft.copy(goals = draft.goals + ("bramwell" to 0), playedAt = opened.playedAt), opened)
     }
 
     @Test
@@ -162,5 +162,67 @@ class GameDraftTest {
     @Test
     fun `typing is ignored while Adjust score is off`() {
         assertSame(draft, draft.withTypedScore(Team.A, "9"))
+    }
+
+    // ---- a stored moment that isn't local noon ----
+
+    private val earlyMorning = LocalDate.of(2026, 11, 14).toPlayedAt(zone) - 5 * 3_600_000L
+
+    @Test
+    fun `an edit that keeps the day keeps the stored moment, even if it wasn't noon`() {
+        val opened = stored(2, 1, Outcome.A_WINS, mapOf("ottoline" to 2, "zephyra" to 1))
+            .copy(playedAt = earlyMorning).toDraft(zone)
+        assertEquals(earlyMorning, opened.withGoalChange("bramwell", +1).toEdit(zone).playedAt)
+    }
+
+    @Test
+    fun `changing the day stores local noon of the new day`() {
+        val opened = stored(2, 1, Outcome.A_WINS, mapOf("ottoline" to 2, "zephyra" to 1))
+            .copy(playedAt = earlyMorning).toDraft(zone)
+        val newDay = LocalDate.of(2026, 11, 10)
+        assertEquals(newDay.toPlayedAt(zone), opened.withDate(newDay).toEdit(zone).playedAt)
+    }
+
+    // ---- a stored winner that disagrees with the stored score ----
+
+    private val noScore = stored(0, 0, Outcome.A_WINS, emptyMap()).toDraft(zone)
+
+    @Test
+    fun `a game whose winner disagrees with its score keeps the winner through unrelated edits`() {
+        assertEquals(Outcome.A_WINS, noScore.result.winner)
+        assertEquals(Outcome.A_WINS, noScore.moved("bramwell").toEdit(zone).outcome)
+        assertEquals(Outcome.A_WINS, noScore.withDate(LocalDate.of(2026, 11, 10)).toEdit(zone).outcome)
+        assertEquals(Outcome.A_WINS, noScore.added("kazimir", Team.B).toEdit(zone).outcome)
+    }
+
+    @Test
+    fun `changing a goal or a score re-derives the winner`() {
+        // The stored 0 – 0 is typed in (adjusted), so a goal change drops the kept winner and the score says draw.
+        assertEquals(Outcome.DRAW, noScore.withGoalChange("zephyra", +1).result.winner)
+        assertEquals(Outcome.DRAW, noScore.withTypedScore(Team.A, "1").withTypedScore(Team.B, "1").result.winner)
+        assertEquals(Outcome.DRAW, noScore.adjustToggled().result.winner)
+    }
+
+    @Test
+    fun `moving a scorer changes the score, so the kept winner goes`() {
+        val scored = stored(2, 1, Outcome.B_WINS, mapOf("ottoline" to 2, "zephyra" to 1)).toDraft(zone)
+        assertEquals(Outcome.B_WINS, scored.result.winner)
+        assertEquals(Outcome.B_WINS, scored.withDate(today).result.winner)
+        assertEquals(Outcome.B_WINS, scored.moved("ottoline").result.winner) // 0 – 3 follows the score
+        assertEquals(Outcome.A_WINS, scored.withGoalChange("ottoline", +1).result.winner)
+    }
+
+    @Test
+    fun `an agreeing game keeps nothing`() {
+        assertNull(draft.keptWinner)
+        assertNull(noScore.withGoalChange("ottoline", +1).keptWinner)
+    }
+
+    @Test
+    fun `the kept winner and stored moment survive the saved-state round trip`() {
+        val handle = androidx.lifecycle.SavedStateHandle()
+        val opened = noScore.copy(playedAt = earlyMorning)
+        SavedEdit.writeTo(handle, opened)
+        assertEquals(opened, SavedEdit.readFrom(handle))
     }
 }

@@ -49,6 +49,7 @@
     <string name="history_notice_deleted">Game deleted. Ratings recalculated.</string>
     <string name="history_notice_save_failed">Couldn\'t save the game. Please try again.</string>
     <string name="history_notice_delete_failed">Couldn\'t delete the game. Please try again.</string>
+    <string name="history_notice_player_gone">A player you added has since been deleted, so they were taken out of this game.</string>
     <string name="history_notice_game_gone">That game no longer exists.</string>
     <string name="history_notice_load_failed">Couldn\'t load the games. Please try again.</string>
 </resources>

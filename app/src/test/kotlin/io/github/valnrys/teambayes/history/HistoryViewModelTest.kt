@@ -356,4 +356,101 @@ class HistoryViewModelTest {
         vm.noticeShown()
         assertNull(vm.ui.notice)
     }
+
+    // ---- review fixes ----
+
+    /** A clock a test can move forward. */
+    private class MovableClock(var now: Instant, private val zone: ZoneId) : Clock() {
+        override fun getZone(): ZoneId = zone
+        override fun withZone(zone: ZoneId): Clock = MovableClock(now, zone)
+        override fun instant(): Instant = now
+    }
+
+    @Test
+    fun `today moves on when the app stays open past midnight`() {
+        val moving = MovableClock(Instant.parse("2026-11-17T20:00:00Z"), zone)
+        val vm = HistoryViewModel(playerRepo, games, SavedStateHandle(), moving)
+        vm.openEdit("new")
+        moving.now = Instant.parse("2026-11-18T08:00:00Z") // the next morning
+        vm.refreshToday()
+        assertEquals(LocalDate.of(2026, 11, 18), vm.ui.today)
+        vm.setDate(LocalDate.of(2026, 11, 18))
+        assertEquals(LocalDate.of(2026, 11, 18), vm.ui.editing!!.draft.date)
+        vm.save()
+        assertEquals(day(18), games.updatedFinals.single().playedAt)
+    }
+
+    @Test
+    fun `save uses today as of the save, not as of when the screen opened`() {
+        val moving = MovableClock(Instant.parse("2026-11-17T20:00:00Z"), zone)
+        val vm = HistoryViewModel(playerRepo, games, SavedStateHandle(), moving)
+        vm.openEdit("new")
+        vm.setDate(LocalDate.of(2026, 11, 17))
+        moving.now = Instant.parse("2026-11-18T01:00:00Z")
+        vm.save()
+        assertEquals(1, games.updatedFinals.size)
+        assertEquals(LocalDate.of(2026, 11, 18), vm.ui.today)
+    }
+
+    @Test
+    fun `a game saved at another time of day keeps its place when only a goal changes`() {
+        val early = day(14) - 5 * 3_600_000L
+        val repo = InMemoryGameRepository(listOf(game("early", early)))
+        val vm = HistoryViewModel(playerRepo, repo, SavedStateHandle(), clock)
+        vm.openEdit("early")
+        vm.changeGoals("b", +1)
+        vm.save()
+        assertEquals(early, repo.updatedFinals.single().playedAt)
+    }
+
+    @Test
+    fun `a game with a winner but no score keeps its winner through an unrelated edit`() {
+        val imported = game("imp", day(14)).copy(
+            outcome = Outcome.B_WINS, scoreA = 0, scoreB = 0,
+            teamA = listOf(PlayerGoals("o", 0), PlayerGoals("b", 0)), teamB = listOf(PlayerGoals("z", 0)),
+        )
+        val repo = InMemoryGameRepository(listOf(imported))
+        val saved = SavedStateHandle()
+        val vm = HistoryViewModel(playerRepo, repo, saved, clock)
+        vm.openEdit("imp")
+        assertEquals(Outcome.B_WINS, vm.ui.editing!!.draft.result.winner) // what will be saved is what's shown
+        vm.movePlayer("b")
+
+        val restored = HistoryViewModel(playerRepo, repo, saved, clock) // after a restart
+        assertEquals(Outcome.B_WINS, restored.ui.editing!!.draft.result.winner)
+        restored.save()
+        val edit = repo.updatedFinals.single()
+        assertEquals(Outcome.B_WINS, edit.outcome)
+        assertEquals(0 to 0, edit.scoreA to edit.scoreB)
+    }
+
+    @Test
+    fun `back on a just-restored edit still asks before discarding`() {
+        val session = EditSession(GameDraft("new", LocalDate.of(2026, 11, 14), listOf("o"), listOf("z")), original = null)
+        assertTrue(session.changed)
+    }
+
+    @Test
+    fun `a restored edit asks before discarding even though nothing differs yet`() {
+        val first = viewModel()
+        first.openEdit("new")
+        val second = viewModel(handle)
+        assertFalse(second.ui.editing!!.changed) // storage has loaded and it matches
+    }
+
+    @Test
+    fun `a player deleted while being added to an edit is dropped with a notice`() {
+        val playerFlow = InMemoryPlayerRepository(players, games = games)
+        val vm = HistoryViewModel(playerFlow, games, SavedStateHandle(), clock)
+        vm.openEdit("new")
+        vm.startAdding(Team.B)
+        vm.addPlayer("k")
+        assertTrue("k" in vm.ui.editing!!.draft.teamB)
+        kotlinx.coroutines.runBlocking { playerFlow.deletePlayer("k") }
+        assertFalse("k" in vm.ui.editing!!.draft.everyone)
+        assertEquals(R.string.history_notice_player_gone, vm.ui.notice)
+        assertFalse(vm.ui.editing!!.changed)
+        vm.save()
+        assertTrue(games.updatedFinals.isEmpty()) // nothing differs from the stored game now
+    }
 }

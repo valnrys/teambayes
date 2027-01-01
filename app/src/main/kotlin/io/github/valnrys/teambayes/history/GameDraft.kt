@@ -11,6 +11,8 @@ import io.github.valnrys.teambayes.matchday.MatchResult
 import io.github.valnrys.teambayes.matchday.canFinalise
 import io.github.valnrys.teambayes.matchday.deriveResult
 import io.github.valnrys.teambayes.matchday.sumGoals
+import io.github.valnrys.teambayes.matchday.winnerFromScores
+import io.github.valnrys.teambayes.engine.Outcome
 import io.github.valnrys.teambayes.matchday.toPlayedAt
 import java.time.Instant
 import java.time.LocalDate
@@ -39,6 +41,12 @@ import java.time.ZoneId
  * @property adjusted "Adjust score" is on: [typedA] and [typedB] are the score, not the goal tally.
  * @property typedA the Bibs' score box as typed (kept as text so a cleared box stays blank).
  * @property typedB the Non-bibs' score box as typed.
+ * @property playedAt the game's stored moment, kept so that an edit which doesn't change the
+ *   day doesn't move the game in replay order (see [toEdit]).
+ * @property keptWinner a stored winner that disagrees with the stored score (an imported
+ *   game with a winner but no score, say). It's carried through unrelated edits so they
+ *   can't quietly change who won; the first change to a goal or a score drops it and the
+ *   winner follows the score as usual.
  */
 data class GameDraft(
     val gameId: String,
@@ -49,12 +57,17 @@ data class GameDraft(
     val adjusted: Boolean = false,
     val typedA: String = "",
     val typedB: String = "",
+    val playedAt: Long? = null,
+    val keptWinner: Outcome? = null,
 ) {
     /** Everyone in the game, Bibs first. */
     val everyone: List<String> get() = teamA + teamB
 
     /** The score and winner in effect (see [deriveResult]). */
-    val result: MatchResult get() = deriveResult(goals, teamA, teamB, adjusted, typedA, typedB)
+    val result: MatchResult
+        get() = deriveResult(goals, teamA, teamB, adjusted, typedA, typedB).let { derived ->
+            if (keptWinner == null) derived else derived.copy(winner = keptWinner)
+        }
 }
 
 /** Why a draft can't be saved yet. Each is shown as plain words under the form. */
@@ -90,6 +103,8 @@ fun FinalGame.toDraft(zone: ZoneId): GameDraft {
         adjusted = adjusted,
         typedA = if (adjusted) scoreA.toString() else "",
         typedB = if (adjusted) scoreB.toString() else "",
+        playedAt = playedAt,
+        keptWinner = outcome.takeIf { it != winnerFromScores(scoreA, scoreB) },
     )
 }
 
@@ -102,12 +117,19 @@ fun GameDraft.problem(today: LocalDate): EditProblem? = when {
     else -> null
 }
 
-/** The change to hand to storage. Call only when [problem] is `null`. */
+/**
+ * The change to hand to storage. Call only when [problem] is `null`.
+ *
+ * The stored moment is kept unless the day was changed: a game that wasn't saved at local
+ * noon (the phone changed time zone, or it was imported) would otherwise move in replay
+ * order, and shift everyone's ratings, just because a goal was corrected.
+ */
 fun GameDraft.toEdit(zone: ZoneId): FinalGameEdit {
     val result = result
     return FinalGameEdit(
         id = gameId,
-        playedAt = date.toPlayedAt(zone),
+        playedAt = playedAt.takeIf { it != null && date == Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
+            ?: date.toPlayedAt(zone),
         teamA = teamA.map { PlayerGoals(it, goalsOf(it)) },
         teamB = teamB.map { PlayerGoals(it, goalsOf(it)) },
         scoreA = result.scoreA,
@@ -131,15 +153,15 @@ fun GameDraft.withDate(date: LocalDate) = copy(date = date)
 
 /** [playerId] changes sides. A stranger leaves the draft as it was. */
 fun GameDraft.moved(playerId: String): GameDraft = when (playerId) {
-    in teamA -> copy(teamA = teamA - playerId, teamB = teamB + playerId)
-    in teamB -> copy(teamB = teamB - playerId, teamA = teamA + playerId)
+    in teamA -> copy(teamA = teamA - playerId, teamB = teamB + playerId).scoreChecked(this)
+    in teamB -> copy(teamB = teamB - playerId, teamA = teamA + playerId).scoreChecked(this)
     else -> this
 }
 
 /** [playerId] leaves the game, taking their goals with them. */
 fun GameDraft.removed(playerId: String): GameDraft =
     if (sideOf(playerId) == null) this
-    else copy(teamA = teamA - playerId, teamB = teamB - playerId, goals = goals - playerId)
+    else copy(teamA = teamA - playerId, teamB = teamB - playerId, goals = goals - playerId).scoreChecked(this)
 
 /** [playerId] joins [team]. Someone already in the game stays where they are. */
 fun GameDraft.added(playerId: String, team: Team): GameDraft = when {
@@ -152,7 +174,7 @@ fun GameDraft.added(playerId: String, team: Team): GameDraft = when {
 fun GameDraft.withGoalChange(playerId: String, change: Int): GameDraft {
     if (sideOf(playerId) == null) return this
     val updated = (goalsOf(playerId) + change).coerceAtLeast(0)
-    return if (updated == goalsOf(playerId)) this else copy(goals = goals + (playerId to updated))
+    return if (updated == goalsOf(playerId)) this else copy(goals = goals + (playerId to updated), keptWinner = null)
 }
 
 /**
@@ -160,10 +182,10 @@ fun GameDraft.withGoalChange(playerId: String, change: Int): GameDraft {
  * score people were just looking at; turning it off goes back to the tally.
  */
 fun GameDraft.adjustToggled(): GameDraft =
-    if (adjusted) copy(adjusted = false, typedA = "", typedB = "")
+    if (adjusted) copy(adjusted = false, typedA = "", typedB = "", keptWinner = null)
     else {
         val tally = deriveResult(goals, teamA, teamB)
-        copy(adjusted = true, typedA = tally.scoreA.toString(), typedB = tally.scoreB.toString())
+        copy(adjusted = true, typedA = tally.scoreA.toString(), typedB = tally.scoreB.toString(), keptWinner = null)
     }
 
 /**
@@ -173,5 +195,14 @@ fun GameDraft.adjustToggled(): GameDraft =
 fun GameDraft.withTypedScore(team: Team, text: String): GameDraft {
     if (!adjusted) return this
     val digits = text.filter { it in '0'..'9' }.take(MAX_SCORE_DIGITS)
-    return if (team == Team.A) copy(typedA = digits) else copy(typedB = digits)
+    val typed = if (team == Team.A) typedA else typedB
+    if (digits == typed) return this
+    return if (team == Team.A) copy(typedA = digits, keptWinner = null) else copy(typedB = digits, keptWinner = null)
+}
+
+/** The draft after a change to the line-ups, dropping [GameDraft.keptWinner] if the score moved. */
+internal fun GameDraft.scoreChecked(before: GameDraft): GameDraft {
+    val a = before.result
+    val b = result
+    return if (a.scoreA == b.scoreA && a.scoreB == b.scoreB) this else copy(keptWinner = null)
 }

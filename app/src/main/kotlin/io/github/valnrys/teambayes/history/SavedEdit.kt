@@ -1,6 +1,7 @@
 package io.github.valnrys.teambayes.history
 
 import androidx.lifecycle.SavedStateHandle
+import io.github.valnrys.teambayes.engine.Outcome
 import java.time.LocalDate
 
 /**
@@ -24,6 +25,8 @@ internal object SavedEdit {
     private const val KEY_ADJUSTED = "history.adjusted"
     private const val KEY_TYPED_A = "history.typedA"
     private const val KEY_TYPED_B = "history.typedB"
+    private const val KEY_PLAYED_AT = "history.playedAt"
+    private const val KEY_KEPT_WINNER = "history.keptWinner"
 
     /** Writes every part of [draft], replacing what was there. */
     fun writeTo(handle: SavedStateHandle, draft: GameDraft) {
@@ -36,6 +39,8 @@ internal object SavedEdit {
         handle[KEY_ADJUSTED] = draft.adjusted
         handle[KEY_TYPED_A] = draft.typedA
         handle[KEY_TYPED_B] = draft.typedB
+        handle[KEY_PLAYED_AT] = draft.playedAt
+        handle[KEY_KEPT_WINNER] = draft.keptWinner?.name
     }
 
     /** The draft saved in [handle], or `null` if no edit was open or anything is missing. */
@@ -53,6 +58,8 @@ internal object SavedEdit {
             adjusted = handle.get<Boolean>(KEY_ADJUSTED) ?: false,
             typedA = handle.get<String>(KEY_TYPED_A).orEmpty(),
             typedB = handle.get<String>(KEY_TYPED_B).orEmpty(),
+            playedAt = handle.get<Long>(KEY_PLAYED_AT),
+            keptWinner = handle.get<String>(KEY_KEPT_WINNER)?.let { name -> Outcome.entries.firstOrNull { it.name == name } },
         )
     }
 }
