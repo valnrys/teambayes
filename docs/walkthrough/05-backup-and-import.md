@@ -220,10 +220,11 @@ a year. The reader refuses a game dated more than a day after the file's own
 phone whose clock had been put back, or that had restored a file from a phone with a
 fast clock, would refuse to back up data it had just accepted. So the stamp is never
 earlier than the data, and dates can't stop an export. That matters beyond the file you
-save: the safety copy is itself a backup, so one that failed this way would leave the
-phone unable to keep a copy, and so unable to restore anything else. The price is that a
-file's date can be later than the real time; it's the data's own latest time, which is
-the honest limit.
+save: the safety copy is itself a backup, so one that failed this way couldn't be kept,
+and every restore would fall back to "Can't keep a copy of what's on this phone, so this
+restore can't be undone. Replace anyway?" (titled "Replace everything on this phone?"),
+with no undo. The price is that a file's date can be later than the real time; it's the
+data's own latest time, which is the honest limit.
 
 ---
 
@@ -481,16 +482,15 @@ file contents and names are never logged.
    left there ("Couldn't save the backup file, and the file you chose may hold part of
    one. Delete it, then try again. Nothing on this phone was changed."). A file this app
    never opened is never deleted or blamed, because it might be an older backup the
-   organiser chose to save over. That covers a file that couldn't be opened, and the
-   re-check after Android closed the app with the picker open. Those say "Couldn't save
-   the backup file. If an empty file was left where you chose, delete it. Nothing on
-   this phone was changed." (`SaveNotOpened`). Normally the bytes prepared before the
-   picker opened are reused. Only if Android closed the app while the picker was open,
-   so the prepared file is gone, is the phone's data read and checked again. Only if
-   that read *throws* is it `SaveNotOpened`; if it works but a restore would now refuse
-   the data, the outcome is `CantBackUp` with `fileLeft = true`: "Couldn't back up: a
-   restore would refuse the file. …(the reason) If an empty file was left where you
-   chose, delete it. Nothing on this phone was changed."
+   organiser chose to save over. Normally the bytes prepared before the picker opened
+   are reused. Only if Android closed the app while the picker was open, so the prepared
+   file is gone, is the phone's data read and checked again. Then there are two
+   outcomes. A file that couldn't be opened, or a re-read that throws, is
+   `SaveNotOpened`: "Couldn't save the backup file. If an empty file was left where you
+   chose, delete it. Nothing on this phone was changed." A re-read that works but finds
+   data a restore would now refuse is `CantBackUp` with `fileLeft = true`: "Couldn't
+   back up: a restore would refuse the file. …(the reason) If an empty file was left
+   where you chose, delete it. Nothing on this phone was changed."
 
 ### Restore
 
@@ -619,7 +619,7 @@ library.
 - [`BackupEntry.kt:78-104`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupEntry.kt#L78-L104) `BackupEntryRow` is the row at the bottom of the Players
   list: "Back up & restore", with "Save your players and games to a file, or put them
   back from one."
-- [`AppShell.kt:185-226`](../../app/src/main/kotlin/io/github/valnrys/teambayes/AppShell.kt#L185-L226) In `AppShell`, the Players tab shows either its list or this
+- [`AppShell.kt:185-227`](../../app/src/main/kotlin/io/github/valnrys/teambayes/AppShell.kt#L185-L227) In `AppShell`, the Players tab shows either its list or this
   page, each inside its own `SaveableStateProvider` slot, "players" and "backup"
   (Compose keeps each slot's remembered state while another is showing). The list's
   scroll position is kept while the page is open, and so is the page's own remembered
