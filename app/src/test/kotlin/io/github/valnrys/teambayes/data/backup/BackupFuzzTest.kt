@@ -3,6 +3,7 @@ package io.github.valnrys.teambayes.data.backup
 import io.github.valnrys.teambayes.data.Snapshot
 import io.github.valnrys.teambayes.data.normaliseName
 import io.github.valnrys.teambayes.data.replayOrder
+import io.github.valnrys.teambayes.engine.Outcome
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -113,7 +114,12 @@ class BackupFuzzTest {
             assertTrue((g.teamA + g.teamB).all { it.goals in 0..99 })
             assertEquals(g.teamA.sortedBy { it.playerId }, g.teamA)
             assertEquals(g.teamB.sortedBy { it.playerId }, g.teamB)
-            g.score?.let { assertTrue(it.a in 0..99 && it.b in 0..99) }
+            g.score?.let {
+                assertTrue(it.a in 0..99 && it.b in 0..99)
+                // A score agrees with the winner.
+                val says = if (it.a > it.b) Outcome.A_WINS else if (it.b > it.a) Outcome.B_WINS else Outcome.DRAW
+                assertEquals(says, g.outcome)
+            }
         }
     }
 }
