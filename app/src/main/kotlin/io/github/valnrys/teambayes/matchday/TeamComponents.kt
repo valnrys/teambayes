@@ -330,10 +330,13 @@ internal fun ButtonRow(weights: List<Float>? = null, content: @Composable () -> 
         val spacing = BUTTON_ROW_SPACING.roundToPx()
         val width = constraints.maxWidth
         val count = measurables.size.coerceAtLeast(1)
-        val shareOf = weights?.takeIf { it.size == measurables.size }.orEmpty().ifEmpty { List(count) { 1f } }
+        // Weights count only if there's one per button and each is a real, positive number.
+        val shareOf = weights?.takeIf { w -> w.size == measurables.size && w.all { it.isFinite() && it > 0f } }
+            ?: List(count) { 1f }
         val total = shareOf.sum()
-        val room = width - spacing * (count - 1)
-        val shares = shareOf.map { (room * it / total).toInt() }
+        val room = (width - spacing * (count - 1)).coerceAtLeast(0)
+        // Each share rounds down; the last button takes what's left, so no gap at the end.
+        val shares = shareOf.dropLast(1).map { (room * it / total).toInt() }.let { it + (room - it.sum()) }
         val sideBySide = measurables.withIndex().all { (i, m) -> m.maxIntrinsicWidth(constraints.maxHeight) <= shares[i] }
         if (sideBySide) {
             val placeables = measurables.mapIndexed { i, m -> m.measure(Constraints.fixedWidth(shares[i])) }

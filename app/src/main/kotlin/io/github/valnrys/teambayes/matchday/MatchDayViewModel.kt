@@ -42,15 +42,17 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -405,7 +407,6 @@ class MatchDayViewModel(
             val resultStep = flow { emit(restored?.let { readResultStep(it) }) }
                 .keepWatching { _, _ -> _state.update { it.copy(failed = true) } }
                 .first()
-            var firstLoad = true
             ratingsRepository.roster.map { roster ->
                 awaitingStorage.keys.removeAll(roster.map { it.stored.id }.toSet())
                 takenNames = (roster.map { it.stored.name } + awaitingStorage.values.map { it.name })
@@ -424,9 +425,6 @@ class MatchDayViewModel(
                     cancelGenerating()
                 }
                 showPlayers(players, resultStep)
-                // A restored done step was read a moment ago; the game may have changed since.
-                if (firstLoad && resultStep is ResultStep.Done) reconcileFinished()
-                firstLoad = false
             }
         }
         viewModelScope.launch {
@@ -439,9 +437,17 @@ class MatchDayViewModel(
                 }
             }
         }
-        // The game on the done step can be edited or deleted on the History tab.
+        // The game on the done step can be edited or deleted on the History tab. One
+        // pipeline, re-run whenever the done step's game changes (entering or leaving the
+        // step) or the final games do; a newer run cancels an older one still working, so
+        // an out-of-date result can't land last. A failed read is tried again.
         viewModelScope.launch {
-            gameRepository.finalGames.keepWatching { _, _ -> }.collectLatest(::refreshFinished)
+            val doneGameId = state.map { it.finished?.gameId?.takeIf { _ -> it.step == Step.DONE } }.distinctUntilChanged()
+            @OptIn(ExperimentalCoroutinesApi::class) // mapLatest
+            combine(doneGameId, gameRepository.finalGames) { id, _ -> id }
+                .mapLatest { id -> id?.let { readFinished(it) } }
+                .keepWatching { _, _ -> }
+                .collect { read -> if (read != null) showFinished(read) }
         }
         // Mirror the state into the saved-state bundle. Only once loaded, so the empty
         // placeholder never overwrites a match day waiting to be restored.
@@ -1050,29 +1056,22 @@ class MatchDayViewModel(
                     finished = FinishedGame(gameId, shown, movementsFrom(changes, it.namesById)),
                 )
             }
-            // History may have edited or deleted the game while the movement was worked
-            // out; the watcher below ignores changes until the done step shows.
-            reconcileFinished()
+            // If History changed the game while the movement was worked out, entering the
+            // done step sets off the watcher in init, which reads it again.
         }
     }
 
+    /** Game [gameId] as storage holds it now (`null` if deleted), with what it did to each player's rating. */
+    private class FinishedRead(val gameId: String, val game: FinalGame?, val changes: Map<String, Pair<Rating, Rating>>)
+
     /**
-     * Keeps the done step true to storage while it shows. The History tab can edit the
-     * game just finished (its score, winner or line-ups) or an earlier one (which moves
-     * this game's Skill changes too), or delete it. So whenever the final games change,
-     * the result and the movement are read again. If the game has been deleted, there's
-     * nothing left to show: match day starts afresh, with a notice saying why.
+     * Reads the done step's game afresh. The History tab can edit the game just finished
+     * (its score, winner or line-ups) or an earlier one (which moves this game's Skill
+     * changes too), or delete it. The game is read directly rather than taken from the
+     * list that triggered this, which can be a moment behind a game just finalised.
      */
-    private suspend fun refreshFinished(games: List<FinalGame>) {
-        val shown = _state.value.takeIf { it.step == Step.DONE }?.finished ?: return
-        val game = games.firstOrNull { it.id == shown.gameId }
-        if (game == null) {
-            _state.update {
-                if (it.step != Step.DONE || it.finished?.gameId != shown.gameId) it
-                else it.freshRoster().copy(notice = Notice(R.string.notice_finished_game_deleted))
-            }
-            return
-        }
+    private suspend fun readFinished(gameId: String): FinishedRead {
+        val game = gameRepository.getFinalGame(gameId) ?: return FinishedRead(gameId, null, emptyMap())
         val changes = try {
             ratingsRepository.ratingChange(game.id)
         } catch (e: CancellationException) {
@@ -1081,32 +1080,25 @@ class MatchDayViewModel(
             // The result is still right; the screen says the movement isn't available.
             emptyMap()
         }
-        _state.update {
-            if (it.step != Step.DONE || it.finished?.gameId != game.id) {
-                it // The organiser has moved on meanwhile.
-            } else {
-                val result = MatchResult(game.scoreA, game.scoreB, game.outcome)
-                it.copy(finished = FinishedGame(game.id, result, movementsFrom(changes, it.namesById)))
-            }
-        }
+        return FinishedRead(gameId, game, changes)
     }
 
     /**
-     * Brings the done step up to date with storage as it is now. Called whenever the done
-     * step is entered: the game may have been edited or deleted on History just before,
-     * when [refreshFinished] was still ignoring changes. A failed read is left to the
-     * watcher, which tries again.
+     * Shows [read] on the done step, if that game is still the one showing. A deleted game
+     * leaves nothing to show: match day starts afresh, with a notice saying why.
      */
-    private fun reconcileFinished() {
-        viewModelScope.launch {
-            val games = try {
-                gameRepository.finalGames.first()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                return@launch
-            }
-            refreshFinished(games)
+    private fun showFinished(read: FinishedRead) = _state.update {
+        val game = read.game
+        when {
+            it.step != Step.DONE || it.finished?.gameId != read.gameId -> it // moved on meanwhile
+            game == null -> it.freshRoster().copy(notice = Notice(R.string.notice_finished_game_deleted))
+            else -> it.copy(
+                finished = FinishedGame(
+                    game.id,
+                    MatchResult(game.scoreA, game.scoreB, game.outcome),
+                    movementsFrom(read.changes, it.namesById),
+                ),
+            )
         }
     }
 

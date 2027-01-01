@@ -161,7 +161,7 @@ fun MatchDayScreen(
         if (state.loading) {
             // Still nothing to show: if reading is failing, say so rather than stay blank.
             if (state.failed) {
-                Box(Modifier.padding(innerPadding).padding(16.dp)) { ProblemText(R.string.notice_load_failed) }
+                Box(Modifier.padding(innerPadding).padding(16.dp)) { ProblemText(R.string.match_day_load_failed) }
             }
             return@Scaffold
         }

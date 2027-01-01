@@ -63,15 +63,17 @@ fun NoticeEffect(
     val activity = LocalActivity.current
     LaunchedEffect(notice) {
         if (notice == null || text == null) return@LaunchedEffect
+        var finished = false
         try {
             val result = host.showSnackbar(
                 message = text,
                 actionLabel = actionLabel,
                 duration = if (actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short,
             )
+            finished = true // shown in full, swiped away or acted on: done, whatever happens next
             if (result == SnackbarResult.ActionPerformed) onAction(notice)
         } finally {
-            if (activity?.isChangingConfigurations != true) onShown(notice.id)
+            if (finished || activity?.isChangingConfigurations != true) onShown(notice.id)
         }
     }
 }

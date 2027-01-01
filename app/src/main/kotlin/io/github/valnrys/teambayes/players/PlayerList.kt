@@ -114,13 +114,15 @@ internal fun PlayerList(state: PlayersUiState, actions: PlayersActions, contentP
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        items(visible, key = { it.id }) { player ->
-            PlayerRow(player, state, actions)
-        }
+        // Above the rows, so it's seen (and read by TalkBack) with a full squad below.
         // A failed read isn't "no players": say what's wrong instead, until a read works.
         if (state.failed) {
             item(key = "failed") { ProblemText(R.string.players_load_failed) }
-        } else if (visible.isEmpty()) {
+        }
+        items(visible, key = { it.id }) { player ->
+            PlayerRow(player, state, actions)
+        }
+        if (!state.failed && visible.isEmpty()) {
             item(key = "empty") { HintText(stringResource(R.string.players_none_found)) }
         }
         item(key = "new-player") { NewPlayerSection(state, actions) }

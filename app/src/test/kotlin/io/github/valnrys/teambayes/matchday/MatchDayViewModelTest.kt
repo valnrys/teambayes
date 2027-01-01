@@ -1194,6 +1194,35 @@ class MatchDayViewModelTest {
     }
 
     @Test
+    fun done_aNewerEditWinsOverAnOlderRefreshStillWorking() = runTest(mainDispatcher) {
+        val slow = StandardTestDispatcher(scheduler)
+        val vm = newViewModel(ratingsDispatcher = slow)
+        advanceUntilIdle()
+        vm.toRecording()
+        advanceUntilIdle()
+        vm.changeGoals(nonBib, +1)
+        advanceUntilIdle()
+        vm.finalise()
+        advanceUntilIdle()
+        assertEquals(Step.DONE, vm.now.step)
+        val gameId = vm.now.finished!!.gameId
+
+        editToBibsWin(gameId) // 2–1: its refresh now waits on the Skill changes…
+        val stored = gameRepository.finalGames.value.single { it.id == gameId }
+        gameRepository.updateFinalGame( // …when a second edit makes it 1–1
+            stored.toEdit().copy(
+                teamA = stored.teamA.mapIndexed { i, p -> p.copy(goals = if (i == 0) 1 else 0) },
+                scoreA = 1,
+                scoreB = 1,
+                outcome = Outcome.DRAW,
+            ),
+        )
+        advanceUntilIdle()
+
+        assertEquals(MatchResult(1, 1, Outcome.DRAW), vm.now.finished!!.result)
+    }
+
+    @Test
     fun done_showsAnEditedResultEvenIfTheMovementCantBeWorkedOut() = runTest(mainDispatcher) {
         var ratingsFail = false
         val ratingsGames = object : GameRepository by gameRepository {

@@ -37,6 +37,7 @@ import io.github.valnrys.teambayes.data.skillOf
 import io.github.valnrys.teambayes.matchday.Badge
 import io.github.valnrys.teambayes.matchday.HintText
 import io.github.valnrys.teambayes.matchday.MinTouchTarget
+import io.github.valnrys.teambayes.matchday.ProblemText
 import io.github.valnrys.teambayes.matchday.StepHeading
 import io.github.valnrys.teambayes.ui.theme.SectionLabel
 import io.github.valnrys.teambayes.ui.theme.TeamBayesShapes
@@ -83,9 +84,11 @@ internal fun PlayerDetailPage(
         TextButton(onClick = onBack, modifier = Modifier.heightIn(min = MinTouchTarget)) {
             Text(backLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        // Reading storage keeps failing: say so, rather than "Loading…" for ever.
+        if (state.failed) ProblemText(R.string.players_load_failed)
         if (detail == null) {
             // Loading; the player is known to exist (otherwise the ViewModel would have left).
-            HintText(stringResource(R.string.players_detail_loading))
+            if (!state.failed) HintText(stringResource(R.string.players_detail_loading))
             return@Column
         }
         val standing = detail.standing

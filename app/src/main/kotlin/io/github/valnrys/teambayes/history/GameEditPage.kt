@@ -107,6 +107,8 @@ internal fun EditPage(state: HistoryUiState, session: EditSession, actions: Hist
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 StepHeading(stringResource(R.string.history_edit_heading))
+                // Reading storage keeps failing: names may show as unknown until it works.
+                if (state.failed) ProblemText(R.string.history_load_failed)
                 HintText(stringResource(R.string.history_recalc_note))
                 DateRow(draft.date, state.today, enabled = !state.busy, onOpen = actions::refreshToday, onDateChange = actions::setDate)
                 ResultLine(draft)
