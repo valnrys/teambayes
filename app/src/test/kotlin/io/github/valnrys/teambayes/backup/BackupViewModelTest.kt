@@ -255,22 +255,26 @@ class BackupViewModelTest {
         assertEquals(listOf("content://older"), documents.deleted)
     }
 
-    @Test fun backUp_afterTheAppWasClosed_aRefusalWhoseFileCantBeDeleted_saysAFileMayBeLeft() {
+    @Test fun backUp_afterTheAppWasClosed_aRefusal_leavesANeverOpenedOlderBackupAlone() {
         phoneHolds(overNinetyNineGoals())
-        documents.failDelete = true
+        documents.files["content://older"] = "an older backup".toByteArray()
         val vm = viewModel()
-        vm.backUpTo("content://out")
+        vm.backUpTo("content://older")
         val outcome = vm.state.value.outcome as BackupOutcome.CantBackUp
-        assertTrue(outcome.fileLeft)
+        assertTrue("The picker may have left an empty file", outcome.fileLeft)
         assertEquals(R.string.backup_cant_back_up_file_left, (outcome.sentence { "" } as Words.Text).id)
+        assertTrue(documents.deleted.isEmpty())
+        assertEquals("an older backup", String(documents.files.getValue("content://older")))
     }
 
-    @Test fun backUp_afterTheAppWasClosed_aFailedReadWhoseFileCantBeDeleted_saysAFileMayBeLeft() {
+    @Test fun backUp_afterTheAppWasClosed_aFailedRead_leavesANeverOpenedOlderBackupAlone() {
         backup.failSnapshot = true
-        documents.failDelete = true
+        documents.files["content://older"] = "an older backup".toByteArray()
         val vm = viewModel()
-        vm.backUpTo("content://out")
-        assertEquals(BackupOutcome.SaveFailedFileLeft, vm.state.value.outcome)
+        vm.backUpTo("content://older")
+        assertEquals(BackupOutcome.SaveNotOpened, vm.state.value.outcome)
+        assertTrue(documents.deleted.isEmpty())
+        assertEquals("an older backup", String(documents.files.getValue("content://older")))
     }
 
     @Test fun backUp_aFailedReadWhilePreparing_saysSo_andOpensNoPicker() {
@@ -309,7 +313,7 @@ class BackupViewModelTest {
     }
 
     /** The picker answered after Android closed the app, so the checked bytes are gone. */
-    @Test fun backUp_afterTheAppWasClosed_checksAgain_andDeletesThePickedFileIfRefused() {
+    @Test fun backUp_afterTheAppWasClosed_checksAgain_andWritesNothingIfRefused() {
         phoneHolds(overNinetyNineGoals())
         val vm = viewModel()
         vm.backUpTo("content://out")
@@ -318,7 +322,7 @@ class BackupViewModelTest {
         assertEquals(GameReason.BAD_GOALS, ((outcome as BackupOutcome.CantBackUp).problem as BackupProblem.BadGame).reason)
         assertTrue(outcome.isProblem)
         assertEquals(0, documents.writes)
-        assertEquals(listOf("content://out"), documents.deleted)
+        assertTrue("Never opened, so never deleted", documents.deleted.isEmpty())
         assertNull(vm.state.value.work)
     }
 
@@ -326,8 +330,9 @@ class BackupViewModelTest {
         backup.failSnapshot = true
         val vm = viewModel()
         vm.backUpTo("content://out")
-        assertEquals(BackupOutcome.SaveFailed, vm.state.value.outcome)
+        assertEquals(BackupOutcome.SaveNotOpened, vm.state.value.outcome)
         assertEquals(0, documents.writes)
+        assertTrue(documents.deleted.isEmpty())
     }
 
     @Test fun cancelledPickers_doNothing() {

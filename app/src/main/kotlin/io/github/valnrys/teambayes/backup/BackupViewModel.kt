@@ -68,17 +68,18 @@ sealed interface BackupOutcome {
     data object SaveFailedFileLeft : BackupOutcome
 
     /**
-     * The picked file couldn't be opened, so it was never written. The picker may have made
-     * an empty file there; an older backup chosen to be saved over is untouched. Nothing is
-     * deleted, since this app can't tell which.
+     * The picked file was never written: it couldn't be opened, or the phone's data couldn't
+     * be read first. The picker may have made an empty file there; an older backup chosen to
+     * be saved over is untouched. Nothing is deleted, since this app can't tell which.
      */
     data object SaveNotOpened : BackupOutcome
 
     /**
      * The phone's data would make a file that can't be restored, for this reason. This is
      * found before the file picker opens, so no file is made. Only if Android closed the
-     * app while the picker was open is it found after: then the picked file is deleted,
-     * and [fileLeft] says that failed, so an empty file may be left.
+     * app while the picker was open is it found after: then [fileLeft] is true, because the
+     * picker may have made an empty file, which is left alone (it might be an older backup
+     * chosen to be saved over, which was never touched).
      */
     data class CantBackUp(val problem: BackupProblem, val fileLeft: Boolean = false) : BackupOutcome
 
@@ -361,11 +362,12 @@ class BackupViewModel(
 
     /**
      * The save picker answered. Writes the backup [prepareBackUp] checked; if Android closed
-     * the app while the picker was open, that's gone, so it's made and checked again here
-     * (and the picked file deleted if it's refused).
+     * the app while the picker was open, that's gone, so it's made and checked again here.
      *
-     * If writing fails, the picked file (empty, or holding part of a backup) is deleted; if
-     * even that fails, the message says part of a backup may be left in it.
+     * A picked file is deleted only if this app opened it (which emptied it) and then the
+     * write failed; if even that fails, the message says part of a backup may be left in
+     * it. A file never opened, because it couldn't be or because the check found a problem
+     * first, is never deleted or blamed: it might be an older backup chosen to be saved over.
      */
     override fun backUpTo(document: String?) {
         picking = false
@@ -373,8 +375,17 @@ class BackupViewModel(
         prepared = null
         if (document == null || !start(BackupWork.SAVING)) return
         viewModelScope.launch {
-            val outcome = try {
-                val file = ready ?: withContext(io) { BackupCodec.export(backup.snapshot(), clock(), zone(), exportedBy) }
+            val file = ready ?: try {
+                withContext(io) { BackupCodec.export(backup.snapshot(), clock(), zone(), exportedBy) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // The phone's data couldn't be read. The picked file was never opened.
+                null
+            }
+            val outcome = if (file == null) {
+                BackupOutcome.SaveNotOpened
+            } else {
                 withContext(io) {
                     when (file) {
                         is ExportResult.Ready -> try {
@@ -390,14 +401,11 @@ class BackupViewModel(
                             // Opened (which emptied it), then the write failed part-way.
                             if (deleteQuietly(document)) BackupOutcome.SaveFailed else BackupOutcome.SaveFailedFileLeft
                         }
-                        is ExportResult.Refused -> BackupOutcome.CantBackUp(file.problem, fileLeft = !deleteQuietly(document))
+                        // Found only now (the check ran again after Android closed the app).
+                        // The picked file was never opened: leave it, whatever it is.
+                        is ExportResult.Refused -> BackupOutcome.CantBackUp(file.problem, fileLeft = true)
                     }
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // The phone's data couldn't be read: nothing was written, so drop the empty file.
-                if (withContext(io) { deleteQuietly(document) }) BackupOutcome.SaveFailed else BackupOutcome.SaveFailedFileLeft
             }
             _state.update { it.copy(work = null, outcome = outcome) }
         }

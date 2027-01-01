@@ -46,7 +46,7 @@
     <string name="backup_saved">Saved %1$s and %2$s.</string>
     <!-- %1$s is why, as the restore refusal says it: "Game 13 (14 May 2026) has a date that can't be read." -->
     <string name="backup_cant_back_up">Couldn\'t back up: a restore would refuse the file. %1$s No file was made, and nothing on this phone was changed.</string>
-    <string name="backup_cant_back_up_file_left">Couldn\'t back up: a restore would refuse the file. %1$s The file you chose may be left empty: delete it. Nothing on this phone was changed.</string>
+    <string name="backup_cant_back_up_file_left">Couldn\'t back up: a restore would refuse the file. %1$s If an empty file was left where you chose, delete it. Nothing on this phone was changed.</string>
     <string name="backup_save_failed">Couldn\'t save the backup file. Nothing on this phone was changed. Try again, or choose another place to save it.</string>
     <string name="backup_save_not_opened">Couldn\'t save the backup file. If an empty file was left where you chose, delete it. Nothing on this phone was changed.</string>
     <string name="backup_save_failed_file_left">Couldn\'t save the backup file, and the file you chose may hold part of one. Delete it, then try again. Nothing on this phone was changed.</string>
