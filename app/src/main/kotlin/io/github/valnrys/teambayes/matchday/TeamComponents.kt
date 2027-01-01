@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -45,6 +46,7 @@ import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 import io.github.valnrys.teambayes.R
@@ -309,18 +311,65 @@ internal fun MeterLine(meter: Meter?) {
 }
 
 /**
- * A row of buttons sharing the width equally, as in the original web version. Each button
- * takes [RowScope.weight] so long labels wrap instead of pushing the other off screen.
+ * Buttons side by side, sharing the width equally, as in the original web version; or,
+ * when any label wouldn't fit its share on one line (a narrow phone, large text, a long
+ * translation), one above the other at full width, in the same order. A label broken over
+ * two lines with its arrow alone on the second reads badly, and a stack costs only one
+ * button's height.
+ *
+ * The test is each button's natural one-line width against its share, so it needs no
+ * guess at font sizes.
+ *
+ * @param weights each button's share of the width, in order, when side by side: for
+ *   example `listOf(1f, 1.6f)` gives a long second label more room. Equal if `null`.
+ *   (A `Modifier.weight` on a button does nothing here: this isn't a Row.)
  */
 @Composable
-internal fun ButtonRow(content: @Composable RowScope.() -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        content = content,
-    )
+internal fun ButtonRow(weights: List<Float>? = null, content: @Composable () -> Unit) {
+    Layout(content = content, modifier = Modifier.fillMaxWidth()) { measurables, constraints ->
+        val spacing = BUTTON_ROW_SPACING.roundToPx()
+        val width = constraints.maxWidth
+        val count = measurables.size.coerceAtLeast(1)
+        // Weights count only if there's one per button and each is a real, positive number.
+        val shareOf = weights?.takeIf { w -> w.size == measurables.size && w.all { it.isFinite() && it > 0f } }
+            ?: List(count) { 1f }
+        val total = shareOf.sum()
+        val room = (width - spacing * (count - 1)).coerceAtLeast(0)
+        // Each share rounds down; the last button takes what's left, so no gap at the end.
+        val shares = shareOf.dropLast(1).map { (room * it / total).toInt() }.let { it + (room - it.sum()) }
+        val sideBySide = measurables.withIndex().all { (i, m) -> m.maxIntrinsicWidth(constraints.maxHeight) <= shares[i] }
+        if (sideBySide) {
+            val placeables = measurables.mapIndexed { i, m -> m.measure(Constraints.fixedWidth(shares[i])) }
+            val height = placeables.maxOfOrNull { it.height } ?: 0
+            layout(width, height) {
+                var x = 0
+                placeables.forEach { p ->
+                    p.placeRelative(x, (height - p.height) / 2)
+                    x += p.width + spacing
+                }
+            }
+        } else {
+            val placeables = measurables.map { it.measure(Constraints.fixedWidth(width)) }
+            val height = placeables.sumOf { it.height } + spacing * (placeables.size - 1)
+            layout(width, height) {
+                var y = 0
+                placeables.forEach { p ->
+                    p.placeRelative(0, y)
+                    y += p.height + spacing
+                }
+            }
+        }
+    }
 }
+
+/** The gap between the buttons of a [ButtonRow], across or down. */
+private val BUTTON_ROW_SPACING = 12.dp
+
+/**
+ * Narrower side padding than Material's 24dp, so two labels fit side by side on a 360dp
+ * phone (see [ButtonRow]).
+ */
+private val ButtonContentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
 
 /** A filled button in the app's shape and height. Material's default is a shorter pill. */
 @Composable
@@ -336,6 +385,7 @@ internal fun PrimaryButton(
         onClick = onClick,
         enabled = enabled,
         shape = TeamBayesShapes.button,
+        contentPadding = ButtonContentPadding,
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor,
             contentColor = contentColor,
@@ -353,6 +403,7 @@ internal fun GhostButton(text: String, onClick: () -> Unit, modifier: Modifier =
         onClick = onClick,
         enabled = enabled,
         shape = TeamBayesShapes.button,
+        contentPadding = ButtonContentPadding,
         modifier = modifier.heightIn(min = TeamBayesShapes.buttonMinHeight),
     ) {
         Text(text)
@@ -363,12 +414,11 @@ internal fun GhostButton(text: String, onClick: () -> Unit, modifier: Modifier =
 @Composable
 internal fun BackContinueRow(canContinue: Boolean, onBack: () -> Unit, onContinue: () -> Unit) {
     ButtonRow {
-        GhostButton(stringResource(R.string.back), onClick = onBack, modifier = Modifier.weight(1f))
+        GhostButton(stringResource(R.string.back), onClick = onBack)
         PrimaryButton(
             stringResource(R.string.continue_button),
             onClick = onContinue,
             enabled = canContinue,
-            modifier = Modifier.weight(1f),
         )
     }
 }

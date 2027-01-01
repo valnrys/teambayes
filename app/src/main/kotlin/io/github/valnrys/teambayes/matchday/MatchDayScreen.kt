@@ -2,6 +2,8 @@ package io.github.valnrys.teambayes.matchday
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material3.AlertDialog
@@ -20,7 +22,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.valnrys.teambayes.AppContainer
+import androidx.compose.ui.unit.dp
 import io.github.valnrys.teambayes.R
+import io.github.valnrys.teambayes.ui.NoticeEffect
 import io.github.valnrys.teambayes.data.Team
 import io.github.valnrys.teambayes.engine.Side
 import io.github.valnrys.teambayes.ui.theme.teamBayesColors
@@ -61,7 +65,7 @@ interface MatchDayActions {
     fun setTypedScore(team: Team, text: String)
     fun finalise()
     fun startAnotherMatchDay()
-    fun noticeShown()
+    fun noticeShown(id: Long)
     fun back()
 }
 
@@ -94,7 +98,7 @@ object NoActions : MatchDayActions {
     override fun setTypedScore(team: Team, text: String) = Unit
     override fun finalise() = Unit
     override fun startAnotherMatchDay() = Unit
-    override fun noticeShown() = Unit
+    override fun noticeShown(id: Long) = Unit
     override fun back() = Unit
 }
 
@@ -106,41 +110,46 @@ object NoActions : MatchDayActions {
  *
  * @param container where the ViewModel gets its repositories, through
  *   [MatchDayViewModel.factory]. `viewModel()` builds it only the first time; after a
- *   rotation it hands back the same one.
+ *   rotation, or a trip to another tab, it hands back the same one.
+ * @param onViewRankings "View full Rankings →" on the done step: the app shell switches
+ *   to the Rankings tab. Match day stays on the done step meanwhile.
  */
 @Composable
 fun MatchDayRoute(
     container: AppContainer,
+    onViewRankings: () -> Unit,
+    modifier: Modifier = Modifier,
     viewModel: MatchDayViewModel = viewModel(factory = MatchDayViewModel.factory(container)),
 ) {
     // collectAsStateWithLifecycle stops listening while the app is in the background.
     val state by viewModel.state.collectAsStateWithLifecycle()
-    MatchDayScreen(state = state, actions = viewModel)
+    MatchDayScreen(state = state, actions = viewModel, onViewRankings = onViewRankings, modifier = modifier)
 }
 
 /**
  * Match day: roster → pick a split (or the manual board) → confirm → record → done.
  *
- * Stateless: it draws [state] and reports taps through [actions]. One step shows at a
+ * Stateless: it draws [state] and reports taps through [actions], except
+ * [onViewRankings], which leaves match day and so belongs to the app shell rather than
+ * the ViewModel. One step shows at a
  * time, chosen by [MatchDayUiState.step]; the "Where do they fit?" sheet, the "Discard
  * your edits?" dialog and the snackbar sit on top of whichever it is. Until the players
  * have loaded from storage the screen is blank: a flash of an empty roster would be worse.
  */
 @Composable
-fun MatchDayScreen(state: MatchDayUiState, actions: MatchDayActions, modifier: Modifier = Modifier) {
+fun MatchDayScreen(
+    state: MatchDayUiState,
+    actions: MatchDayActions,
+    modifier: Modifier = Modifier,
+    onViewRankings: () -> Unit = {},
+) {
     // The phone's back gesture goes one step back, like "← Back". On the roster it's off,
     // so back leaves the app as usual.
     BackHandler(enabled = state.step != Step.ROSTER, onBack = actions::back)
 
     val snackbarHostState = remember { SnackbarHostState() }
-    val notice = state.notice?.let { stringResource(it) }
-    // Runs whenever a new notice arrives: show it, then tell the ViewModel it's been shown.
-    LaunchedEffect(notice) {
-        if (notice != null) {
-            snackbarHostState.showSnackbar(notice)
-            actions.noticeShown()
-        }
-    }
+    // Shows each new notice once, even if the organiser switches tab while it's up.
+    NoticeEffect(state.notice, snackbarHostState, actions::noticeShown)
 
     // The app draws edge to edge. safeDrawing covers the status and navigation bars, the
     // camera cutout and the keyboard, so content and text fields stay clear of all four.
@@ -149,14 +158,20 @@ fun MatchDayScreen(state: MatchDayUiState, actions: MatchDayActions, modifier: M
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding: PaddingValues ->
-        if (state.loading) return@Scaffold
+        if (state.loading) {
+            // Still nothing to show: if reading is failing, say so rather than stay blank.
+            if (state.failed) {
+                Box(Modifier.padding(innerPadding).padding(16.dp)) { ProblemText(R.string.match_day_load_failed) }
+            }
+            return@Scaffold
+        }
         when (state.step) {
             Step.ROSTER -> RosterStep(state, actions, innerPadding)
             Step.GENERATE -> PickSplitStep(state, actions, innerPadding)
             Step.MANUAL -> ManualStep(state, actions, innerPadding)
             Step.CONFIRM -> ConfirmStep(state, actions, innerPadding)
             Step.RECORD -> RecordStep(state, actions, innerPadding)
-            Step.DONE -> DoneStep(state, actions, innerPadding)
+            Step.DONE -> DoneStep(state, actions, innerPadding, onViewRankings)
         }
     }
 

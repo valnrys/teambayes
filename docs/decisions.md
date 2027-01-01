@@ -275,6 +275,15 @@ while you move players. On the roster, everything else (title, search, players a
 reach every part. While the keyboard is open the footer hides, so typing never squeezes
 the list; the screen's `safeDrawing` insets keep the list clear of the keyboard.
 
+Added 2027-01-01, with the tab bar taking height too: a pair of footer buttons sits side
+by side only when both labels fit their half on one line; otherwise they stack, full
+width, rather than break a label with its arrow alone on a second line. The roster's
+pair is worded to fit a 360dp phone at normal text size ("Pick manually", "Generate
+(n) →"). A pair can also share the width unequally (`ButtonRow(weights = …)`): History's
+edit page gives "Save and recalculate" 1.6 times the room of "← Back", so both fit on a
+360dp phone without shortening the label. The done step pins only "Start another match day"; "View full Rankings →" ends
+the movement list, which gives the list room and shows where it ends.
+
 ## Room 3 with the bundled SQLite driver
 *2026-11-17*
 
@@ -368,3 +377,155 @@ app has no test switch: it only lets a subclass build its container.
 deletes every stored player and game. `android.injected.androidTest.leaveApksInstalledAfterRun`
 is set to keep it installed. Neither that nor the in-memory runner makes it safe to test
 on the phone that holds the group's games: use an emulator or a spare phone.
+
+## Tabs without a navigation library
+*2027-01-01*
+
+After first run the app has four tabs on a bottom bar: Match day, Rankings, Players and
+History, in the original web version's order. There is no navigation library. One saved
+value says which tab shows, a `SaveableStateHolder` keeps each tab's remembered state
+(a scroll position, say) while it's off screen, and the ViewModels belong to the
+activity (that's where a half-typed name lives), so each tab comes back as it was,
+through rotation too. The only request
+between tabs is "open this player", from Rankings or History; back from that player's
+page returns to the tab it came from, as the browser's back does in the original. Back
+from any tab but Match day goes to Match day. These rules fit in a small class,
+`AppNavigation`, tested on the laptop. Navigation Compose would add a dependency, a route
+syntax and a back stack we don't need; it earns its place if deep links or screens
+several levels deep arrive. The bar hides while the keyboard is open, like match day's
+footers, so typing never squeezes a screen.
+
+A player's page opened from Rankings or History has a back button named for where it
+goes ("← Rankings"), not "← Players". Tapping the Players tab while it shows closes any
+player's page and shows the list, as tapping the current tab does in most apps; it also
+forgets the tab the page came from, since the organiser chose where to go.
+
+## Each screen keeps its words in its own strings file
+*2027-01-01*
+
+The Players, History and Rankings screens each have a `strings_<screen>.xml`. Android
+merges them, so nothing changes for the app, but three screens can be built at the same
+time without editing one shared file. `strings.xml` keeps the words shared across screens
+and the tab names.
+
+## Tab icons are drawn for the app
+*2027-01-01*
+
+The four bottom-bar icons are small vector drawables drawn for TeamBayes: a ball, podium
+bars, two people and a clock. The Material icons library would be a new dependency for
+four shapes. The Players list's row buttons (rename, deactivate, reactivate, delete, save,
+cancel) are drawn the same way, replacing the web version's emoji, which looked different
+on every phone and couldn't follow the theme's colours.
+
+## Deleting a player only before they've played
+*2027-01-01*
+
+A player can be deleted only if they appear in no game, pending or final: a name added by
+mistake. Anyone who has played can only be deactivated, which hides them from the
+match-day roster but keeps their games, because deleting them would silently change the
+rating of everyone they ever played with or against. The original web version had no
+delete at all; this adds one for typos and keeps history safe. The database's foreign key
+would refuse the delete anyway; the repository checks first so the screen gets a clear
+reason.
+
+## Final games can be edited and deleted
+*2027-01-01*
+
+The History screen can correct a finished game (the day, who played for which side, the
+goals, the score and the winner) or delete it. The original web version could do
+neither. It's safe because ratings are replayed from the games, never stored: change a
+game and every rating after it follows. An edited game keeps its id and entry time, so it
+keeps its place among games on the same day. If a game the balancer picked has its
+line-ups changed, it is marked Edited, so it no longer claims to be the balancer's split.
+A pending game still can't be changed or deleted this way; Discard remains the only way to
+throw one away.
+
+## Unsaved teams let go of a player who leaves the roster
+*2027-01-01*
+
+With tabs, a player can be deactivated or deleted on the Players tab while match day has
+them ticked or on the teams being picked. A ticked player is unticked. If the proposals,
+the manual board or the confirm step include them, those teams are dropped and the
+organiser lands on the roster with a short notice, the same rule match day already uses
+when a saved match day comes back after the app was closed. A game already saved (being
+recorded, or done) keeps everyone, and shows an inactive player by name.
+
+## Ratings wait for players and games to agree
+*2027-01-01*
+
+Ratings are replayed from two queries, players and final games, and each reports its
+own changes, so for a moment one can run ahead of the other. Take someone out of their
+last game and delete them, and the new player list can meet the old games, which still
+name them; replaying that fails. `RatingsRepository` skips any such pair and waits the
+moment it takes for the other query to catch up (the database's foreign keys mean the two
+always agree in the end). Reading both in one transaction would also work, but Room's
+flows re-run each query on its own, so it would need a hand-written flow; the check is
+one line and is tested. Separately, every screen that watches storage keeps watching
+after a failure (`keepWatching`): it shows "Couldn't load… Trying again" on the screen
+itself (not a snackbar that goes away), in place of "No players found" or "No finalised
+games yet", which would wrongly suggest the data had gone. It tries again after a pause
+that grows to 30 seconds, and removes the message when a read works. This holds on all
+four tabs, including match day's start-up read of a game restored after the app was
+closed. One bad read no longer leaves a tab dead, or crashes the app, until it is
+restarted.
+
+Screens that need the date or the time zone use `PhoneClock`, which asks the phone for
+its zone each time. `Clock.systemDefaultZone()` fixes the zone when it's made, and the
+ViewModels last as long as the app, so a trip across time zones would have left "today"
+in the old one.
+
+## Renaming saves only on Done or the tick
+*2027-01-01*
+
+The original web version saves a rename when the field loses focus. On a phone, focus
+moves for reasons that don't mean "save": TalkBack stepping to the cancel button,
+rotating, switching tab. So only the keyboard's Done and the tick save; the cross and the
+back gesture abandon the change.
+
+## The done step follows edits made on History
+*2027-01-01*
+
+Match day's done step shows the game just finished. If that game is edited on the History
+tab (or an earlier game is, which moves this game's Skill changes), the result and the
+movement are worked out again. If it's deleted, match day goes back to an empty roster
+with a notice saying why, rather than showing a game that no longer exists.
+
+If the Skill changes can't be worked out, the up-to-date result still shows at once.
+The movement already on screen stays only if it was worked out from exactly the game just
+read: the same players on the same sides, the same score and winner, the same day.
+Anything else shows "not available" rather than a movement that may be wrong (a player
+moved from winners to losers would still show a rise). The done step then tries again
+by itself, with the same growing pause as other reads (1s, doubling, at most 30s), and
+waits inside the refresh, so a newer edit, a delete or leaving the done step cancels
+the wait at once. One gap is accepted: an edit to an *earlier* game changes this game's
+movement without changing this game, so a kept movement can be out of date until a
+retry works. Catching it would mean comparing every earlier game, for a rare case.
+
+## The keyboard resizes the screen, and fields focus only from a tap
+*2027-01-01*
+
+The activity uses `adjustResize`. Without it the system slid the whole window up to
+show the focused field, which pushed the Players list and the player page under the
+status bar and left Cancel and Add hidden below the field. Now the keyboard is an inset
+like the status bar, and screens make room for it. The Players and History lists take
+all their insets as padding outside the list, so the keyboard shrinks the list instead
+of covering it.
+
+A field never focuses itself. Tapping "+ New player" or a row's pencil makes a one-off
+request, held in memory and deliberately not saved, so coming back to the tab, rotating
+or scrolling the field back into view doesn't pop the keyboard. Leaving the list drops
+focus. Asking for one field first lets go of the other, so typing can't keep going into
+the new-player name after a rename starts.
+
+`keepInViewWhileFocused` treats a field and its buttons as one group. It scrolls the
+group into view when focus arrives, and again while focused when the keyboard or the
+group grows (a "name taken" message). It does nothing when either shrinks: closing the
+keyboard leaves the field focused, and someone who has scrolled up shouldn't be pulled
+back down.
+
+## Lint runs with `check`
+*2027-01-01*
+
+`./gradlew check` includes `:app:lint`, which fails the build on any error, including
+NewApi for code newer than minSdk 26. Run it (or `:app:lintDebug`) before asking for a
+review: `LocalDate.EPOCH`, which needs API 34, once got as far as review without it.

@@ -1,5 +1,6 @@
 package io.github.valnrys.teambayes
 
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -20,7 +21,7 @@ import org.junit.runner.RunWith
 
 /**
  * The app from the top, on an empty database: first run appears, and once the players
- * are saved, match day appears with them on the roster.
+ * are saved, the tabs appear with match day showing them on the roster.
  */
 @RunWith(AndroidJUnit4::class)
 class AppStartTest {
@@ -53,6 +54,9 @@ class AppStartTest {
         names.forEach { name ->
             composeRule.onNodeWithTag(ROSTER_LIST_TAG).performScrollToNode(hasText(name))
         }
-        composeRule.onNodeWithText("Generate teams (0) →").assertExists()
+        composeRule.onNodeWithText("Generate (0) →").assertExists()
+        // After first run, the tabs appear, on Match day.
+        Tab.entries.forEach { composeRule.onNodeWithTag(tabTag(it)).assertExists() }
+        composeRule.onNodeWithTag(tabTag(Tab.MATCH_DAY)).assertIsSelected()
     }
 }

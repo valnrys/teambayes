@@ -3,11 +3,17 @@ package io.github.valnrys.teambayes.matchday
 import androidx.lifecycle.SavedStateHandle
 import io.github.valnrys.teambayes.R
 import io.github.valnrys.teambayes.data.FinalGame
+import io.github.valnrys.teambayes.data.GameRepository
+import io.github.valnrys.teambayes.data.PlayerRepository
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import io.github.valnrys.teambayes.data.PlayerGoals
 import io.github.valnrys.teambayes.data.Team
 import io.github.valnrys.teambayes.data.Score
 import io.github.valnrys.teambayes.data.PendingGame
 import io.github.valnrys.teambayes.data.RatingsRepository
+import io.github.valnrys.teambayes.data.toEdit
 import io.github.valnrys.teambayes.data.Selection
 import io.github.valnrys.teambayes.data.StoredPlayer
 import io.github.valnrys.teambayes.engine.EngineConfig
@@ -29,6 +35,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -90,10 +97,13 @@ class MatchDayViewModelTest {
         players: InMemoryPlayerRepository = playerRepository,
         games: InMemoryGameRepository = gameRepository,
         handle: SavedStateHandle = savedState,
+        ratingsPlayers: PlayerRepository = players,
+        ratingsGames: GameRepository = games,
+        ratingsDispatcher: CoroutineDispatcher = mainDispatcher,
     ) = MatchDayViewModel(
         playerRepository = players,
         gameRepository = games,
-        ratingsRepository = RatingsRepository(players, games, dispatcher = mainDispatcher),
+        ratingsRepository = RatingsRepository(ratingsPlayers, ratingsGames, dispatcher = ratingsDispatcher),
         savedStateHandle = handle,
         generateDispatcher = balancerDispatcher,
         clock = clock,
@@ -725,7 +735,7 @@ class MatchDayViewModelTest {
 
         vm.confirm()
 
-        assertEquals(R.string.notice_pending_game_exists, vm.now.notice)
+        assertEquals(R.string.notice_pending_game_exists, vm.now.notice?.message)
         assertEquals(Step.CONFIRM, vm.now.step)
         assertEquals(chosen, vm.now.chosen)
         assertFalse(vm.now.saving)
@@ -970,7 +980,11 @@ class MatchDayViewModelTest {
     // ---- Record result --------------------------------------------------------------------
 
     /** A ViewModel on the record step of a 2 v 2 game it just confirmed by hand. */
-    private fun TestScope.recording(): MatchDayViewModel = viewModel(4).apply {
+    private fun TestScope.recording(): MatchDayViewModel = newViewModel().toRecording()
+
+    /** Ticks four players and takes this ViewModel through manual teams to the record step. */
+    private fun MatchDayViewModel.toRecording(): MatchDayViewModel = apply {
+        players.take(4).forEach { toggleSelected(it.id) }
         makeTeamsManually()
         movePlayer(players[0].id); movePlayer(players[1].id) // → Bibs
         movePlayer(players[2].id); movePlayer(players[2].id) // → Non-bibs
@@ -1097,6 +1111,361 @@ class MatchDayViewModelTest {
     }
 
     @Test
+    fun done_followsAnEditOfTheGameMadeOnHistory() = runTest(mainDispatcher) {
+        val vm = recording()
+        vm.changeGoals(nonBib, +1)
+        vm.finalise()
+        val gameId = vm.now.finished!!.gameId
+        val before = vm.now.finished!!.movements.associate { it.playerId to it.change }
+
+        // History turns the 0–1 into a 2–1 win for the Bibs.
+        val stored = gameRepository.finalGames.value.single { it.id == gameId }
+        val teamA = stored.teamA.mapIndexed { i, p -> p.copy(goals = if (i == 0) 2 else 0) }
+        gameRepository.updateFinalGame(stored.toEdit().copy(teamA = teamA, scoreA = 2, scoreB = 1, outcome = Outcome.A_WINS))
+
+        assertEquals(Step.DONE, vm.now.step)
+        assertEquals(MatchResult(2, 1, Outcome.A_WINS), vm.now.finished!!.result)
+        val after = vm.now.finished!!.movements.associate { it.playerId to it.change }
+        assertTrue("The Bibs went down before the edit", before.getValue(bib) < 0)
+        assertTrue("…and up after it", after.getValue(bib) > 0)
+    }
+
+    @Test
+    fun done_goesBackToTheRosterWithANoticeIfTheGameIsDeleted() = runTest(mainDispatcher) {
+        val vm = recording()
+        vm.changeGoals(nonBib, +1)
+        vm.finalise()
+        val gameId = vm.now.finished!!.gameId
+
+        gameRepository.deleteFinalGame(gameId)
+
+        assertEquals(Step.ROSTER, vm.now.step)
+        assertNull(vm.now.finished)
+        assertTrue(vm.now.selectedIds.isEmpty())
+        assertEquals(R.string.notice_finished_game_deleted, vm.now.notice?.message)
+    }
+
+    /** History's edit of the stored game [id]: a 2–1 win for the Bibs. */
+    private suspend fun editToBibsWin(id: String) {
+        val stored = gameRepository.finalGames.value.single { it.id == id }
+        val teamA = stored.teamA.mapIndexed { i, p -> p.copy(goals = if (i == 0) 2 else 0) }
+        val teamB = stored.teamB.mapIndexed { i, p -> p.copy(goals = if (i == 0) 1 else 0) }
+        gameRepository.updateFinalGame(stored.toEdit().copy(teamA = teamA, teamB = teamB, scoreA = 2, scoreB = 1, outcome = Outcome.A_WINS))
+    }
+
+    @Test
+    fun done_catchesAnEditMadeWhileTheMovementWasBeingWorkedOut() = runTest(mainDispatcher) {
+        // Ratings wait for the test to let them run, to hold finalise mid-way.
+        val slow = StandardTestDispatcher(scheduler)
+        val vm = newViewModel(ratingsDispatcher = slow)
+        advanceUntilIdle()
+        vm.toRecording()
+        advanceUntilIdle()
+        vm.changeGoals(nonBib, +1) // 0–1
+        advanceUntilIdle()
+
+        vm.finalise() // stored; now waiting on the Skill changes
+        assertEquals(Step.RECORD, vm.now.step)
+        val gameId = gameRepository.finalGames.value.single().id
+        editToBibsWin(gameId) // on History, in that moment
+        advanceUntilIdle()
+
+        assertEquals(Step.DONE, vm.now.step)
+        assertEquals(MatchResult(2, 1, Outcome.A_WINS), vm.now.finished!!.result)
+        assertTrue(vm.now.finished!!.movements.single { it.playerId == bib }.change > 0)
+    }
+
+    @Test
+    fun done_catchesADeleteMadeWhileTheMovementWasBeingWorkedOut() = runTest(mainDispatcher) {
+        val slow = StandardTestDispatcher(scheduler)
+        val vm = newViewModel(ratingsDispatcher = slow)
+        advanceUntilIdle()
+        vm.toRecording()
+        advanceUntilIdle()
+        vm.changeGoals(nonBib, +1)
+        advanceUntilIdle()
+        vm.finalise()
+        assertEquals(Step.RECORD, vm.now.step) // still working out the movement
+        gameRepository.deleteFinalGame(gameRepository.finalGames.value.single().id)
+        advanceUntilIdle()
+
+        assertEquals(Step.ROSTER, vm.now.step)
+        assertEquals(R.string.notice_finished_game_deleted, vm.now.notice?.message)
+    }
+
+    /**
+     * The ratings' view of the games, which the test can hold at a gate or make fail.
+     * [reads] counts every time the Skill changes are worked out.
+     */
+    private inner class RatingsGames : GameRepository by gameRepository {
+        private val MAX_FAILURES = 50
+
+        var reads = 0
+
+        /**
+         * Fails every read while set. It gives up failing after [MAX_FAILURES] reads, so a
+         * test whose assertion fails mid-way ends rather than leaving the ViewModel
+         * retrying forever, which runTest's clean-up would spin through without end.
+         */
+        var failing: Boolean
+            get() = failuresLeft > 0
+            set(value) { failuresLeft = if (value) MAX_FAILURES else 0 }
+        private var failuresLeft = 0
+        /** Reads, by number (the first is 1), that fail. */
+        var failReadNumbers = emptySet<Int>()
+        var gateNext: CompletableDeferred<Unit>? = null
+        override val finalGames = flow {
+            reads++
+            gateNext?.let { gate ->
+                gateNext = null
+                gate.await()
+            }
+            if (failuresLeft > 0) {
+                failuresLeft--
+                error("Read failed")
+            }
+            if (reads in failReadNumbers) error("Read failed")
+            emitAll(gameRepository.finalGames)
+        }
+    }
+
+    @Test
+    fun done_aNewerEditWinsOverAnOlderRefreshStillWorking() = runTest(mainDispatcher) {
+        val ratingsGames = RatingsGames()
+        val vm = newViewModel(ratingsGames = ratingsGames).toRecording()
+        vm.changeGoals(nonBib, +1)
+        vm.finalise()
+        assertEquals(Step.DONE, vm.now.step)
+        val gameId = vm.now.finished!!.gameId
+
+        // The first edit's refresh reads the 2–1, then is held working out the Skill changes.
+        val older = CompletableDeferred<Unit>()
+        ratingsGames.gateNext = older
+        editToBibsWin(gameId)
+        assertNull("The older refresh is waiting at the gate", ratingsGames.gateNext)
+
+        // A second edit makes it 1–1, and its refresh lands while the older is still held.
+        val stored = gameRepository.finalGames.value.single { it.id == gameId }
+        gameRepository.updateFinalGame(
+            stored.toEdit().copy(
+                teamA = stored.teamA.mapIndexed { i, p -> p.copy(goals = if (i == 0) 1 else 0) },
+                scoreA = 1,
+                scoreB = 1,
+                outcome = Outcome.DRAW,
+            ),
+        )
+        assertEquals(MatchResult(1, 1, Outcome.DRAW), vm.now.finished!!.result)
+
+        // Only now may the older refresh finish. Its 2–1 must not land on top.
+        older.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(MatchResult(1, 1, Outcome.DRAW), vm.now.finished!!.result)
+    }
+
+    @Test
+    fun done_showsAnEditedResultEvenIfTheMovementCantBeWorkedOut() = runTest(mainDispatcher) {
+        val ratingsGames = RatingsGames()
+        val vm = newViewModel(ratingsGames = ratingsGames).toRecording()
+        vm.changeGoals(nonBib, +1)
+        vm.finalise()
+        assertEquals(Step.DONE, vm.now.step)
+
+        ratingsGames.failing = true
+        editToBibsWin(vm.now.finished!!.gameId)
+
+        assertEquals("The score is right even so", MatchResult(2, 1, Outcome.A_WINS), vm.now.finished!!.result)
+        assertTrue("…and the movement says it isn't available", vm.now.finished!!.movements.isEmpty())
+
+        // It keeps trying, after a pause that grows: 1s, then 2s, then 4s.
+        val failedReads = ratingsGames.reads
+        advanceTimeBy(999)
+        assertEquals("No try before the first pause is up", failedReads, ratingsGames.reads)
+        advanceTimeBy(2)
+        assertEquals(failedReads + 1, ratingsGames.reads)
+        advanceTimeBy(1_998)
+        assertEquals("The second pause is longer", failedReads + 1, ratingsGames.reads)
+        advanceTimeBy(2)
+        assertEquals(failedReads + 2, ratingsGames.reads)
+
+        // Once storage reads again, the movement turns up without any other edit.
+        ratingsGames.failing = false
+        advanceTimeBy(4_001)
+        assertEquals(MatchResult(2, 1, Outcome.A_WINS), vm.now.finished!!.result)
+        assertTrue("The Bibs won, so went up", vm.now.finished!!.movements.single { it.playerId == bib }.change > 0)
+    }
+
+    @Test
+    fun done_aFailedFollowUpReadKeepsTheMovementFinaliseWorkedOut() = runTest(mainDispatcher) {
+        val ratingsGames = RatingsGames()
+        val vm = newViewModel(ratingsGames = ratingsGames).toRecording()
+        vm.changeGoals(nonBib, +1)
+        // finalise's own read works; the done step's follow-up read straight after fails.
+        val followUp = ratingsGames.reads + 2
+        ratingsGames.failReadNumbers = setOf(followUp)
+
+        vm.finalise()
+
+        assertTrue("The follow-up read did run (and fail)", ratingsGames.reads >= followUp)
+        val worked = vm.now.finished!!.movements
+        assertEquals("Same result, same players: finalise's movement stays", 4, worked.size)
+
+        advanceTimeBy(1_001) // the retry works, and agrees
+        assertEquals(followUp + 1, ratingsGames.reads)
+        assertEquals(worked, vm.now.finished!!.movements)
+    }
+
+    @Test
+    fun done_aFailedReadAfterAPlayerChangesSidesDropsTheOldMovement() = runTest(mainDispatcher) {
+        val ratingsGames = RatingsGames()
+        val vm = newViewModel(ratingsGames = ratingsGames).toRecording()
+        vm.changeGoals(nonBib, +1) // 0–1
+        vm.finalise()
+        assertEquals(4, vm.now.finished!!.movements.size)
+
+        // History swaps a goalless Bib with a goalless Non-bib: same score, same four
+        // players, but two of them are now on the other side.
+        val gameId = vm.now.finished!!.gameId
+        val stored = gameRepository.finalGames.value.single { it.id == gameId }
+        val fromA = stored.teamA.single { it.playerId == otherBib }
+        val fromB = stored.teamB.single { it.playerId == players[3].id }
+        ratingsGames.failing = true
+        gameRepository.updateFinalGame(
+            stored.toEdit().copy(
+                teamA = stored.teamA - fromA + fromB,
+                teamB = stored.teamB - fromB + fromA,
+            ),
+        )
+
+        assertEquals(MatchResult(0, 1, Outcome.B_WINS), vm.now.finished!!.result)
+        assertTrue("The old movement no longer fits, so it isn't shown", vm.now.finished!!.movements.isEmpty())
+
+        ratingsGames.failing = false
+        advanceTimeBy(1_001)
+        val after = vm.now.finished!!.movements.associate { it.playerId to it.change }
+        assertTrue("Now on the winning side, so went up", after.getValue(otherBib) > 0)
+    }
+
+    @Test
+    fun done_anEditDuringARetryPauseShowsAtOnce() = runTest(mainDispatcher) {
+        val ratingsGames = RatingsGames()
+        val vm = newViewModel(ratingsGames = ratingsGames).toRecording()
+        vm.changeGoals(nonBib, +1)
+        vm.finalise()
+        val gameId = vm.now.finished!!.gameId
+        ratingsGames.failing = true
+        editToBibsWin(gameId) // 2–1; the movement fails, a retry waits 1s
+        advanceTimeBy(500)
+
+        val stored = gameRepository.finalGames.value.single { it.id == gameId }
+        gameRepository.updateFinalGame(
+            stored.toEdit().copy(
+                teamA = stored.teamA.mapIndexed { i, p -> p.copy(goals = if (i == 0) 1 else 0) },
+                scoreA = 1,
+                scoreB = 1,
+                outcome = Outcome.DRAW,
+            ),
+        )
+        assertEquals("Shown without waiting for the pause", MatchResult(1, 1, Outcome.DRAW), vm.now.finished!!.result)
+
+        gameRepository.deleteFinalGame(gameId)
+        assertEquals("A delete too", Step.ROSTER, vm.now.step)
+    }
+
+    @Test
+    fun restore_aFailedFirstRefreshKeepsTheRestoredMovement() = runTest(mainDispatcher) {
+        val vm = recording()
+        vm.changeGoals(nonBib, +1)
+        vm.finalise()
+        val worked = vm.now.finished!!.movements
+        assertEquals(4, worked.size)
+
+        // The app comes back on the done step. The restore works the movement out, then
+        // the roster is read, then the done step's first refresh, the last read, fails.
+        // A dry run counts the reads, so the test doesn't guess their order.
+        val refresh = RatingsGames().also { newViewModel(ratingsGames = it) }.reads
+        val ratingsGames = RatingsGames()
+        ratingsGames.failReadNumbers = setOf(refresh)
+        val restored = newViewModel(ratingsGames = ratingsGames)
+
+        assertEquals(Step.DONE, restored.now.step)
+        assertEquals("The refresh did run (and fail)", refresh, ratingsGames.reads)
+        assertEquals("The same game, so the restored movement stays", worked, restored.now.finished!!.movements)
+        advanceTimeBy(1_001)
+        assertEquals(worked, restored.now.finished!!.movements)
+    }
+
+    @Test
+    fun done_leavingTheDoneStepStopsTheRetries() = runTest(mainDispatcher) {
+        val ratingsGames = RatingsGames()
+        val vm = newViewModel(ratingsGames = ratingsGames).toRecording()
+        vm.changeGoals(nonBib, +1)
+        vm.finalise()
+        ratingsGames.failing = true
+        editToBibsWin(vm.now.finished!!.gameId)
+        assertTrue(vm.now.finished!!.movements.isEmpty())
+
+        vm.startAnotherMatchDay()
+        val reads = ratingsGames.reads
+        advanceTimeBy(120_000)
+        assertEquals("No more tries once the done step has gone", reads, ratingsGames.reads)
+    }
+
+    @Test
+    fun restore_aReadErrorAtStartUpSaysSoAndTriesAgain() = runTest(mainDispatcher) {
+        val vm = recording()
+        vm.changeGoals(bib, +1)
+        gameRepository.failNextReads = 1 // the restore's read of the pending game
+
+        val restored = newViewModel()
+        assertTrue(restored.now.loading)
+        assertTrue(restored.now.failed)
+
+        advanceTimeBy(1_100)
+        assertFalse(restored.now.loading)
+        assertFalse(restored.now.failed)
+        assertEquals(Step.RECORD, restored.now.step)
+        assertEquals(1, restored.now.recording!!.goals[bib])
+    }
+
+    @Test
+    fun roster_aLastingReadErrorSaysSoUntilAReadWorks() = runTest(mainDispatcher) {
+        var reads = 0
+        val flaky = object : PlayerRepository by playerRepository {
+            override val players = flow {
+                reads++
+                if (reads <= 2) error("Read failed")
+                emitAll(playerRepository.players)
+            }
+        }
+        val vm = newViewModel(ratingsPlayers = flaky)
+        assertTrue(vm.now.loading)
+        assertTrue("Not a blank screen: the problem shows", vm.now.failed)
+        advanceTimeBy(1_100)
+        assertTrue(vm.now.failed)
+        advanceTimeBy(2_100)
+        assertFalse(vm.now.loading)
+        assertFalse(vm.now.failed)
+        assertEquals(players.size, vm.now.players.size)
+    }
+
+    @Test
+    fun notice_sameMessageTwiceIsTwoNoticesAndOnlyTheShownOneIsCleared() = runTest(mainDispatcher) {
+        gameRepository.failFinalise = true
+        val vm = recording()
+        vm.changeGoals(bib, +1)
+        vm.finalise()
+        val first = vm.now.notice!!
+        vm.finalise()
+        val second = vm.now.notice!!
+        assertEquals(first.message, second.message)
+        assertTrue(first != second)
+        vm.noticeShown(first.id)
+        assertEquals(second, vm.now.notice)
+        vm.noticeShown(second.id)
+        assertNull(vm.now.notice)
+    }
+
+    @Test
     fun finalise_thatFailsStaysOnRecordWithAMessage() = runTest(mainDispatcher) {
         gameRepository.failFinalise = true
         val vm = recording()
@@ -1104,7 +1473,7 @@ class MatchDayViewModelTest {
         vm.finalise()
         assertEquals(Step.RECORD, vm.now.step)
         assertFalse(vm.now.recording!!.finalising)
-        assertEquals(R.string.notice_finalise_failed, vm.now.notice)
+        assertEquals(R.string.notice_finalise_failed, vm.now.notice?.message)
     }
 
     @Test
@@ -1272,7 +1641,7 @@ class MatchDayViewModelTest {
         vm.changeGoals(bib, +1)
 
         assertEquals("The screen shows what's stored", 1, vm.now.recording!!.goals[bib])
-        assertEquals(R.string.notice_record_save_failed, vm.now.notice)
+        assertEquals(R.string.notice_record_save_failed, vm.now.notice?.message)
     }
 
     @Test
@@ -1346,7 +1715,7 @@ class MatchDayViewModelTest {
 
         assertNotNull(gameRepository.pendingNow)
         assertTrue(vm.now.showPendingCard)
-        assertEquals(R.string.notice_discard_failed, vm.now.notice)
+        assertEquals(R.string.notice_discard_failed, vm.now.notice?.message)
     }
 
     @Test
@@ -1394,7 +1763,7 @@ class MatchDayViewModelTest {
         gate.complete(Unit)
 
         assertTrue("2–1 isn't what's stored", gameRepository.finalised.isEmpty())
-        assertEquals(R.string.notice_record_save_failed, vm.now.notice)
+        assertEquals(R.string.notice_record_save_failed, vm.now.notice?.message)
         val recording = vm.now.recording!!
         assertFalse(recording.finalising)
         assertEquals(MatchResult(1, 1, Outcome.DRAW), recording.result) // what storage holds
@@ -1484,7 +1853,7 @@ class MatchDayViewModelTest {
         gate.complete(Unit)
 
         assertTrue("The stored goals aren't what was on screen", gameRepository.finalised.isEmpty())
-        assertEquals(R.string.notice_record_save_failed, vm.now.notice)
+        assertEquals(R.string.notice_record_save_failed, vm.now.notice?.message)
         assertNull(vm.now.recording!!.goals[otherBib]?.takeIf { it > 0 })
 
         gameRepository.writeGate = null
@@ -1497,5 +1866,74 @@ class MatchDayViewModelTest {
         val vm = generated(4)
         vm.continueToConfirm()
         assertEquals(today, vm.now.today)
+    }
+
+    // ---- Players changed on another tab -------------------------------------------------
+
+    @Test
+    fun deactivatingATickedPlayer_unticksThemOnTheRoster() = runTest(mainDispatcher) {
+        val vm = viewModel(4)
+        val gone = players[0].id
+        playerRepository.setActive(gone, false)
+        assertEquals(Step.ROSTER, vm.now.step)
+        assertEquals(players.drop(1).take(3).map { it.id }.toSet(), vm.now.selectedIds)
+        assertFalse(vm.now.players.any { it.id == gone })
+        assertNull(vm.now.notice) // Nothing was on screen to clear.
+    }
+
+    @Test
+    fun deactivatingAPlayerInTheProposals_clearsTheTeamsWithANotice() = runTest(mainDispatcher) {
+        val vm = generated(5)
+        assertEquals(Step.GENERATE, vm.now.step)
+        playerRepository.setActive(players[0].id, false)
+        assertEquals(Step.ROSTER, vm.now.step)
+        assertTrue(vm.now.splits.isEmpty())
+        assertNull(vm.now.workingCopy)
+        assertEquals(4, vm.now.selectedIds.size)
+        assertEquals(R.string.notice_teams_cleared, vm.now.notice?.message)
+    }
+
+    @Test
+    fun deletingAPlayerOnTheManualBoard_clearsTheBoard() = runTest(mainDispatcher) {
+        val vm = viewModel(4)
+        vm.makeTeamsManually()
+        playerRepository.deletePlayer(players[1].id)
+        assertEquals(Step.ROSTER, vm.now.step)
+        assertNull(vm.now.workingCopy)
+        assertEquals(3, vm.now.selectedIds.size)
+    }
+
+    @Test
+    fun deactivatingATickedPlayerWhileGenerating_stopsTheRun() = runTest(mainDispatcher) {
+        val vm = viewModel(5)
+        vm.generate()
+        assertTrue(vm.now.generating)
+        playerRepository.setActive(players[0].id, false)
+        assertFalse(vm.now.generating)
+        advanceUntilIdle()
+        assertEquals(Step.ROSTER, vm.now.step)
+        assertTrue(vm.now.splits.isEmpty())
+    }
+
+    @Test
+    fun renamingAPlayer_keepsTheTeamsAndShowsTheNewName() = runTest(mainDispatcher) {
+        val vm = generated(4)
+        playerRepository.renamePlayer(players[0].id, "Augustina")
+        assertEquals(Step.GENERATE, vm.now.step)
+        assertEquals("Augustina", vm.now.namesById[players[0].id])
+    }
+
+    @Test
+    fun deactivatingAPlayerInThePendingGame_keepsRecordingWithTheirName() = runTest(mainDispatcher) {
+        val vm = generated(4)
+        vm.continueToConfirm()
+        vm.confirm()
+        assertEquals(Step.RECORD, vm.now.step)
+        val inGame = players[0].id
+        playerRepository.setActive(inGame, false)
+        assertEquals(Step.RECORD, vm.now.step)
+        assertEquals(players[0].name, vm.now.namesById[inGame])
+        vm.changeGoals(inGame, +1)
+        assertEquals(1, (gameRepository.pendingNow!!.teamA + gameRepository.pendingNow!!.teamB).single { it.playerId == inGame }.goals)
     }
 }

@@ -21,6 +21,24 @@ interface PlayerDao {
     /** Fails with a constraint error if a name is already taken. */
     @Insert
     suspend fun insertAll(players: List<PlayerEntity>)
+
+    @Query("UPDATE players SET name = :name WHERE id = :id")
+    suspend fun rename(id: String, name: String)
+
+    /** Returns how many rows changed: 0 if there is no such player. */
+    @Query("UPDATE players SET active = :active WHERE id = :id")
+    suspend fun setActive(id: String, active: Boolean): Int
+
+    /** How many games, pending or final, the player appears in. */
+    @Query("SELECT COUNT(*) FROM appearances WHERE player_id = :id")
+    suspend fun appearanceCount(id: String): Int
+
+    @Query("SELECT DISTINCT player_id FROM appearances")
+    fun observeIdsWithAppearances(): Flow<List<String>>
+
+    /** Fails with a foreign-key error if the player has any appearance, which protects history. */
+    @Query("DELETE FROM players WHERE id = :id")
+    suspend fun delete(id: String)
 }
 
 /** Database access for games and their appearances. Used through [io.github.valnrys.teambayes.data.GameRepository]. */
@@ -36,6 +54,23 @@ interface GameDao {
 
     @Query("SELECT * FROM games WHERE status = 'pending' LIMIT 1")
     suspend fun getPending(): GameEntity?
+
+    @Transaction
+    @Query("SELECT * FROM games WHERE id = :gameId AND status = 'final'")
+    suspend fun getFinal(gameId: String): GameWithAppearances?
+
+    /**
+     * Rewrites a final game's own row. Returns how many rows changed: 0 if [gameId] isn't
+     * a final game, so a pending game can never be edited this way.
+     */
+    @Query(
+        "UPDATE games SET played_at = :playedAt, winner = :winner, score_a = :scoreA, score_b = :scoreB, " +
+            "selection = :selection WHERE id = :gameId AND status = 'final'",
+    )
+    suspend fun updateFinal(gameId: String, playedAt: Long, winner: String, scoreA: Int, scoreB: Int, selection: String): Int
+
+    @Query("DELETE FROM appearances WHERE game_id = :gameId")
+    suspend fun deleteAppearances(gameId: String)
 
     @Insert
     suspend fun insertGame(game: GameEntity)
@@ -63,4 +98,12 @@ interface GameDao {
      */
     @Query("DELETE FROM games WHERE id = :gameId AND status = 'pending'")
     suspend fun deletePendingGame(gameId: String)
+
+    /**
+     * Deletes a *final* game and, by the cascade, its appearances. Returns how many rows
+     * went: 0 if [gameId] isn't a final game. Kept apart from [deletePendingGame] so each
+     * call says which kind of game it means to delete.
+     */
+    @Query("DELETE FROM games WHERE id = :gameId AND status = 'final'")
+    suspend fun deleteFinalGame(gameId: String): Int
 }

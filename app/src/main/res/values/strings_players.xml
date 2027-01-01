@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Players screen: the list, add, rename, deactivate or delete, and each player's detail page.
+         Wording follows the original web version. Only the players screen adds to this file;
+         words shared across screens (Bibs, Cancel, ...) stay in strings.xml. -->
+    <string name="players_title">Players</string>
+
+    <!-- List -->
+    <string name="players_show_inactive">Show inactive</string>
+    <string name="players_none_found">No players found.</string>
+    <string name="players_inactive">Inactive</string>
+    <string name="players_open_record">Open %1$s\'s record</string>
+    <string name="players_rename_label">Name</string>
+    <string name="players_rename_action">Rename %1$s</string>
+    <string name="players_rename_save">Save the new name for %1$s</string>
+    <string name="players_rename_cancel">Cancel renaming %1$s</string>
+    <string name="players_deactivate_action">Deactivate %1$s</string>
+    <string name="players_reactivate_action">Reactivate %1$s</string>
+    <string name="players_delete_action">Delete %1$s</string>
+
+    <!-- Delete question -->
+    <string name="players_delete_title">Delete %1$s?</string>
+    <string name="players_delete_body">They haven\'t played in any game, so nothing else changes. This can\'t be undone.</string>
+    <string name="players_delete_confirm">Delete</string>
+    <string name="players_delete_refused_title">%1$s can\'t be deleted</string>
+    <string name="players_delete_refused_body">They\'re in a game, and deleting them would change its result. Deactivate them instead: they drop off match day\'s roster but their games and rating stay.</string>
+    <string name="players_deactivate_confirm">Deactivate</string>
+
+    <!-- Detail page -->
+    <string name="players_back_to_list">← Players</string>
+    <!-- The detail page's back button when it returns to the tab it was opened from; %1$s is that tab's name. -->
+    <string name="players_back_to">← %1$s</string>
+    <string name="players_stat_skill">Skill</string>
+    <string name="players_stat_record">W-D-L</string>
+    <!-- Wins, draws and losses, as in 4-1-2. -->
+    <string name="players_stat_record_value">%1$d-%2$d-%3$d</string>
+    <string name="players_stat_goals">Goals</string>
+    <string name="players_stat_games">Games</string>
+    <string name="players_stat_description">%1$s: %2$s</string>
+    <string name="players_no_record">Not enough games yet for a full rating record.</string>
+    <string name="players_has_played_hint">%1$s has played, so can\'t be deleted. Deactivate them from the list instead.</string>
+    <string name="players_chart_heading">Rating history</string>
+    <string name="players_chart_empty">Not enough games yet for a trend line.</string>
+    <string name="players_chart_start">Start</string>
+    <string name="players_chart_caption">Skill after each game, from where they started.</string>
+    <plurals name="players_chart_summary">
+        <item quantity="one">Skill went from %1$d at the start to %2$d after %3$d game. Lowest %4$d, highest %5$d.</item>
+        <item quantity="other">Skill went from %1$d at the start to %2$d after %3$d games. Lowest %4$d, highest %5$d.</item>
+    </plurals>
+    <string name="players_detail_loading">Loading…</string>
+
+    <!-- Notices -->
+    <string name="players_notice_added">%1$s added</string>
+    <string name="players_notice_deleted">%1$s deleted</string>
+    <string name="players_notice_deactivated">%1$s deactivated</string>
+    <!-- The snackbar button that reactivates a player just deactivated. -->
+    <string name="players_undo">Undo</string>
+    <string name="players_notice_gone">That player no longer exists.</string>
+    <string name="players_notice_rename_failed">Couldn\'t rename the player. Please try again.</string>
+    <string name="players_notice_active_failed">Couldn\'t change that player. Please try again.</string>
+    <string name="players_notice_delete_failed">Couldn\'t delete the player. Please try again.</string>
+    <string name="players_load_failed">Couldn\'t load the players. Trying again…</string>
+</resources>

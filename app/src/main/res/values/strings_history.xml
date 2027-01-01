@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- History screen: finished games, newest first, with edit and delete.
+         Wording follows the original web version. Only the history screen adds to this file;
+         words shared across screens (Bibs, Cancel, ...) stay in strings.xml. -->
+    <string name="history_title">History</string>
+    <string name="history_empty">No finalised games yet.</string>
+
+    <!-- The list -->
+    <string name="history_edit">Edit</string>
+    <string name="history_edit_for">Edit the game on %1$s</string>
+    <string name="history_open_player">Open %1$s</string>
+    <string name="history_unknown_player">Unknown player</string>
+    <string name="history_goals_badge">⚽ %1$d</string>
+
+    <!-- Editing a game -->
+    <string name="history_edit_heading">Edit game</string>
+    <string name="history_recalc_note">Saving recalculates everyone\'s ratings, replaying every game in date order.</string>
+    <string name="history_save">Save and recalculate</string>
+    <string name="history_team_heading">%1$s (%2$d)</string>
+    <string name="history_move">Move to %1$s</string>
+    <string name="history_move_for">Move %1$s to %2$s</string>
+    <string name="history_remove">Remove</string>
+    <string name="history_remove_for">Remove %1$s from the game</string>
+    <string name="history_add_player">Add a player to %1$s</string>
+    <string name="history_add_title">Add a player to %1$s</string>
+    <string name="history_add_none">Everyone is already in this game.</string>
+    <string name="history_inactive">Inactive</string>
+    <string name="history_add_choice_inactive">%1$s, inactive</string>
+
+    <!-- Things in the way of saving -->
+    <string name="history_problem_no_bibs">The Bibs need at least one player.</string>
+    <string name="history_problem_no_non_bibs">The Non-bibs need at least one player.</string>
+    <string name="history_problem_future_date">A game can\'t be dated in the future.</string>
+    <string name="history_problem_no_result">Tally a goal, or turn on Adjust score to save a 0 – 0 draw.</string>
+
+    <!-- Deleting a game -->
+    <string name="history_delete">Delete game</string>
+    <string name="history_delete_title">Delete this game?</string>
+    <string name="history_delete_message">Everyone\'s ratings will be recalculated without it. This can\'t be undone.</string>
+    <string name="history_delete_confirm">Delete</string>
+
+    <!-- Notices -->
+    <string name="history_notice_saved">Game saved. Ratings recalculated.</string>
+    <string name="history_notice_deleted">Game deleted. Ratings recalculated.</string>
+    <string name="history_notice_save_failed">Couldn\'t save the game. Please try again.</string>
+    <string name="history_notice_delete_failed">Couldn\'t delete the game. Please try again.</string>
+    <string name="history_notice_player_gone">A player you added has since been deleted, so they were taken out of this game.</string>
+    <string name="history_notice_game_gone">That game no longer exists.</string>
+    <!-- Tapping a game to edit it, when it can't be read: a one-off, so "try again" is theirs to do. -->
+    <string name="history_notice_load_failed">Couldn\'t open that game. Please try again.</string>
+    <!-- On the list while reading the games keeps failing; the app retries by itself. -->
+    <string name="history_load_failed">Couldn\'t load the games. Trying again…</string>
+</resources>

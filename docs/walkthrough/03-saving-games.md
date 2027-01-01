@@ -5,10 +5,12 @@ phone. It's written for someone who knows engineering but is new to Android. Ski
 section 1 for the shape of it, then dive into whichever part you need. Section 8 answers
 the questions that come up most.
 
-It describes the code **as it is** at the end of milestone 3. Where the code and the
-docs disagree, this follows the code. Every `File.kt:line` link jumps to the line. The
-match-day screens themselves are in [walkthrough 2](02-match-day.md); this one covers what storage added
-to them. The Android ideas each get a short entry in [learning.md](../learning.md#milestone-3-saving-games).
+It describes the code **as it is** now. Milestone 4 added the tabs, Rankings, Players
+and History ([walkthrough 4](04-players-history-rankings.md)), which is why there are no longer gaps for those below;
+this walkthrough covers what storage added. Where the code and the docs disagree, this
+follows the code. Every `File.kt:line` link jumps to the line. The match-day screens
+themselves are in [walkthrough 2](02-match-day.md); this one covers what storage added to them. The
+Android ideas each get a short entry in [learning.md](../learning.md#milestone-3-saving-games).
 
 ---
 
@@ -65,15 +67,16 @@ Four ideas carry the whole thing:
   small bundle Android keeps for us (`SavedStateHandle`); everything else comes back
   from the database.
 
-**How we know it's right.** On the laptop, 167 app tests run in seconds. 92 of them
-drive the match-day ViewModel through whole games, including races between taps and slow
-writes, and Android killing the app on every step. 20 cover first run, and 18 the result
-rules ported from the original web version. On a phone or emulator, 38 instrumented
-tests run the real database: the repositories, the migration harness, first run, a whole
-match day from Generate to the rating movement, and a test that resumes a stored game
-and recreates the activity. None of them touches the phone's real database (section 6).
-As before, **every change was reviewed adversarially by two independent AI reviewers
-before it was pushed** ([decisions.md](../decisions.md)).
+**How we know it's right.** When milestone 3 landed, 167 app tests ran on the laptop in
+seconds (346 now; see [walkthrough 4](04-players-history-rankings.md#8-testing)). 92 of them drive the match-day ViewModel through
+whole games, including races between taps and slow writes, and Android killing the app
+on every step. 20 cover first run, and 18 the result rules ported from the original web
+version. On a phone or emulator, 38 instrumented tests ran the real database (84 now):
+the repositories, the migration harness, first run, a whole match day from Generate to
+the rating movement, and a test that resumes a stored game and recreates the activity.
+None of them touches the phone's real database (section 6). As before, **every change
+was reviewed adversarially by two independent AI reviewers before it was pushed**
+([decisions.md](../decisions.md)).
 
 ---
 
@@ -127,7 +130,7 @@ game and its appearances together.
 
 A player row holds only `starting_mu`, the skill estimate they joined with. Their
 current rating is worked out by replaying every final game in order, from everyone's
-starting rating ([`Ratings.kt:19-27`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Ratings.kt#L19-L27)). So editing, deleting or back-dating a game can
+starting rating ([`Ratings.kt:21-29`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Ratings.kt#L21-L29)). So editing, deleting or back-dating a game can
 never leave a stale number behind, and a migration only ever has to carry players and
 games across ([`TeamBayesDatabase.kt:39`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/db/TeamBayesDatabase.kt#L39)). Replaying is cheap: each game is a few dozen
 sums.
@@ -140,26 +143,28 @@ column, `pending_slot`, with a unique index ([`Entities.kt:50`](../../app/src/ma
 is pending and `NULL` once it's final ([`Entities.kt:41-45`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/db/Entities.kt#L41-L45)). SQLite treats every
 `NULL` as different from every other, so any number of final games fit, but only one row
 can hold a `1`. Finalising sets it back to `NULL` in the same statement that marks the
-game final ([`Daos.kt:53-58`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/db/Daos.kt#L53-L58)). A test inserts a second pending row behind the
+game final ([`Daos.kt:88-93`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/db/Daos.kt#L88-L93)). A test inserts a second pending row behind the
 repository's back and checks the database itself refuses it.
 
 ### The DAOs and transactions
 
 A **DAO** (data access object) is an interface of queries, and Room generates its body.
-**`PlayerDao`** ([`Daos.kt:10-24`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/db/Daos.kt#L10-L24)) and **`GameDao`** ([`Daos.kt:27-66`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/db/Daos.kt#L27-L66)) are the only
+**`PlayerDao`** ([`Daos.kt:10-42`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/db/Daos.kt#L10-L42)) and **`GameDao`** ([`Daos.kt:45-109`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/db/Daos.kt#L45-L109)) are the only
 code that writes SQL. Two details matter:
 
-- **Queries that return `Flow`** ([`Daos.kt:12-13`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/db/Daos.kt#L12-L13), [`Daos.kt:29-35`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/db/Daos.kt#L29-L35)) don't just
+- **Queries that return `Flow`** ([`Daos.kt:12-13`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/db/Daos.kt#L12-L13), [`Daos.kt:47-53`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/db/Daos.kt#L47-L53)) don't just
   answer once: Room re-runs them whenever a table they read changes, and the new answer
   flows to whoever is watching. That's how a new player appears on the roster by
   themselves. *Android idea here: see [learning.md](../learning.md#flow-from-a-database).*
 - **Deleting is narrow on purpose.** `deletePendingGame` only deletes a game whose
-  status is `pending` ([`Daos.kt:60-65`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/db/Daos.kt#L60-L65)), so no bug can erase a finished game this way.
+  status is `pending` ([`Daos.kt:95-100`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/db/Daos.kt#L95-L100)), so no bug can erase a finished game this
+  way. Milestone 4 added a second, equally narrow query for the one deliberate case:
+  deleting a *final* game from History ([`Daos.kt:107-108`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/db/Daos.kt#L107-L108)).
 
 Every write in the repositories runs inside **`withWriteTransaction`**: a group of
 statements that happens completely or not at all. Saving a game, for example, checks
 there's no pending game, checks every player exists, inserts the game and inserts its
-appearances, as one unit ([`Games.kt:174-187`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Games.kt#L174-L187)). If anything fails half-way, nothing is
+appearances, as one unit ([`Games.kt:236-249`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Games.kt#L236-L249)). If anything fails half-way, nothing is
 saved. *Android idea here: see [learning.md](../learning.md#transactions).*
 
 ### Exported schemas and the migration harness
@@ -188,7 +193,7 @@ editing when the schema changes.
 **The no-destructive-migration check.** Room has an escape hatch,
 `fallbackToDestructiveMigration`, which wipes the database when no migration exists. It
 would silently delete every game. **`NoDestructiveMigrationTest`**
-([`NoDestructiveMigrationTest.kt:13-24`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/NoDestructiveMigrationTest.kt#L13-L24)) is a plain laptop test that searches the app's
+([`NoDestructiveMigrationTest.kt:13-25`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/NoDestructiveMigrationTest.kt#L13-L25)) is a plain laptop test that searches the app's
 source for it and fails the build if it appears.
 
 ### Name normalisation
@@ -201,7 +206,7 @@ typed but ignored when comparing.
 
 The database's own uniqueness check uses SQLite's `NOCASE`, which only folds A to Z
 ([`Entities.kt:15-18`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/db/Entities.kt#L15-L18)), so "Émile" and "émile" would slip past it. The repository
-therefore also compares in Kotlin, inside the same transaction ([`Players.kt:85-89`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Players.kt#L85-L89)).
+therefore also compares in Kotlin, inside the same transaction ([`Players.kt:172-176`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Players.kt#L172-L176)).
 
 ### `Mapping.kt`: rows to app types
 
@@ -222,65 +227,72 @@ database, so the rules live in one place and tests can swap in fakes.
 
 ### `PlayerRepository`
 
-**`PlayerRepository`** ([`Players.kt:34-43`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Players.kt#L34-L43)) has three members: the `players` flow
-(everyone, alphabetical), `addPlayersInOrder` for first run, and `addPlayer` for one
-player with a starting mu chosen by the caller. **`StoredPlayer`**
-([`Players.kt:25-31`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Players.kt#L25-L31)) is a player as stored.
+**`PlayerRepository`** ([`Players.kt:39-89`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Players.kt#L39-L89)) has seven members. Milestone 3 had three:
+the `players` flow (everyone, alphabetical), `addPlayersInOrder` for first run, and
+`addPlayer` for one player with a starting mu chosen by the caller. Milestone 4 added
+`playerIdsInGames`, `renamePlayer`, `setActive` and `deletePlayer` ([walkthrough 4](04-players-history-rankings.md#3-what-the-data-layer-gained)).
+**`StoredPlayer`** ([`Players.kt:26-32`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Players.kt#L26-L32)) is a player as stored.
 
-**`RoomPlayerRepository`** ([`Players.kt:54-104`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Players.kt#L54-L104)) is the real one. Its clock and id
+**`RoomPlayerRepository`** ([`Players.kt:110-191`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Players.kt#L110-L191)) is the real one. Its clock and id
 maker are constructor parameters, so tests can make them predictable.
 
-- **`addPlayersInOrder`** ([`Players.kt:65-69`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Players.kt#L65-L69)) cleans the names and gives them evenly
-  spaced starting mus with the engine's `Prior.fromRankOrder`, best first.
-- **`addPlayer`** ([`Players.kt:71-76`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Players.kt#L71-L76)) refuses a non-finite mu and returns the new id.
-- **`insertAll`** ([`Players.kt:82-100`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Players.kt#L82-L100)) adds the whole list in one transaction, or
-  nobody: a duplicate anywhere throws **`DuplicateNameException`** ([`Players.kt:46`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Players.kt#L46))
+- **`addPlayersInOrder`** ([`Players.kt:125-129`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Players.kt#L125-L129)) cleans the names and gives them
+  evenly spaced starting mus with the engine's `Prior.fromRankOrder`, best first.
+- **`addPlayer`** ([`Players.kt:131-136`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Players.kt#L131-L136)) refuses a non-finite mu and returns the new
+  id.
+- **`insertAll`** ([`Players.kt:169-187`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Players.kt#L169-L187)) adds the whole list in one transaction, or
+  nobody: a duplicate anywhere throws **`DuplicateNameException`** ([`Players.kt:92`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Players.kt#L92))
   and nothing is saved.
 
 ### `GameRepository`
 
-**`GameRepository`** ([`Games.kt:87-137`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Games.kt#L87-L137)) is the life of a game: `savePending`,
+**`GameRepository`** ([`Games.kt:123-199`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Games.kt#L123-L199)) is the life of a game: `savePending`,
 `setGoals`, `setScoreOverride`, `finalise` and `discardPending`, plus two flows,
 `pendingGame` and `finalGames`. **`PendingGame`** ([`Games.kt:45-53`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Games.kt#L45-L53)) and
 **`FinalGame`** ([`Games.kt:62-72`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Games.kt#L62-L72)) are what they hand out, with the engine's own
 `Outcome` for the winner. **`Selection`** ([`Games.kt:15-24`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Games.kt#L15-L24)) moved here from match
 day, so the badge on the confirm step is exactly what's saved.
 
-**`RoomGameRepository`** ([`Games.kt:145-222`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Games.kt#L145-L222)):
+**`RoomGameRepository`** ([`Games.kt:207-316`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Games.kt#L207-L316)):
 
-- **`savePending`** ([`Games.kt:164-188`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Games.kt#L164-L188)) refuses empty teams, a player listed twice
+- **`savePending`** ([`Games.kt:226-250`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Games.kt#L226-L250)) refuses empty teams, a player listed twice
   and unknown players, and throws **`PendingGameExistsException`** if a game is already
   waiting. Everyone starts on 0 goals.
-- **`setGoals`** ([`Games.kt:190-197`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Games.kt#L190-L197)) updates one appearance, and checks exactly one
+- **`setGoals`** ([`Games.kt:252-259`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Games.kt#L252-L259)) updates one appearance, and checks exactly one
   row changed, so a goal for someone not in the game is an error.
-- **`setScoreOverride`** ([`Games.kt:199-205`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Games.kt#L199-L205)) stores a typed score, or clears it with
+- **`setScoreOverride`** ([`Games.kt:261-267`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Games.kt#L261-L267)) stores a typed score, or clears it with
   `null`.
-- **`finalise`** ([`Games.kt:207-214`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Games.kt#L207-L214)) stores the winner and score it's given. It
+- **`finalise`** ([`Games.kt:269-276`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Games.kt#L269-L276)) stores the winner and score it's given. It
   doesn't check that the winner matches the score: deciding the winner is the screen's
   job (section 5).
-- **`discardPending`** ([`Games.kt:216-221`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Games.kt#L216-L221)) deletes the pending game, and the cascade
+- **`discardPending`** ([`Games.kt:278-283`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Games.kt#L278-L283)) deletes the pending game, and the cascade
   takes its appearances.
 
-**Surprise:** `finalGames` drops repeats ([`Games.kt:157-162`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Games.kt#L157-L162)). Every goal tap changes
+**Surprise:** `finalGames` drops repeats ([`Games.kt:219-224`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Games.kt#L219-L224)). Every goal tap changes
 `appearances`, which re-runs the final-games query even though no final game changed.
 `distinctUntilChanged` stops that from triggering a pointless replay of every rating.
 
 ### `RatingsRepository`: replaying on demand
 
-**`RatingsRepository`** ([`Ratings.kt:28-76`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Ratings.kt#L28-L76)) works ratings out from the other two.
+**`RatingsRepository`** ([`Ratings.kt:30-112`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Ratings.kt#L30-L112)) works ratings out from the other two.
 
-- **`roster`** ([`Ratings.kt:39-42`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Ratings.kt#L39-L42)) is the one flow screens should watch. It combines
+- **`roster`** ([`Ratings.kt:56-57`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Ratings.kt#L56-L57)) is the one flow screens should watch. It combines
   players and final games and replays once per change, on a background thread
-  (`flowOn`), giving every player with their current rating. **`ratings`**
-  ([`Ratings.kt:45-46`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Ratings.kt#L45-L46)) is the same thing as a map.
-- **`ratingChange(gameId)`** ([`Ratings.kt:58-62`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Ratings.kt#L58-L62)) gives each player's rating just
+  (`flowOn`), giving every player with their current rating. Since milestone 4 it also
+  skips a moment when the two answers disagree (a game naming a player who isn't there
+  yet; [walkthrough 4](04-players-history-rankings.md#players-and-games-are-two-queries-wait-until-they-agree)). **`ratings`** ([`Ratings.kt:60-61`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Ratings.kt#L60-L61)) is the same thing as a
+  map.
+- **`ratingChange(gameId)`** ([`Ratings.kt:91-94`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Ratings.kt#L91-L94)) gives each player's rating just
   before and just after one game, for the done step. It reads them from the replay's
-  history ([`Ratings.kt:128-142`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Ratings.kt#L128-L142)), so a game entered late but dated earlier still shows
+  history ([`Ratings.kt:170-184`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Ratings.kt#L170-L184)), so a game entered late but dated earlier still shows
   the right movement, unaffected by games played after it.
-- **`ratingsBefore`** ([`Ratings.kt:71-75`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Ratings.kt#L71-L75)) gives everyone's ratings just before a
+- **`ratingsBefore`** ([`Ratings.kt:103-106`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Ratings.kt#L103-L106)) gives everyone's ratings just before a
   game. Only tests use it so far.
 
-The replay itself is in plain functions ([`Ratings.kt:78-142`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Ratings.kt#L78-L142)), kept apart from flows
+Milestone 4 added the standings table and a player's rating history, both by the same
+replay ([walkthrough 4](04-players-history-rankings.md#3-what-the-data-layer-gained)).
+
+The replay itself is in plain functions ([`Ratings.kt:114-184`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Ratings.kt#L114-L184)), kept apart from flows
 and threads so laptop tests can check them directly.
 
 ### `Skill`: the number people see
@@ -306,13 +318,15 @@ of the process. It builds the container in `onCreate`. The manifest names it
 ([`TeamBayesApplication.kt:25`](../../app/src/main/kotlin/io/github/valnrys/teambayes/TeamBayesApplication.kt#L25)), for one reason: the instrumented tests swap in an
 in-memory database (section 6). *Android idea here: see [learning.md](../learning.md#the-application-class).*
 
-**`TeamBayesApp`** ([`TeamBayesApp.kt:37-54`](../../app/src/main/kotlin/io/github/valnrys/teambayes/TeamBayesApp.kt#L37-L54)) is the top of the screen tree. The first
-time it's shown it reads the stored players once: none means first run, some means match
-day ([`TeamBayesApp.kt:40-45`](../../app/src/main/kotlin/io/github/valnrys/teambayes/TeamBayesApp.kt#L40-L45)). It doesn't keep watching, so adding a player on match
-day can't flip the screen. The choice is remembered with `rememberSaveable`
-([`TeamBayesApp.kt:39`](../../app/src/main/kotlin/io/github/valnrys/teambayes/TeamBayesApp.kt#L39)), so it survives rotation and process death. While the database
-answers, which takes milliseconds, nothing is drawn. There's no navigation library: two
-screens and one move between them don't need one ([`TeamBayesApp.kt:25-28`](../../app/src/main/kotlin/io/github/valnrys/teambayes/TeamBayesApp.kt#L25-L28)).
+**`TeamBayesApp`** ([`TeamBayesApp.kt:41-58`](../../app/src/main/kotlin/io/github/valnrys/teambayes/TeamBayesApp.kt#L41-L58)) is the top of the screen tree. The first
+time it's shown it reads the stored players once: none means first run, some means the
+main app, **`AppShell`** with its four tabs starting on match day ([walkthrough 4](04-players-history-rankings.md#2-the-tabs);
+[`TeamBayesApp.kt:44-49`](../../app/src/main/kotlin/io/github/valnrys/teambayes/TeamBayesApp.kt#L44-L49)). It doesn't keep watching, so adding a player on match day
+can't flip the screen. The choice is remembered with `rememberSaveable`
+([`TeamBayesApp.kt:43`](../../app/src/main/kotlin/io/github/valnrys/teambayes/TeamBayesApp.kt#L43)), so it survives rotation and process death. While the database
+answers, which takes milliseconds, nothing is drawn. There's still no navigation
+library: first run, then four tabs with at most one inner page each, need only a few
+lines of rules ([`TeamBayesApp.kt:25-30`](../../app/src/main/kotlin/io/github/valnrys/teambayes/TeamBayesApp.kt#L25-L30)).
 
 ---
 
@@ -390,7 +404,7 @@ reach a real user and fill their list with made-up people.
 
 ### `RankPlayersStep.kt`: dragging, and TalkBack
 
-**`RankPlayersStep`** ([`RankPlayersStep.kt:63-127`](../../app/src/main/kotlin/io/github/valnrys/teambayes/firstrun/RankPlayersStep.kt#L63-L127)) shows the names as numbered cards
+**`RankPlayersStep`** ([`RankPlayersStep.kt:63-125`](../../app/src/main/kotlin/io/github/valnrys/teambayes/firstrun/RankPlayersStep.kt#L63-L125)) shows the names as numbered cards
 to drag into order, best at the top, with Back and **Save players ✓** pinned below.
 
 **The drag library.** Dragging comes from [Reorderable](https://github.com/Calvin-LL/Reorderable), a small Apache-2.0 library
@@ -399,16 +413,16 @@ position 5 moved to position 3", and the screen passes that to `move`
 ([`RankPlayersStep.kt:70-72`](../../app/src/main/kotlin/io/github/valnrys/teambayes/firstrun/RankPlayersStep.kt#L70-L72)). **Surprise:** the heading is also an item in the list,
 so the library's positions are one more than the ranking's, which
 **`ITEMS_ABOVE_PLAYERS`** ([`RankPlayersStep.kt:50`](../../app/src/main/kotlin/io/github/valnrys/teambayes/firstrun/RankPlayersStep.kt#L50)) corrects. A long press on the
-handle picks a row up ([`RankPlayersStep.kt:186-196`](../../app/src/main/kotlin/io/github/valnrys/teambayes/firstrun/RankPlayersStep.kt#L186-L196)), so brushing past while scrolling
+handle picks a row up ([`RankPlayersStep.kt:184-194`](../../app/src/main/kotlin/io/github/valnrys/teambayes/firstrun/RankPlayersStep.kt#L184-L194)), so brushing past while scrolling
 never moves anyone.
 
 **TalkBack actions.** A blind user can't drag. **`RankRow`**
-([`RankPlayersStep.kt:146-200`](../../app/src/main/kotlin/io/github/valnrys/teambayes/firstrun/RankPlayersStep.kt#L146-L200)) makes each row one stop ("3. Ottoline") with two
+([`RankPlayersStep.kt:144-198`](../../app/src/main/kotlin/io/github/valnrys/teambayes/firstrun/RankPlayersStep.kt#L144-L198)) makes each row one stop ("3. Ottoline") with two
 **custom actions**, "Move up" and "Move down", found in TalkBack's actions menu
-([`RankPlayersStep.kt:166-171`](../../app/src/main/kotlin/io/github/valnrys/teambayes/firstrun/RankPlayersStep.kt#L166-L171)). They call the same `move`, so every way of reordering
+([`RankPlayersStep.kt:164-169`](../../app/src/main/kotlin/io/github/valnrys/teambayes/firstrun/RankPlayersStep.kt#L164-L169)). They call the same `move`, so every way of reordering
 behaves the same. An action is left out where it can't apply, such as "Move up" at the
 top. The drag handle is hidden from TalkBack, since it would be a second stop that does
-nothing a TalkBack user can use ([`RankPlayersStep.kt:191-193`](../../app/src/main/kotlin/io/github/valnrys/teambayes/firstrun/RankPlayersStep.kt#L191-L193)). While saving,
+nothing a TalkBack user can use ([`RankPlayersStep.kt:189-191`](../../app/src/main/kotlin/io/github/valnrys/teambayes/firstrun/RankPlayersStep.kt#L189-L191)). While saving,
 dragging, the actions and Back are all off, so the list can't change under the save.
 
 ---
@@ -421,85 +435,89 @@ flow from roster to confirm is as in walkthrough 2; this section covers what's n
 ### Where the roster comes from
 
 **`MatchDayViewModel`** now takes the three repositories, a `SavedStateHandle`, the
-balancer's dispatcher and a clock ([`MatchDayViewModel.kt:340-347`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L340-L347)). Its `init`
-([`MatchDayViewModel.kt:389-422`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L389-L422)) starts three watchers:
+balancer's dispatcher and a clock ([`MatchDayViewModel.kt:355-362`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L355-L362)). Its `init`
+([`MatchDayViewModel.kt:404-464`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L404-L464)) starts four watchers:
 
-1. **The roster** ([`MatchDayViewModel.kt:394-402`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L394-L402)): `ratingsRepository.roster`,
+1. **The roster** ([`MatchDayViewModel.kt:413-432`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L413-L432)): `ratingsRepository.roster`,
    filtered to active players and sorted by name. Inactive players' names are kept
    aside, so a stored game that includes one still shows a name.
-2. **The pending game** ([`MatchDayViewModel.kt:404-413`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L404-L413)), with its date in the phone's
+2. **The pending game** ([`MatchDayViewModel.kt:433-442`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L433-L442)), with its date in the phone's
    time zone, for the "Unfinished match day" card.
-3. **The saved-state mirror** ([`MatchDayViewModel.kt:416-421`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L416-L421)), covered below.
+3. **The done-step follower** ([`MatchDayViewModel.kt:443-455`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L443-L455)), which keeps the result
+   on the done step in line with edits made on the History tab. It arrived with
+   milestone 4: see [walkthrough 4](04-players-history-rankings.md#7-match-day-changes).
+4. **The saved-state mirror** ([`MatchDayViewModel.kt:458-463`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L458-L463)), covered below.
 
 Until the players have loaded, `loading` is true and the screen draws nothing
-([`MatchDayScreen.kt:152`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L152)), for a few milliseconds. A flash of an empty roster would be
-worse. Each new roster also re-works the meters, in case a rating moved
-([`MatchDayViewModel.kt:451-459`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L451-L459)).
+([`MatchDayScreen.kt:161-167`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L161-L167)), for a few milliseconds, unless reading them keeps
+failing, when it says "Couldn't load match day. Trying again…" instead. A flash of an
+empty roster would be worse. Each new roster also re-works the meters, in case a rating
+moved ([`MatchDayViewModel.kt:494-508`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L494-L508)).
 
 ### "+ New player" and the placement sheet
 
 A new player needs a starting rating, and "average" is a poor guess for someone the
-organiser knows is good. So **`addPlayer`** ([`MatchDayViewModel.kt:532-543`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L532-L543)) doesn't
+organiser knows is good. So **`addPlayer`** ([`MatchDayViewModel.kt:582-593`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L582-L593)) doesn't
 save straight away. It checks the name (normalised, ignoring case, against every stored
 player, inactive ones too) and opens **"Where do they fit?"**, with the newcomer in the
 middle of the ranking.
 
-**`PlacementSheet`** ([`PlacementSheet.kt:70-121`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/PlacementSheet.kt#L70-L121)) is a bottom sheet listing everyone
-best first by current mu (**`ranking`**, [`MatchDayViewModel.kt:264-266`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L264-L266)), with the new
+**`PlacementSheet`** ([`PlacementSheet.kt:93-156`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/PlacementSheet.kt#L93-L156)) is a bottom sheet listing everyone
+best first by current mu (**`ranking`**, [`MatchDayViewModel.kt:279-281`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L279-L281)), with the new
 player highlighted among them. Only they move: drag the handle, or use TalkBack's "Move
-up" and "Move down" ([`PlacementSheet.kt:209-236`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/PlacementSheet.kt#L209-L236)). It uses the same drag library as
+up" and "Move down" ([`PlacementSheet.kt:244-271`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/PlacementSheet.kt#L244-L271)). It uses the same drag library as
 first run. **Surprises:** the sheet can't be swiped down, because dragging a row down
-would fight the sheet's own swipe-to-close ([`PlacementSheet.kt:84`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/PlacementSheet.kt#L84)); and while saving
-it refuses to close ([`PlacementSheet.kt:76-80`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/PlacementSheet.kt#L76-L80)). After a TalkBack move, the list
+would fight the sheet's own swipe-to-close ([`PlacementSheet.kt:121`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/PlacementSheet.kt#L121)); and while saving
+it refuses to close ([`PlacementSheet.kt:105-109`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/PlacementSheet.kt#L105-L109)). After a TalkBack move, the list
 scrolls to keep the new player in view, but never during a drag, when the library is
-already scrolling ([`PlacementSheet.kt:141-151`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/PlacementSheet.kt#L141-L151)).
+already scrolling ([`PlacementSheet.kt:176-186`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/PlacementSheet.kt#L176-L186)).
 
-**`startingMuAt`** ([`MatchDayViewModel.kt:296-299`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L296-L299)) turns the position into a starting
+**`startingMuAt`** ([`MatchDayViewModel.kt:311-314`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L311-L314)) turns the position into a starting
 mu with the engine's `Prior.insertBetween`: the midpoint of the two neighbours, or one
 step beyond either end.
 
-**`saveNewPlayer`** ([`MatchDayViewModel.kt:572-606`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L572-L606)) stores them, ticks them and stops
+**`saveNewPlayer`** ([`MatchDayViewModel.kt:622-656`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L622-L656)) stores them, ticks them and stops
 any balancer run. **Surprise: the optimistic "awaiting storage" insert.** Saving returns
 before the players flow reports the new player. If the screen waited, the player would
-be ticked but missing from the roster for a moment, and Generate or Make teams manually
-would meet an id with no name. So the new player goes into **`awaitingStorage`**
-([`MatchDayViewModel.kt:360-368`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L360-L368)) and is shown from there at once
-([`MatchDayViewModel.kt:582-588`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L582-L588)), and each roster update removes anyone storage has
-now reported ([`MatchDayViewModel.kt:395`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L395)).
+be ticked but missing from the roster for a moment, and Generate or Pick manually would
+meet an id with no name. So the new player goes into **`awaitingStorage`**
+([`MatchDayViewModel.kt:375-383`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L375-L383)) and is shown from there at once
+([`MatchDayViewModel.kt:632-638`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L632-L638)), and each roster update removes anyone storage has
+now reported ([`MatchDayViewModel.kt:414`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L414)).
 
 ### The date, and why it's stored at local noon
 
 The confirm step now shows the date, today by default. **`DateRow`**
-([`ConfirmStep.kt:128-169`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/ConfirmStep.kt#L128-L169)) opens Material's date picker, limited to today and earlier
-by **`UpToToday`** ([`ConfirmStep.kt:171-181`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/ConfirmStep.kt#L171-L181)): games are replayed in date order, so a
+([`ConfirmStep.kt:126-167`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/ConfirmStep.kt#L126-L167)) opens Material's date picker, limited to today and earlier
+by **`UpToToday`** ([`ConfirmStep.kt:169-179`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/ConfirmStep.kt#L169-L179)): games are replayed in date order, so a
 future date would count after games really played before it. **`setPlayDate`**
-([`MatchDayViewModel.kt:725-729`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L725-L729)) also ignores a future day, and any change while
+([`MatchDayViewModel.kt:775-779`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L775-L779)) also ignores a future day, and any change while
 saving. Both use one "today", from the ViewModel's clock: the state carries it as
-**`today`** ([`MatchDayViewModel.kt:235`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L235)), refreshed when you reach the confirm step
-([`MatchDayViewModel.kt:714`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L714)), and the picker is built from it, so the screen and the
+**`today`** ([`MatchDayViewModel.kt:249`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L249)), refreshed when you reach the confirm step
+([`MatchDayViewModel.kt:764`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L764)), and the picker is built from it, so the screen and the
 ViewModel can never disagree about which days are allowed, even at midnight or in a test
 with a fixed clock. **Surprise:** the picker speaks in milliseconds at midnight UTC, so
 the day is converted to and from that in UTC, never the phone's time zone; otherwise it
-could show the day before ([`ConfirmStep.kt:184-186`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/ConfirmStep.kt#L184-L186)).
+could show the day before ([`ConfirmStep.kt:182-184`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/ConfirmStep.kt#L182-L184)).
 
 What's stored is a third moment: **local noon** on that day, from **`toPlayedAt`**
-([`MatchDayViewModel.kt:301-310`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L301-L310)). Midnight would be fragile: read an hour to the west,
+([`MatchDayViewModel.kt:316-325`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L316-L325)). Midnight would be fragile: read an hour to the west,
 midnight is the previous day, and on a daylight-saving night midnight can fall in the
 skipped hour. Noon is twelve hours from either edge, so the day always reads back the
 same, and clock changes, which happen at night, never move it.
 
 ### Confirm saves the game
 
-**`confirm`** ([`MatchDayViewModel.kt:743-789`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L743-L789)) saves the chosen teams as the pending
+**`confirm`** ([`MatchDayViewModel.kt:793-839`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L793-L839)) saves the chosen teams as the pending
 game, dated at local noon, with the badge's selection, then goes straight to the record
 step, as the original does. The proposals, edits and locks are dropped; the ticks stay.
 If a game is already pending, nothing is saved and a message says so, teams intact. The
-save runs under the same write lock as discarding ([`MatchDayViewModel.kt:751-760`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L751-L760)), so
+save runs under the same write lock as discarding ([`MatchDayViewModel.kt:801-810`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L801-L810)), so
 a discard still running can't make this save hit "a pending game already exists".
 
 ### The record step
 
-**`Recording`** ([`MatchDayViewModel.kt:133-159`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L133-L159)) is the game being played: its id,
+**`Recording`** ([`MatchDayViewModel.kt:145-171`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L145-L171)) is the game being played: its id,
 both teams, each player's goals, and the adjust-score fields. **`RecordStep`**
 ([`RecordStep.kt:72-118`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/RecordStep.kt#L72-L118)) lays it out as the original did: three result tiles, two
 score boxes, "Adjust score", then a goal row per player.
@@ -512,34 +530,34 @@ together. **`canFinalise`** ([`MatchResult.kt:78-79`](../../app/src/main/kotlin/
 would record a draw nobody played, until a goal is tallied or the score is adjusted.
 
 **The override.** A tally can't show an own goal or a goal nobody's sure about.
-**`toggleAdjustScore`** ([`MatchDayViewModel.kt:927-938`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L927-L938)) switches to typed scores,
+**`toggleAdjustScore`** ([`MatchDayViewModel.kt:980-991`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L980-L991)) switches to typed scores,
 filling both boxes with the tally so editing starts from the right numbers.
-**`setTypedScore`** ([`MatchDayViewModel.kt:944-956`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L944-L956)) keeps only the digits 0 to 9
+**`setTypedScore`** ([`MatchDayViewModel.kt:997-1009`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L997-L1009)) keeps only the digits 0 to 9
 (other scripts' digits would pass `isDigit`), at most two of them. A blank box counts as
 0 (**`scoreFromInput`**, [`MatchResult.kt:48`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchResult.kt#L48)) but stays blank on screen. The winner
 then follows the typed score.
 
-**Every tap is stored.** **`changeGoals`** ([`MatchDayViewModel.kt:913-920`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L913-L920)) updates
-the screen and then calls **`store`** ([`MatchDayViewModel.kt:1046-1065`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L1046-L1065)), which queues
+**Every tap is stored.** **`changeGoals`** ([`MatchDayViewModel.kt:966-973`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L966-L973)) updates
+the screen and then calls **`store`** ([`MatchDayViewModel.kt:1209-1228`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L1209-L1228)), which queues
 the write.
 
 - **The write lock.** All record-step writes go through one `Mutex`
-  ([`MatchDayViewModel.kt:373-378`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L373-L378)), so they happen one at a time in tap order: two
+  ([`MatchDayViewModel.kt:388-393`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L388-L393)), so they happen one at a time in tap order: two
   quick taps on "+" store 1 then 2, never 2 then 1. Finalise, confirm, discard and
   resume use the same lock, so each waits for the writes before it.
 - **Failure and re-read.** If a write fails, the screen shows a goal storage doesn't
   have. So `store` shows "Couldn't save that change" and, once the queue is empty,
   re-reads the game from storage (**`resyncRecording`**,
-  [`MatchDayViewModel.kt:1068-1079`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L1068-L1079)). Waiting for an empty queue means a later tap
+  [`MatchDayViewModel.kt:1231-1242`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L1231-L1242)). Waiting for an empty queue means a later tap
   isn't wiped out by a read taken before it was stored. **`showStored`**
-  ([`MatchDayViewModel.kt:1081-1095`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L1081-L1095)) then puts storage's goals and score on screen, or
+  ([`MatchDayViewModel.kt:1244-1258`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L1244-L1258)) then puts storage's goals and score on screen, or
   closes the record step if the game has gone.
 
-**`finalise`** ([`MatchDayViewModel.kt:970-1012`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L970-L1012)) doesn't trust the screen. It waits
+**`finalise`** ([`MatchDayViewModel.kt:1011-1071`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L1011-L1071)) doesn't trust the screen. It waits
 its turn on the lock, so every earlier tap has been stored or has failed, then reads the
 stored game back and compares the *whole* recording with what's on screen: every
 player's goals and the adjusted score, if any (**`Recording.matches`**,
-[`MatchDayViewModel.kt:149-159`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L149-L159); [`MatchDayViewModel.kt:976-987`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L976-L987)). A typed score is
+[`MatchDayViewModel.kt:161-171`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L161-L171); [`MatchDayViewModel.kt:1030-1043`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L1030-L1043)). A typed score is
 compared as a number, so a blank box and "0" match. If anything differs, even where the
 result would come out the same, nothing is saved: the screen is put right from storage,
 they're told, and Finalise is ready again for the numbers they can now see. Otherwise it
@@ -560,11 +578,12 @@ the original.
 
 **`movementsFrom`** ([`MatchResult.kt:95-97`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchResult.kt#L95-L97)) turns `ratingChange` into
 **`Movement`**s: Skill after minus Skill before, biggest rise first, ties by name.
-**`DoneStep`** ([`DoneStep.kt:45-81`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/DoneStep.kt#L45-L81)) shows the result card and one row per player: "▲
-+14" in green, "▼ −9" in red, or "0" ([`DoneStep.kt:102-139`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/DoneStep.kt#L102-L139)). TalkBack hears words,
+**`DoneStep`** ([`DoneStep.kt:45-98`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/DoneStep.kt#L45-L98)) shows the result card and one row per player: "▲
++14" in green, "▼ −9" in red, or "0" ([`DoneStep.kt:119-156`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/DoneStep.kt#L119-L156)). TalkBack hears words,
 not arrows: "Ottoline, Skill up 14". **Start another match day**
-([`MatchDayViewModel.kt:1018-1033`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L1018-L1033)) clears the ticks for a fresh start. The original's
-"View full Rankings →" button waits for a Rankings screen ([`DoneStep.kt:42-43`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/DoneStep.kt#L42-L43)).
+([`MatchDayViewModel.kt:1173-1196`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L1173-L1196)) clears the ticks for a fresh start. Since milestone
+4 the original's "View full Rankings →" button ends the list and opens the Rankings tab
+([`DoneStep.kt:82`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/DoneStep.kt#L82); [walkthrough 4](04-players-history-rankings.md)).
 
 ### The unfinished-game card
 
@@ -572,21 +591,21 @@ While a game is pending, the roster shows **`PendingGameCard`**
 ([`RosterStep.kt:142-169`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/RosterStep.kt#L142-L169)): "Unfinished match day", its date, **Discard** and **Resume
 →**.
 
-- **`resumeUnfinished`** ([`MatchDayViewModel.kt:844-859`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L844-L859)) is ignored while the discard
+- **`resumeUnfinished`** ([`MatchDayViewModel.kt:897-912`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L897-L912)) is ignored while the discard
   question is open. Otherwise it reads the pending game under the write lock, so a goal
   tapped just before Back is counted, and opens the record step with every stored goal
   and any typed score. **Divergence:** the original restarts the tally on resume,
   because it stored nothing until the end.
-- **`discardUnfinished`** ([`MatchDayViewModel.kt:867-869`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L867-L869)) asks first, "Discard this
+- **`discardUnfinished`** ([`MatchDayViewModel.kt:920-922`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L920-L922)) asks first, "Discard this
   unfinished match day?". **Divergence:** the original discards at once, but a delete
   can't be undone and the button sits beside Resume.
-- **`confirmDiscardUnfinished`** ([`MatchDayViewModel.kt:882-905`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L882-L905)) hides the card and
+- **`confirmDiscardUnfinished`** ([`MatchDayViewModel.kt:935-958`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L935-L958)) hides the card and
   clears the ticks at once, then deletes in the background. Ticks made meanwhile are
   kept. When the delete lands it clears the game from the screen state straight away,
   rather than waiting for storage to report it, so the card can't flash back; if the
   delete fails, the card comes back with a message.
 
-Back from the record step ([`MatchDayViewModel.kt:807-832`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L807-L832)) lands on the roster, where
+Back from the record step ([`MatchDayViewModel.kt:860-885`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L860-L885)) lands on the roster, where
 the card offers the game again. The original had no way back from recording, but nothing
 is lost: every goal is already stored.
 
@@ -597,14 +616,14 @@ A ViewModel survives rotation, but not Android killing the app in the background
 
 - **`SavedMatchDay`** ([`MatchDaySavedState.kt:40-55`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDaySavedState.kt#L40-L55)) is the part of the state worth
   keeping: the step, ticks, proposals (ids only), locks, the working copy, the confirm
-  step's teams and date, the search and new-player text, the record step's adjusted score
-  (whether it's on and the typed boxes), and which game the record or done step was
-  showing. Ratings, stored players' names and goals are left out: they come back from
-  storage, so they can't go stale, and the bundle stays small.
+  step's teams and date, the search and new-player text, the record step's adjusted
+  score (whether it's on and the typed boxes), and which game the record or done step
+  was showing. Ratings, stored players' names and goals are left out: they come back
+  from storage, so they can't go stale, and the bundle stays small.
 - **`writeTo`** ([`MatchDaySavedState.kt:57-83`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDaySavedState.kt#L57-L83)) and **`readFrom`**
   ([`MatchDaySavedState.kt:87-113`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDaySavedState.kt#L87-L113)) store each part under its own key, because a
   `Bundle` holds only simple types. A date goes in as its day number.
-- **The mirror** ([`MatchDayViewModel.kt:416-421`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L416-L421)) writes the state on every change,
+- **The mirror** ([`MatchDayViewModel.kt:458-463`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L458-L463)) writes the state on every change,
   but only once loading has finished, so the empty starting state never overwrites a
   match day waiting to be restored.
 - **`restore`** ([`MatchDaySavedState.kt:172-211`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDaySavedState.kt#L172-L211)) rebuilds the screen once players
@@ -613,7 +632,7 @@ A ViewModel survives rotation, but not Android killing the app in the background
   confirm step without the board Back returns to), you land on the roster with your
   ticks rather than a crash ([`MatchDaySavedState.kt:186-199`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDaySavedState.kt#L186-L199)).
 - **The record and done steps** need their game read back first, so `init` does that
-  before showing anything (**`readResultStep`**, [`MatchDayViewModel.kt:476-493`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L476-L493)). If
+  before showing anything (**`readResultStep`**, [`MatchDayViewModel.kt:525-543`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L525-L543)). If
   the game has gone, finalised or discarded elsewhere, you land on the roster.
 
 *Android idea here: see [learning.md](../learning.md#savedstatehandle-in-depth) and [learning.md](../learning.md#remembersaveable).*
@@ -629,9 +648,9 @@ a real user's data.
 
 **`InMemoryRepositories.kt`** holds fake repositories that keep everything in memory and
 follow the real rules match day relies on: unique names, one pending game
-([`InMemoryRepositories.kt:22-24`](../../app/src/test/kotlin/io/github/valnrys/teambayes/fakes/InMemoryRepositories.kt#L22-L24)). They also record what they were asked to do, and
+([`InMemoryRepositories.kt:33-35`](../../app/src/test/kotlin/io/github/valnrys/teambayes/fakes/InMemoryRepositories.kt#L33-L35)). They also record what they were asked to do, and
 they have **gates**: `CompletableDeferred` values that make a write wait until the test
-opens them ([`InMemoryRepositories.kt:91-110`](../../app/src/test/kotlin/io/github/valnrys/teambayes/fakes/InMemoryRepositories.kt#L91-L110)), plus switches that make a write fail.
+opens them ([`InMemoryRepositories.kt:148-192`](../../app/src/test/kotlin/io/github/valnrys/teambayes/fakes/InMemoryRepositories.kt#L148-L192)), plus switches that make a write fail.
 That lets a test act *while* a save is still running, which is exactly where race bugs
 live. Some of the race tests:
 
@@ -663,9 +682,10 @@ app with **`TestTeamBayesApplication`** ([`TeamBayesTestRunner.kt:39-50`](../../
 the real one. That subclass overrides `createContainer` to build an in-memory database,
 which exists only while the tests run. **`resetContainer`**
 ([`TeamBayesTestRunner.kt:46-49`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/TeamBayesTestRunner.kt#L46-L49)) swaps in a fresh, empty one, so tests that launch the
-real activity start clean. The other tests never go through the app's container: the match-day screen
-tests build their own with **`inMemoryContainer`** ([`TestContainers.kt:13-18`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/TestContainers.kt#L13-L18)), `FirstRunScreenTest` uses a fake
-repository, the repository tests use `DatabaseTest` (below), and `MigrationTest` works on a throwaway
+real activity start clean. The other tests never go through the app's container: the
+match-day screen tests build their own with **`inMemoryContainer`**
+([`TestContainers.kt:13-19`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/TestContainers.kt#L13-L19)), `FirstRunScreenTest` uses a fake repository, the
+repository tests use `DatabaseTest` (below), and `MigrationTest` works on a throwaway
 file of its own, `migration-test.db`, deleted before each test. The runner's KDoc lists
 how each kind of test gets its data ([`TeamBayesTestRunner.kt:14-21`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/TeamBayesTestRunner.kt#L14-L21)). The production
 app carries no test switch; it only lets a subclass build the container. *Android idea
@@ -673,16 +693,16 @@ here: see [learning.md](../learning.md#a-custom-test-runner).*
 
 The repository tests share **`DatabaseTest`** ([`DatabaseTestSupport.kt:15-39`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/data/DatabaseTestSupport.kt#L15-L39)), which
 opens a fresh in-memory database before each test with a predictable clock and ids, and
-closes it after. **`GameRepositoryTest`** (11 tests) includes
-`theSchemaAlsoRefusesASecondPendingGame`, which goes behind the repository to check the
-`pending_slot` index itself.
+closes it after. **`GameRepositoryTest`** (11 tests when milestone 3 landed; 18 now)
+includes `theSchemaAlsoRefusesASecondPendingGame`, which goes behind the repository to
+check the `pending_slot` index itself.
 
 **`ResumeMatchDayTest`** ([`ResumeMatchDayTest.kt:40-102`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/ResumeMatchDayTest.kt#L40-L102)) launches the real activity
 with a pending game in storage, resumes it from the card, adds a goal, recreates the
 activity, and checks every goal is there, on screen and in storage. **Note:**
 `recreate()` is a configuration change, like a rotation, so the ViewModel survives it
 ([`ResumeMatchDayTest.kt:31-34`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/ResumeMatchDayTest.kt#L31-L34)). Real process death is covered by the laptop tests
-above. **`AppStartTest`** ([`AppStartTest.kt:36-57`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/AppStartTest.kt#L36-L57)) runs first run into match day;
+above. **`AppStartTest`** ([`AppStartTest.kt:37-61`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/AppStartTest.kt#L37-L61)) runs first run into match day;
 **`MatchDayScreenTest`** (7 tests) ends with a whole match day, from Generate to the
 rating movement.
 
@@ -705,11 +725,9 @@ timing test's limit still only applies on a physical phone (walkthrough 2).
 
 ## 7. Known gaps
 
-- **No players screen.** You can't rename, deactivate or delete a player yet. The
-  `active` column is ready for it.
-- **No game history.** Final games can't be viewed, edited or deleted, though replay
-  makes editing safe once there's a screen for it.
-- **No Rankings screen,** so the done step has no "View full Rankings →".
+- **Players, History and Rankings arrived in milestone 4.** Renaming, deactivating and
+  deleting players, editing and deleting final games, and the Rankings screen are
+  covered, with their own gaps, in [walkthrough 4](04-players-history-rankings.md#9-known-gaps).
 - **No export yet.** Backup is off on purpose, so the games live only on this phone.
   Uninstalling the app deletes them. The JSON export comes later.
 - **The replay grows with history.** Every change replays every final game. That's

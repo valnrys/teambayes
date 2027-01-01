@@ -83,4 +83,113 @@ class PlayerRepositoryTest : DatabaseTest() {
         }
         assertEquals(listOf("Ren\u00e9", "Sam Smith"), players.players.first().map { it.name })
     }
+
+    // ---- Rename, deactivate, delete (the Players screen) ----------------------------------
+
+    private suspend fun nameOf(id: String) = players.players.first().single { it.id == id }.name
+
+    @Test
+    fun renameCleansAndStoresTheNewName() = runTest {
+        val id = players.addPlayer("Ottoline", 25.0)
+        players.renamePlayer(id, "  Ottoline  Brisk ")
+        assertEquals("Ottoline Brisk", nameOf(id))
+    }
+
+    @Test
+    fun renameRefusesAnotherPlayersNameIgnoringCase() = runTest {
+        val id = players.addPlayer("Ottoline", 25.0)
+        players.addPlayer("Bramwell", 25.0)
+        val error = assertThrows(DuplicateNameException::class.java) {
+            kotlinx.coroutines.runBlocking { players.renamePlayer(id, "BRAMWELL") }
+        }
+        assertEquals("BRAMWELL", error.name)
+        assertEquals("Ottoline", nameOf(id))
+    }
+
+    @Test
+    fun renameRefusesANonAsciiClashAndAnInactivePlayersName() = runTest {
+        val id = players.addPlayer("Ottoline", 25.0)
+        players.addPlayer("Émile", 25.0)
+        val retired = players.addPlayer("Zephyra", 25.0)
+        players.setActive(retired, false)
+        assertThrows(DuplicateNameException::class.java) {
+            kotlinx.coroutines.runBlocking { players.renamePlayer(id, "émile") }
+        }
+        assertThrows(DuplicateNameException::class.java) {
+            kotlinx.coroutines.runBlocking { players.renamePlayer(id, "zephyra") }
+        }
+    }
+
+    @Test
+    fun renameToOwnNameInAnotherCaseIsAllowed() = runTest {
+        val id = players.addPlayer("émile", 25.0)
+        players.renamePlayer(id, "Émile")
+        assertEquals("Émile", nameOf(id))
+        players.renamePlayer(id, "Émile") // unchanged: nothing to do
+        assertEquals("Émile", nameOf(id))
+    }
+
+    @Test
+    fun renameRefusesABlankNameOrAnUnknownPlayer() = runTest {
+        val id = players.addPlayer("Ottoline", 25.0)
+        assertThrows(IllegalArgumentException::class.java) {
+            kotlinx.coroutines.runBlocking { players.renamePlayer(id, "   ") }
+        }
+        assertThrows(NoSuchPlayerException::class.java) {
+            kotlinx.coroutines.runBlocking { players.renamePlayer("ghost", "Kazimir") }
+        }
+    }
+
+    @Test
+    fun setActiveHidesAndRestoresAPlayer() = runTest {
+        val id = players.addPlayer("Ottoline", 25.0)
+        players.setActive(id, false)
+        assertEquals(false, players.players.first().single().active)
+        players.setActive(id, true)
+        assertEquals(true, players.players.first().single().active)
+        assertThrows(NoSuchPlayerException::class.java) {
+            kotlinx.coroutines.runBlocking { players.setActive("ghost", false) }
+        }
+    }
+
+    @Test
+    fun deleteRemovesAPlayerWhoHasNeverPlayed() = runTest {
+        val id = players.addPlayer("Ottoline", 25.0)
+        players.addPlayer("Bramwell", 25.0)
+        players.deletePlayer(id)
+        assertEquals(listOf("Bramwell"), players.players.first().map { it.name })
+        assertThrows(NoSuchPlayerException::class.java) {
+            kotlinx.coroutines.runBlocking { players.deletePlayer(id) }
+        }
+    }
+
+    @Test
+    fun deleteRefusesAPlayerInAPendingOrFinalGame() = runTest {
+        val (a, b, c, d) = listOf("Ottoline", "Bramwell", "Zephyra", "Kazimir").map { players.addPlayer(it, 25.0) }
+        games.savePending(1, listOf(a), listOf(b), Selection.MANUAL)
+        assertThrows(PlayerHasGamesException::class.java) {
+            kotlinx.coroutines.runBlocking { players.deletePlayer(a) }
+        }
+        games.finalise(io.github.valnrys.teambayes.engine.Outcome.DRAW, 0, 0)
+        assertThrows(PlayerHasGamesException::class.java) {
+            kotlinx.coroutines.runBlocking { players.deletePlayer(b) }
+        }
+        assertEquals(4, players.players.first().size)
+        players.deletePlayer(c) // never played
+        assertEquals(setOf(a, b, d), players.players.first().map { it.id }.toSet())
+    }
+
+    @Test
+    fun playerIdsInGamesFollowsPendingAndFinalGames() = runTest {
+        val (a, b, c, d) = listOf("Ottoline", "Bramwell", "Zephyra", "Kazimir").map { players.addPlayer(it, 25.0) }
+        assertEquals(emptySet<String>(), players.playerIdsInGames.first())
+        games.savePending(1, listOf(a), listOf(b), Selection.MANUAL)
+        assertEquals(setOf(a, b), players.playerIdsInGames.first())
+        val id = games.finalise(io.github.valnrys.teambayes.engine.Outcome.DRAW, 0, 0)
+        games.savePending(2, listOf(c), listOf(d), Selection.MANUAL)
+        assertEquals(setOf(a, b, c, d), players.playerIdsInGames.first())
+        games.discardPending()
+        games.deleteFinalGame(id)
+        assertEquals(emptySet<String>(), players.playerIdsInGames.first())
+    }
 }

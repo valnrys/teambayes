@@ -64,9 +64,12 @@ class MatchDayScreenTest {
     /** A tappable chip for [name] on either side. Only the chosen card's chips are buttons. */
     private fun anyChip(name: String) = hasContentDescription("$name, ", substring = true) and isButton
 
+    /** How many times "View full Rankings →" was tapped. */
+    private var rankingsTaps = 0
+
     private fun showScreen() {
         composeRule.setContent {
-            TeamBayesTheme { MatchDayRoute(container) }
+            TeamBayesTheme { MatchDayRoute(container, onViewRankings = { rankingsTaps++ }) }
         }
         waitForText("Who's playing?")
     }
@@ -108,7 +111,7 @@ class MatchDayScreenTest {
     private fun generateAndMoveOneChip() {
         showScreen()
         tickFour()
-        tap("Generate teams (4) →")
+        tap("Generate (4) →")
         waitForText("Option 1")
         composeRule.onNodeWithText("Pick a split").assertExists()
 
@@ -153,7 +156,7 @@ class MatchDayScreenTest {
     fun manualBoard_continuesOnceThePoolIsEmpty_thenConfirms() {
         showScreen()
         tickFour()
-        tap("Make teams manually")
+        tap("Pick manually")
         composeRule.onNodeWithText("Continue →").assertIsNotEnabled()
 
         // Two to the Bibs (one tap each), two to the Non-bibs (two taps each).
@@ -182,7 +185,7 @@ class MatchDayScreenTest {
     fun unevenTeams_warnOnTheButtonButStillConfirm() {
         showScreen()
         tickFour()
-        tap("Make teams manually")
+        tap("Pick manually")
 
         // Three Bibs, one Non-bib: 3 v 1.
         four.take(3).forEach { tapChip("$it, Pool") }
@@ -226,7 +229,7 @@ class MatchDayScreenTest {
     fun wholeMatchDay_generateConfirmRecordAGoalFinaliseAndSeeTheMovement() {
         showScreen()
         tickFour()
-        tap("Generate teams (4) →")
+        tap("Generate (4) →")
         waitForText("Option 1")
         tap("Continue →")
         tap("Confirm ✓")
@@ -249,6 +252,12 @@ class MatchDayScreenTest {
         composeRule.onNodeWithText("Rating movement", ignoreCase = true).assertExists()
         composeRule.onAllNodes(hasContentDescription("Skill up", substring = true)).onFirst().assertExists()
         composeRule.onAllNodes(hasContentDescription("Skill down", substring = true)).onFirst().assertExists()
+
+        // The link is the shell's to follow; the done step just reports the tap and stays.
+        composeRule.onNodeWithTag(MOVEMENT_LIST_TAG).performScrollToNode(hasText("View full Rankings →"))
+        tap("View full Rankings →")
+        composeRule.runOnIdle { org.junit.Assert.assertEquals(1, rankingsTaps) }
+        composeRule.onNodeWithText("Rating movement", ignoreCase = true).assertExists()
 
         tap("Start another match day")
         waitForText("Who's playing?")
