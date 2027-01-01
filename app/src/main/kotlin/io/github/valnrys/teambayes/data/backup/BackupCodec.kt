@@ -82,6 +82,12 @@ object BackupCodec {
      * @throws IllegalArgumentException as [encode] does.
      */
     fun export(snapshot: Snapshot, exportedAt: Instant, zone: ZoneId, exportedBy: String): ExportResult {
+        // A number JSON can't hold (a corrupt row) is refused like any other bad value,
+        // numbered as the file would list the players, rather than thrown.
+        snapshot.players.sortedWith(compareBy<StoredPlayer>({ it.createdAt }, { it.id }))
+            .indexOfFirst { !it.startingMu.isFinite() }
+            .takeIf { it >= 0 }
+            ?.let { return ExportResult.Refused(BackupProblem.BadPlayer(it + 1, "startingMu")) }
         val stamp = maxOf(exportedAt, latestTime(snapshot))
         val bytes = encode(snapshot, stamp, zone, exportedBy).toByteArray(Charsets.UTF_8)
         return when (val check = decodeBytes(bytes, stamp)) {

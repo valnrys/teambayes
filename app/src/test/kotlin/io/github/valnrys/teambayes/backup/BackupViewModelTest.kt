@@ -1120,6 +1120,18 @@ class BackupViewModelTest {
         assertFalse(vm.state.value.copyKept)
     }
 
+    @Test fun aPhoneWhoseDataCantBeExported_isAskedReplaceAnyway_andCanStillRestore() {
+        phoneHolds(onPhone.copy(players = onPhone.players.map { if (it.id == "p-bramwell") it.copy(startingMu = Double.NaN) else it }))
+        val vm = viewModel()
+        documents.files["content://picked"] = fileOf(inFile)
+        vm.restoreFrom("content://picked")
+        assertNull(vm.state.value.work)
+        assertEquals(BackupProblem.BadPlayer(2, "startingMu"), vm.state.value.restoreQuestion!!.noCopy)
+        vm.confirmRestore()
+        assertEquals(BackupOutcome.Restored(3, 2), vm.state.value.outcome)
+        assertFalse("No copy, so no undo", vm.state.value.copyKept)
+    }
+
     @Test fun rotation_isNotANewVisit() {
         val vm = viewModel()
         vm.pageOpened() // the page composed again after rotation: pageClosed wasn't called

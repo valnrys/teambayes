@@ -505,7 +505,16 @@ class BackupViewModel(
                     val noCopy = if (onPhone.players.isEmpty()) {
                         null
                     } else {
-                        (withContext(io) { exportNow(onPhone) } as? ExportResult.Refused)?.problem
+                        try {
+                            (withContext(io) { exportNow(onPhone) } as? ExportResult.Refused)?.problem
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            // Export refuses bad values rather than throwing; if it throws
+                            // anyway, say so rather than crash.
+                            finish(BackupOutcome.RestoreFailed)
+                            return@launchWork
+                        }
                     }
                     val question = RestoreQuestion(decoded.summary, onPhone.players.size, onPhone.games.size, noCopy, askedAt = clock())
                     end(Step.AskRestore(question, decoded.snapshot, withoutCopy = noCopy != null), askedOnVisit = null)
