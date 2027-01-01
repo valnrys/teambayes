@@ -324,7 +324,9 @@ private fun RestoreDialog(question: RestoreQuestion, actions: BackupActions, zon
         dismissButton = { TextButton(onClick = actions::cancelRestore) { Text(stringResource(R.string.cancel)) } },
         confirmButton = {
             TextButton(onClick = actions::confirmRestore) {
-                if (question.replacesData) {
+                if (question.noCopy != null && question.replacesData) {
+                    Text(stringResource(R.string.backup_confirm_replace_anyway), color = MaterialTheme.teamBayesColors.red)
+                } else if (question.replacesData) {
                     Text(stringResource(R.string.backup_confirm_replace), color = MaterialTheme.teamBayesColors.red)
                 } else {
                     Text(stringResource(R.string.backup_confirm_restore))

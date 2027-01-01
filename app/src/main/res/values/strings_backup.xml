@@ -70,6 +70,11 @@
         <item quantity="other">%1$d games have no recorded score.</item>
     </plurals>
     <string name="backup_confirm_replaces">Restoring replaces the %1$s and %2$s on this phone. A copy of what\'s here now is kept, so you can undo this.</string>
+    <string name="backup_confirm_replaces_no_copy">Restoring replaces the %1$s and %2$s on this phone.</string>
+    <!-- %1$s is why, in the words a restore refusal uses, such as "Game 3 (14 May 2026) gives Ottoline a goal count that isn't 0 to 99." -->
+    <string name="backup_no_copy_reason">What\'s here now can\'t be saved as a backup: %1$s</string>
+    <string name="backup_no_copy_question">Can\'t keep a copy of what\'s on this phone, so this restore can\'t be undone. Replace anyway?</string>
+    <string name="backup_confirm_replace_anyway">Replace anyway</string>
     <string name="backup_confirm_nothing_to_replace">There\'s nothing on this phone yet, so nothing will be replaced.</string>
     <string name="backup_confirm_replace">Replace</string>
     <string name="backup_confirm_restore">Restore</string>

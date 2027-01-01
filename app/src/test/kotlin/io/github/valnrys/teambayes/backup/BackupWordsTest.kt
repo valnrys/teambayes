@@ -149,5 +149,16 @@ class BackupWordsTest {
         val oneDay = RestoreQuestion(summary.copy(lastPlayed = summary.firstPlayed), 0, 0).lines(zone)
         assertEquals(R.string.backup_summary_one_day, (oneDay[0] as Words.Text).id)
         assertTrue((oneDay[0] as Words.Text).args.size == 3)
+
+        // No copy can be kept: it says what's replaced, why no copy, and asks "Replace anyway?".
+        val noCopy = RestoreQuestion(summary, 12, 40, noCopy = BackupProblem.NoPlayers).lines(zone)
+        assertEquals(
+            listOf(
+                Words.Text(R.string.backup_confirm_replaces_no_copy, listOf(Words.Count(R.plurals.backup_players, 12), Words.Count(R.plurals.backup_games, 40))),
+                Words.Text(R.string.backup_no_copy_reason, listOf(Words.Text(R.string.backup_problem_no_players))),
+                Words.Text(R.string.backup_no_copy_question),
+            ),
+            noCopy.takeLast(3),
+        )
     }
 }

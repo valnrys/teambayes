@@ -532,6 +532,54 @@ class BackupViewModelTest {
         assertEquals(BackupOutcome.Restored(3, 2), vm.state.value.outcome)
     }
 
+    // --- When no copy can be kept ---
+
+    @Test fun restore_whenThePhonesDataCantBeCopied_asksReplaceAnyway_andOnYesRestoresWithNoUndo() {
+        phoneHolds(overNinetyNineGoals())
+        val vm = viewModel()
+        documents.files["content://picked"] = fileOf(inFile)
+        vm.restoreFrom("content://picked")
+        val question = vm.state.value.restoreQuestion!!
+        assertEquals(GameReason.BAD_GOALS, (question.noCopy as BackupProblem.BadGame).reason)
+
+        vm.confirmRestore()
+        assertEquals(BackupOutcome.Restored(3, 2), vm.state.value.outcome)
+        assertEquals(listOf(inFile), backup.replaced)
+        assertNull(safetyCopyText())
+        assertNull(vm.state.value.undoSince)
+        // And the phone isn't locked out: it can back up and restore again.
+        vm.restore(another)
+        assertEquals(BackupOutcome.Restored(2, 1), vm.state.value.outcome)
+    }
+
+    @Test fun restore_whenThePhonesDataCantBeCopied_cancelChangesNothing() {
+        phoneHolds(overNinetyNineGoals())
+        val vm = viewModel()
+        documents.files["content://picked"] = fileOf(inFile)
+        vm.restoreFrom("content://picked")
+        vm.cancelRestore()
+        vm.confirmRestore()
+        assertTrue(backup.replaced.isEmpty())
+    }
+
+    @Test fun restore_dataThatBecameUncopyableAfterTheQuestion_asksAgainInsteadOfRestoring() {
+        val vm = viewModel()
+        documents.files["content://picked"] = fileOf(inFile)
+        vm.restoreFrom("content://picked")
+        assertNull(vm.state.value.restoreQuestion!!.noCopy)
+        // Meanwhile a row no backup can hold appears.
+        val bad = overNinetyNineGoals()
+        games.replaceAllFinals(bad.games)
+
+        vm.confirmRestore()
+        assertTrue("Not restored on the first yes", backup.replaced.isEmpty())
+        assertNull(vm.state.value.work)
+        assertNotNull(vm.state.value.restoreQuestion!!.noCopy)
+        vm.confirmRestore()
+        assertEquals(listOf(inFile), backup.replaced)
+        assertNull(safetyCopyText())
+    }
+
     @Test fun restore_no_changesNothing() {
         val vm = viewModel()
         documents.files["content://picked"] = fileOf(inFile)

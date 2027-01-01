@@ -133,9 +133,12 @@ val BackupOutcome.isProblem: Boolean
 
 /**
  * The confirmation's lines, in order: what the backup holds, when it was saved, how
- * many games lack a score (if any), and what happens to this phone's data.
+ * many games lack a score (if any), and what happens to this phone's data. When no copy
+ * can be kept ([RestoreQuestion.noCopy]), the last lines say why and ask "Replace anyway?".
+ *
+ * @param day how to show a game's date, in the reason no copy can be kept.
  */
-fun RestoreQuestion.lines(zone: ZoneId): List<Words> = buildList {
+fun RestoreQuestion.lines(zone: ZoneId, day: (Instant) -> String = { it.asDay(zone) }): List<Words> = buildList {
     val first = summary.firstPlayed
     val last = summary.lastPlayed
     val who = players(summary.players)
@@ -149,11 +152,14 @@ fun RestoreQuestion.lines(zone: ZoneId): List<Words> = buildList {
     )
     add(Words.Text(R.string.backup_summary_exported, listOf(summary.exportedAt.asDayAndTime(zone))))
     if (summary.gamesWithoutScore > 0) add(Words.Count(R.plurals.backup_summary_unscored, summary.gamesWithoutScore))
-    add(
-        if (replacesData) {
-            Words.Text(R.string.backup_confirm_replaces, listOf(players(phonePlayers), games(phoneGames)))
-        } else {
-            Words.Text(R.string.backup_confirm_nothing_to_replace)
-        },
-    )
+    val noCopy = noCopy
+    when {
+        !replacesData -> add(Words.Text(R.string.backup_confirm_nothing_to_replace))
+        noCopy == null -> add(Words.Text(R.string.backup_confirm_replaces, listOf(players(phonePlayers), games(phoneGames))))
+        else -> {
+            add(Words.Text(R.string.backup_confirm_replaces_no_copy, listOf(players(phonePlayers), games(phoneGames))))
+            add(Words.Text(R.string.backup_no_copy_reason, listOf(noCopy.sentence(day))))
+            add(Words.Text(R.string.backup_no_copy_question))
+        }
+    }
 }

@@ -104,6 +104,15 @@ class BackupScreenTest {
     }
 
     @Test
+    fun whenNoCopyCanBeKept_theQuestionAsksReplaceAnyway() {
+        state = BackupUiState(restoreQuestion = RestoreQuestion(summary, phonePlayers = 12, phoneGames = 40, noCopy = BackupProblem.NoPlayers))
+        show()
+        composeRule.onNodeWithText("Can't keep a copy of what's on this phone, so this restore can't be undone. Replace anyway?").assertExists()
+        composeRule.onNodeWithText("Replace anyway").performClick()
+        assertEquals(listOf("confirmRestore"), taps.taps)
+    }
+
+    @Test
     fun aRefusedFile_saysWhy_andThatNothingChanged() {
         state = BackupUiState(refusal = BackupProblem.DuplicateName("Ottoline"))
         show()

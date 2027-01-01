@@ -20,7 +20,6 @@ import io.github.valnrys.teambayes.data.backup.DecodeResult
 import io.github.valnrys.teambayes.data.backup.ExportResult
 import io.github.valnrys.teambayes.data.keepWatching
 import java.io.File
-import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -111,8 +110,16 @@ sealed interface BackupOutcome {
  *
  * @property phonePlayers how many players are on the phone now (0 on a fresh install,
  *   when nothing is replaced and no safety copy is kept).
+ * @property noCopy set when what's on the phone can't be written as a backup, so no safety
+ *   copy can be kept and the restore can't be undone: the reason. The question then asks
+ *   "Replace anyway?", and a yes restores with no copy and no undo offer.
  */
-data class RestoreQuestion(val summary: BackupSummary, val phonePlayers: Int, val phoneGames: Int) {
+data class RestoreQuestion(
+    val summary: BackupSummary,
+    val phonePlayers: Int,
+    val phoneGames: Int,
+    val noCopy: BackupProblem? = null,
+) {
     /** True when the phone has data that the restore would replace. */
     val replacesData: Boolean get() = phonePlayers > 0
 }
@@ -231,6 +238,9 @@ class BackupViewModel(
 
     /** The checked backup behind [BackupUiState.restoreQuestion]. */
     private var toRestore: Snapshot? = null
+
+    /** True when the question on screen said no copy can be kept, so a yes means "replace anyway". */
+    private var yesMeansWithoutCopy = false
 
     /** The checked safety copy behind [BackupUiState.undoQuestion]. */
     private var toPutBack: Snapshot? = null
@@ -391,11 +401,17 @@ class BackupViewModel(
                         finish(BackupOutcome.RestoreFailed)
                         return@launch
                     }
+                    val noCopy = if (onPhone.players.isEmpty()) {
+                        null
+                    } else {
+                        (withContext(io) { exportNow(onPhone) } as? ExportResult.Refused)?.problem
+                    }
                     toRestore = decoded.snapshot
+                    yesMeansWithoutCopy = noCopy != null
                     _state.update {
                         it.copy(
                             work = null,
-                            restoreQuestion = RestoreQuestion(decoded.summary, onPhone.players.size, onPhone.games.size),
+                            restoreQuestion = RestoreQuestion(decoded.summary, onPhone.players.size, onPhone.games.size, noCopy),
                         )
                     }
                 }
@@ -406,7 +422,10 @@ class BackupViewModel(
     override fun confirmRestore() {
         val snapshot = toRestore ?: return
         if (!start(BackupWork.RESTORING)) return
+        val withoutCopy = yesMeansWithoutCopy
+        val question = _state.value.restoreQuestion
         toRestore = null
+        yesMeansWithoutCopy = false
         _state.update { it.copy(restoreQuestion = null) }
         viewModelScope.launch {
             val outcome = copyLock.withLock {
@@ -416,7 +435,19 @@ class BackupViewModel(
                     if (copyKeptNow()) return@withLock BackupOutcome.UndoFirst
                     if (pendingGameNow()) throw PendingGameBlocksRestoreException()
                     val current = backup.snapshot()
-                    val madeCopy = keepSafetyCopy(current)
+                    val madeCopy = try {
+                        keepSafetyCopy(current, withoutCopy)
+                    } catch (e: CopyNotPossibleException) {
+                        // The phone's data changed since the question, and now can't be
+                        // copied: ask again, plainly, rather than restore without a yes to that.
+                        val asked = question ?: return@withLock BackupOutcome.SafetyCopyFailed
+                        toRestore = snapshot
+                        yesMeansWithoutCopy = true
+                        _state.update {
+                            it.copy(restoreQuestion = asked.copy(phonePlayers = current.players.size, phoneGames = current.games.size, noCopy = e.problem))
+                        }
+                        return@withLock null
+                    }
                     try {
                         backup.replaceAll(snapshot)
                     } catch (e: CancellationException) {
@@ -439,12 +470,13 @@ class BackupViewModel(
                 }
             }
             refreshUndo()
-            finish(outcome)
+            if (outcome == null) _state.update { it.copy(work = null) } else finish(outcome)
         }
     }
 
     override fun cancelRestore() {
         toRestore = null
+        yesMeansWithoutCopy = false
         _state.update { it.copy(restoreQuestion = null) }
     }
 
@@ -606,24 +638,42 @@ class BackupViewModel(
      * nothing to keep. Returns true if this call wrote a copy. Called only when no copy is
      * kept ([SafetyCopy.save] refuses to replace one anyway).
      *
-     * @throws SafetyCopyException if the copy couldn't be made; the restore must stop.
+     * If the data can't be written as a backup at all (a row no backup can hold), that's
+     * not a passing failure that trying again would fix: with [withoutCopy] (the organiser
+     * said "Replace anyway") the restore goes ahead with no copy, and otherwise
+     * [CopyNotPossibleException] asks them.
+     *
+     * @throws SafetyCopyException if the copy couldn't be written; the restore must stop.
      */
-    private suspend fun keepSafetyCopy(current: Snapshot): Boolean {
-        try {
-            if (current.players.isEmpty()) return false
-            val copy = withContext(io) { BackupCodec.export(current, clock(), zone(), exportedBy) }
-            if (copy !is ExportResult.Ready) throw IOException("The phone's data doesn't read back as a backup")
-            safety.save(copy.bytes.toString(Charsets.UTF_8))
-            return true
+    private suspend fun keepSafetyCopy(current: Snapshot, withoutCopy: Boolean): Boolean {
+        if (current.players.isEmpty()) return false
+        val copy = try {
+            withContext(io) { exportNow(current) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             throw SafetyCopyException(e)
         }
+        when (copy) {
+            is ExportResult.Refused -> if (withoutCopy) return false else throw CopyNotPossibleException(copy.problem)
+            is ExportResult.Ready -> try {
+                safety.save(copy.bytes.toString(Charsets.UTF_8))
+                return true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                throw SafetyCopyException(e)
+            }
+        }
     }
 
-    /** The safety copy couldn't be made. */
+    private fun exportNow(snapshot: Snapshot): ExportResult = BackupCodec.export(snapshot, clock(), zone(), exportedBy)
+
+    /** The safety copy couldn't be written. */
     private class SafetyCopyException(cause: Throwable) : Exception(cause)
+
+    /** What's on the phone can't be written as a backup, for [problem]; ask before restoring without a copy. */
+    private class CopyNotPossibleException(val problem: BackupProblem) : Exception()
 
     companion object {
         /** True if [a] and [b] hold the same players and games, whatever order they're listed in. */
