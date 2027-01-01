@@ -1,0 +1,496 @@
+package io.github.valnrys.teambayes.backup
+
+import android.content.Context
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.valnrys.teambayes.AppContainer
+import io.github.valnrys.teambayes.BuildConfig
+import io.github.valnrys.teambayes.data.BackupRepository
+import io.github.valnrys.teambayes.data.GameRepository
+import io.github.valnrys.teambayes.data.PendingGameBlocksRestoreException
+import io.github.valnrys.teambayes.data.PhoneClock
+import io.github.valnrys.teambayes.data.Snapshot
+import io.github.valnrys.teambayes.data.backup.BackupCodec
+import io.github.valnrys.teambayes.data.backup.BackupProblem
+import io.github.valnrys.teambayes.data.backup.BackupSummary
+import io.github.valnrys.teambayes.data.backup.DecodeResult
+import io.github.valnrys.teambayes.data.keepWatching
+import java.io.File
+import java.io.IOException
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** What the Backup page is busy with, for its progress line. */
+enum class BackupWork {
+    /** Writing a backup file. */
+    SAVING,
+
+    /** Reading and checking a picked file (a backup, or the safety copy for an undo). */
+    READING,
+
+    /** Keeping a copy of the phone's data, then replacing it with the backup's. */
+    RESTORING,
+
+    /** Putting back the safety copy. */
+    UNDOING,
+}
+
+/** How the last thing the organiser asked for ended, shown as a line on the page. */
+sealed interface BackupOutcome {
+    /** A backup file was written. */
+    data class Saved(val players: Int, val games: Int) : BackupOutcome
+
+    /** Writing the backup file failed. Nothing on the phone changes when saving, whatever happens. */
+    data object SaveFailed : BackupOutcome
+
+    /** The picked file couldn't be opened or read at all (the file picker's app refused, or it's gone). */
+    data object ReadFailed : BackupOutcome
+
+    /** The phone has no system file picker to open (some locked-down phones). */
+    data object NoFilePicker : BackupOutcome
+
+    /** A backup replaced everything on the phone. */
+    data class Restored(val players: Int, val games: Int) : BackupOutcome
+
+    /** The phone's data couldn't be read or replaced; it is as it was. */
+    data object RestoreFailed : BackupOutcome
+
+    /** The copy of the phone's data couldn't be written, so the restore didn't go ahead. */
+    data object SafetyCopyFailed : BackupOutcome
+
+    /** An unfinished game on Match day stops a restore (or an undo); nothing changed. */
+    data object PendingGame : BackupOutcome
+
+    /** The safety copy was put back. */
+    data class Undone(val players: Int, val games: Int) : BackupOutcome
+
+    /** Putting the safety copy back failed; the restored data is still on the phone. */
+    data object UndoFailed : BackupOutcome
+
+    /** The safety copy has gone or can't be read, so there's nothing to put back. */
+    data object UndoCopyUnreadable : BackupOutcome
+}
+
+/**
+ * "Replace everything on this phone?": a valid backup was picked and waits for a yes.
+ *
+ * @property phonePlayers how many players are on the phone now (0 on a fresh install,
+ *   when nothing is replaced and no safety copy is kept).
+ */
+data class RestoreQuestion(val summary: BackupSummary, val phonePlayers: Int, val phoneGames: Int) {
+    /** True when the phone has data that the restore would replace. */
+    val replacesData: Boolean get() = phonePlayers > 0
+}
+
+/** "Undo the restore?": the safety copy was read and holds this much. */
+data class UndoQuestion(val players: Int, val games: Int, val savedAt: Instant?)
+
+/**
+ * Everything the Backup page draws.
+ *
+ * @property work what it's doing, or `null` when idle. While set, every button is off.
+ * @property restoreQuestion a checked backup waiting to be confirmed, or `null`.
+ * @property refusal why the picked file can't be restored (the "Can't restore this file"
+ *   dialog), or `null`.
+ * @property undoQuestion the "Undo the restore?" dialog, or `null`.
+ * @property outcome how the last request ended, or `null`.
+ * @property undoSince when the safety copy was kept, while there is one: the page offers
+ *   "Undo restore". `null` when there's nothing to undo.
+ * @property pendingGame true while a game is unfinished on Match day, which blocks restore.
+ */
+data class BackupUiState(
+    val work: BackupWork? = null,
+    val restoreQuestion: RestoreQuestion? = null,
+    val refusal: BackupProblem? = null,
+    val undoQuestion: UndoQuestion? = null,
+    val outcome: BackupOutcome? = null,
+    val undoSince: Instant? = null,
+    val pendingGame: Boolean = false,
+) {
+    /** True while something is running. */
+    val busy: Boolean get() = work != null
+}
+
+/** Everything the Backup page can ask for. [BackupViewModel] does the work; tests pass a fake. */
+interface BackupActions {
+    /**
+     * A Back up or Restore button was tapped. Returns true if the file picker should open;
+     * false while busy or while a picker is already open (a double tap).
+     */
+    fun beginPick(): Boolean
+
+    /** The page is showing again (the picker closed, one way or another). */
+    fun pickerClosed()
+
+    /** The file picker couldn't be opened at all. */
+    fun pickerUnavailable()
+
+    /** The "save a file" picker returned [document], or `null` if it was cancelled. */
+    fun backUpTo(document: String?)
+
+    /** The "open a file" picker returned [document], or `null` if it was cancelled. */
+    fun restoreFrom(document: String?)
+
+    fun confirmRestore()
+    fun cancelRestore()
+    fun dismissRefusal()
+
+    /** "Undo restore" was tapped: read the safety copy and ask. */
+    fun askUndo()
+    fun confirmUndo()
+    fun cancelUndo()
+
+    /** "Keep restored data": forget the safety copy, and with it the offer to undo. */
+    fun keepRestored()
+
+    /** The page was left: forget the last outcome, so it isn't shown the next time. */
+    fun pageClosed()
+}
+
+/**
+ * Backs up to a file, and restores from one, replacing everything on the phone.
+ *
+ * **Nothing changes unless everything worked.** A file is read and checked completely
+ * before anything is asked. Restoring first writes a copy of the phone's data (the
+ * [SafetyCopy]); if that fails, nothing is replaced. The replace itself is one database
+ * transaction. Every failure is said in plain words, with what was (or wasn't) changed.
+ *
+ * **Never restores without a fresh yes.** The checked backup waiting for confirmation
+ * lives only here, in memory. It survives rotation (this ViewModel belongs to the
+ * activity) but not Android closing the app: then the page comes back without the
+ * question, and the organiser picks the file again.
+ *
+ * **One thing at a time.** While [BackupUiState.work] is set every request is ignored,
+ * so a double tap can't start two restores.
+ *
+ * File contents and player names are never logged.
+ *
+ * @param clock now, for "is this dated in the future?", the file's export time and its suggested name.
+ * @param zone the phone's time zone now (passed to the encoder and used for the file's date).
+ * @param exportedBy written into each backup, such as "TeamBayes 0.2.0".
+ * @param io where file and encoding work runs; tests pass their own dispatcher.
+ */
+class BackupViewModel(
+    private val backup: BackupRepository,
+    private val games: GameRepository,
+    private val safety: SafetyCopy,
+    private val documents: BackupDocuments,
+    private val clock: () -> Instant,
+    private val zone: () -> ZoneId,
+    private val exportedBy: String = "TeamBayes ${BuildConfig.VERSION_NAME}",
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+) : ViewModel(), BackupActions {
+
+    private val _state = MutableStateFlow(BackupUiState())
+    val state: StateFlow<BackupUiState> = _state.asStateFlow()
+
+    /** The checked backup behind [BackupUiState.restoreQuestion]. */
+    private var toRestore: Snapshot? = null
+
+    /** The checked safety copy behind [BackupUiState.undoQuestion]. */
+    private var toPutBack: Snapshot? = null
+
+    /** True from a Back up or Restore tap until the page shows again. */
+    private var picking = false
+
+    init {
+        viewModelScope.launch { refreshUndo() }
+        viewModelScope.launch {
+            // A read failure here only hides the note; the repository refuses anyway.
+            games.pendingGame.keepWatching { _, _ -> }.collect { pending ->
+                _state.update { it.copy(pendingGame = pending != null) }
+            }
+        }
+    }
+
+    /** The name the save picker suggests: `teambayes-backup-2027-01-01.json`. */
+    fun suggestedFileName(): String =
+        "teambayes-backup-${DateTimeFormatter.ISO_LOCAL_DATE.format(clock().atZone(zone()).toLocalDate())}.json"
+
+    override fun beginPick(): Boolean {
+        if (picking || _state.value.busy) return false
+        picking = true
+        return true
+    }
+
+    override fun pickerClosed() {
+        picking = false
+    }
+
+    override fun pickerUnavailable() {
+        picking = false
+        if (!_state.value.busy) finish(BackupOutcome.NoFilePicker)
+    }
+
+    override fun backUpTo(document: String?) {
+        picking = false
+        if (document == null || !start(BackupWork.SAVING)) return
+        viewModelScope.launch {
+            val outcome = try {
+                val snapshot = backup.snapshot()
+                withContext(io) {
+                    val text = BackupCodec.encode(snapshot, clock(), zone(), exportedBy)
+                    documents.write(document, text.toByteArray(Charsets.UTF_8))
+                }
+                BackupOutcome.Saved(snapshot.players.size, snapshot.games.size)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                BackupOutcome.SaveFailed
+            }
+            _state.update { it.copy(work = null, outcome = outcome) }
+        }
+    }
+
+    override fun restoreFrom(document: String?) {
+        picking = false
+        if (document == null || !start(BackupWork.READING)) return
+        viewModelScope.launch {
+            val decoded = try {
+                withContext(io) {
+                    val bytes = documents.read(document)
+                    if (bytes == null) DecodeResult.Invalid(BackupProblem.TooBig) else BackupCodec.decodeBytes(bytes, clock())
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // SecurityException, FileNotFoundException, IOException: the picker's app said no.
+                finish(BackupOutcome.ReadFailed)
+                return@launch
+            }
+            when (decoded) {
+                is DecodeResult.Invalid -> _state.update { it.copy(work = null, refusal = decoded.problem) }
+                is DecodeResult.Ok -> {
+                    val onPhone = try {
+                        backup.snapshot()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        finish(BackupOutcome.RestoreFailed)
+                        return@launch
+                    }
+                    toRestore = decoded.snapshot
+                    _state.update {
+                        it.copy(
+                            work = null,
+                            restoreQuestion = RestoreQuestion(decoded.summary, onPhone.players.size, onPhone.games.size),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    override fun confirmRestore() {
+        val snapshot = toRestore ?: return
+        if (!start(BackupWork.RESTORING)) return
+        toRestore = null
+        _state.update { it.copy(restoreQuestion = null) }
+        viewModelScope.launch {
+            val outcome = try {
+                if (pendingGameNow()) throw PendingGameBlocksRestoreException()
+                val current = backup.snapshot()
+                val copyKept = keepSafetyCopy(current)
+                try {
+                    backup.replaceAll(snapshot)
+                } catch (e: CancellationException) {
+                    throw e // The app is closing; the transaction decides. Keep the copy either way.
+                } catch (e: Exception) {
+                    // The phone still holds what the copy holds: nothing to undo.
+                    if (copyKept) runCatching { safety.delete() }
+                    throw e
+                }
+                BackupOutcome.Restored(snapshot.players.size, snapshot.games.size)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: PendingGameBlocksRestoreException) {
+                BackupOutcome.PendingGame
+            } catch (_: SafetyCopyException) {
+                BackupOutcome.SafetyCopyFailed
+            } catch (_: Exception) {
+                BackupOutcome.RestoreFailed
+            }
+            refreshUndo()
+            finish(outcome)
+        }
+    }
+
+    override fun cancelRestore() {
+        toRestore = null
+        _state.update { it.copy(restoreQuestion = null) }
+    }
+
+    override fun dismissRefusal() = _state.update { it.copy(refusal = null) }
+
+    override fun askUndo() {
+        if (_state.value.undoSince == null || !start(BackupWork.READING)) return
+        viewModelScope.launch {
+            val decoded = try {
+                withContext(io) {
+                    val text = safety.read()
+                    if (text == null) null else BackupCodec.decode(text, clock())
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (decoded !is DecodeResult.Ok) {
+                refreshUndo()
+                finish(BackupOutcome.UndoCopyUnreadable)
+                return@launch
+            }
+            toPutBack = decoded.snapshot
+            val savedAt = withContext(io) { safety.savedAt() }
+            _state.update {
+                it.copy(work = null, undoQuestion = UndoQuestion(decoded.summary.players, decoded.summary.games, savedAt))
+            }
+        }
+    }
+
+    override fun confirmUndo() {
+        val snapshot = toPutBack ?: return
+        if (!start(BackupWork.UNDOING)) return
+        toPutBack = null
+        _state.update { it.copy(undoQuestion = null) }
+        viewModelScope.launch {
+            val outcome = try {
+                if (pendingGameNow()) throw PendingGameBlocksRestoreException()
+                backup.replaceAll(snapshot)
+                // Done with it. If this fails the offer stays, and putting it back twice is harmless.
+                runCatching { safety.delete() }
+                BackupOutcome.Undone(snapshot.players.size, snapshot.games.size)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: PendingGameBlocksRestoreException) {
+                BackupOutcome.PendingGame
+            } catch (_: Exception) {
+                BackupOutcome.UndoFailed
+            }
+            refreshUndo()
+            finish(outcome)
+        }
+    }
+
+    override fun cancelUndo() {
+        toPutBack = null
+        _state.update { it.copy(undoQuestion = null) }
+    }
+
+    override fun keepRestored() {
+        if (_state.value.busy) return
+        viewModelScope.launch {
+            try {
+                safety.delete()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Still there: refreshUndo keeps offering it, which is the truth.
+            }
+            refreshUndo()
+        }
+    }
+
+    override fun pageClosed() {
+        picking = false
+        _state.update { it.copy(outcome = null) }
+    }
+
+    /** Marks [work] as started, or returns false if something is already running. */
+    private fun start(work: BackupWork): Boolean {
+        var started = false
+        _state.update {
+            if (it.busy) {
+                it
+            } else {
+                started = true
+                it.copy(work = work, outcome = null)
+            }
+        }
+        return started
+    }
+
+    private fun finish(outcome: BackupOutcome) = _state.update { it.copy(work = null, outcome = outcome) }
+
+    private suspend fun refreshUndo() {
+        val since = try {
+            withContext(io) { safety.savedAt() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        _state.update { it.copy(undoSince = since) }
+    }
+
+    /** A read failure counts as "no": [BackupRepository.replaceAll] checks again anyway. */
+    private suspend fun pendingGameNow(): Boolean = try {
+        games.pendingGame.first() != null
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        false
+    }
+
+    /**
+     * Writes [current] as the safety copy, checking first that it reads back as a valid
+     * backup (otherwise the undo would fail when it's needed). A phone with no players has
+     * nothing to keep: any older copy is removed instead, so "Undo" can't put back
+     * something older than this restore. Returns true if a copy was written.
+     *
+     * @throws SafetyCopyException if the copy couldn't be made; the restore must stop.
+     */
+    private suspend fun keepSafetyCopy(current: Snapshot): Boolean {
+        try {
+            if (current.players.isEmpty()) {
+                safety.delete()
+                return false
+            }
+            val text = withContext(io) { BackupCodec.encode(current, clock(), zone(), exportedBy) }
+            val check = withContext(io) { BackupCodec.decode(text, clock()) }
+            if (check !is DecodeResult.Ok) throw IOException("The phone's data doesn't read back as a backup")
+            safety.save(text)
+            return true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw SafetyCopyException(e)
+        }
+    }
+
+    /** The safety copy couldn't be made. */
+    private class SafetyCopyException(cause: Throwable) : Exception(cause)
+
+    companion object {
+        /** Builds the ViewModel from the app's [AppContainer]; [context] gives the file access and the app's folder. */
+        fun factory(container: AppContainer, context: Context): ViewModelProvider.Factory {
+            val app = context.applicationContext
+            return viewModelFactory {
+                initializer {
+                    BackupViewModel(
+                        backup = container.backupRepository,
+                        games = container.gameRepository,
+                        safety = SafetyCopy(File(app.filesDir, SafetyCopy.DIR_NAME)),
+                        documents = ContentResolverDocuments(app.contentResolver),
+                        clock = PhoneClock::instant,
+                        zone = { PhoneClock.zone },
+                    )
+                }
+            }
+        }
+    }
+}

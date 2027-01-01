@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Back up & restore page, its row on the Players list and its link on first run.
+         Say "file", never "JSON": the reader is a club organiser, not a developer. -->
+
+    <!-- Ways in -->
+    <string name="backup_entry_row">Back up &amp; restore</string>
+    <string name="backup_entry_row_hint">Save your players and games to a file, or put them back from one.</string>
+    <string name="backup_first_run_link">Restore from a backup</string>
+
+    <!-- Page -->
+    <string name="backup_title">Back up &amp; restore</string>
+    <string name="backup_first_run_title">Restore from a backup</string>
+    <string name="backup_back_to_players">← Players</string>
+    <string name="backup_back_to_first_run">← Add players instead</string>
+    <string name="backup_section_back_up">Back up</string>
+    <string name="backup_section_restore">Restore</string>
+    <string name="backup_explainer">TeamBayes keeps everything on this phone, and the phone\'s own backups leave it out. Saving a backup file now and then is the only way to keep your history if the phone is lost or replaced.</string>
+    <string name="backup_back_up_body">Saves every player and game to one file. You choose where: this phone, a memory card, or a drive app.</string>
+    <string name="backup_privacy">The file holds your players\' names. Keep it somewhere private.</string>
+    <string name="backup_back_up_button">Back up to a file</string>
+    <string name="backup_restore_body">Replaces everything on this phone with what\'s in a backup file. You\'ll see what\'s in the file and be asked before anything changes.</string>
+    <string name="backup_first_run_body">Pick a TeamBayes backup file. You\'ll see what\'s in it before anything is restored.</string>
+    <string name="backup_restore_button">Restore from a file</string>
+    <string name="backup_pending_blocks">There\'s an unfinished game on Match day. Finish or discard it there before restoring.</string>
+    <string name="backup_continue">Continue →</string>
+
+    <!-- Progress -->
+    <string name="backup_work_saving">Saving the backup…</string>
+    <string name="backup_work_reading">Reading the file…</string>
+    <string name="backup_work_restoring">Restoring…</string>
+    <string name="backup_work_undoing">Putting your earlier data back…</string>
+
+    <!-- Counts, used inside sentences -->
+    <plurals name="backup_players">
+        <item quantity="one">%1$d player</item>
+        <item quantity="other">%1$d players</item>
+    </plurals>
+    <plurals name="backup_games">
+        <item quantity="one">%1$d game</item>
+        <item quantity="other">%1$d games</item>
+    </plurals>
+
+    <!-- Outcomes. %1$s is a number of players ("12 players"), %2$s a number of games. -->
+    <string name="backup_saved">Saved %1$s and %2$s.</string>
+    <string name="backup_save_failed">Couldn\'t save the backup file. Nothing on this phone was changed. Try again, or choose another place to save it.</string>
+    <string name="backup_read_failed">Couldn\'t open that file. Nothing on this phone was changed.</string>
+    <string name="backup_no_file_picker">This phone has no file picker to open, so backups can\'t be saved or restored here.</string>
+    <string name="backup_restored">Restored %1$s and %2$s.</string>
+    <string name="backup_restore_failed">Couldn\'t restore the backup. Nothing on this phone was changed.</string>
+    <string name="backup_safety_copy_failed">Couldn\'t keep a copy of what\'s on this phone, so the backup wasn\'t restored. Nothing on this phone was changed.</string>
+    <string name="backup_pending_game">There\'s an unfinished game on Match day. Finish or discard it there first. Nothing on this phone was changed.</string>
+    <string name="backup_undone">Put back %1$s and %2$s from before the restore.</string>
+    <string name="backup_undo_failed">Couldn\'t undo the restore. The restored data is still on this phone.</string>
+    <string name="backup_undo_unreadable">The copy from before the restore is missing or can\'t be read, so the restore can\'t be undone.</string>
+
+    <!-- Confirmation -->
+    <string name="backup_confirm_title">Replace everything on this phone?</string>
+    <string name="backup_confirm_title_empty">Restore this backup?</string>
+    <string name="backup_summary_range">This backup has %1$s and %2$s, played from %3$s to %4$s.</string>
+    <string name="backup_summary_one_day">This backup has %1$s and %2$s, played on %3$s.</string>
+    <string name="backup_summary_no_games">This backup has %1$s and no games.</string>
+    <string name="backup_summary_exported">It was saved on %1$s.</string>
+    <plurals name="backup_summary_unscored">
+        <item quantity="one">%1$d game has no recorded score.</item>
+        <item quantity="other">%1$d games have no recorded score.</item>
+    </plurals>
+    <string name="backup_confirm_replaces">Restoring replaces the %1$s and %2$s on this phone. A copy of what\'s here now is kept, so you can undo this.</string>
+    <string name="backup_confirm_nothing_to_replace">There\'s nothing on this phone yet, so nothing will be replaced.</string>
+    <string name="backup_confirm_replace">Replace</string>
+    <string name="backup_confirm_restore">Restore</string>
+
+    <!-- Undo -->
+    <string name="backup_undo_offer">A backup was restored on %1$s. What was on this phone before is kept, so you can put it back.</string>
+    <string name="backup_undo_button">Undo restore</string>
+    <string name="backup_keep_button">Keep restored data</string>
+    <string name="backup_undo_title">Undo the restore?</string>
+    <string name="backup_undo_body">This puts back the %1$s and %2$s that were on this phone before the restore, and replaces everything here now. Anything added since the restore will be lost.</string>
+    <string name="backup_undo_confirm">Undo restore</string>
+
+    <!-- Refusal dialog -->
+    <string name="backup_refused_title">Can\'t restore this file</string>
+    <string name="backup_refused_nothing_changed">Nothing on this phone was changed.</string>
+    <string name="backup_problem_too_big">This file is bigger than 5 MB, too big to be a TeamBayes backup.</string>
+    <string name="backup_problem_not_json">This file is damaged or isn\'t a backup file.</string>
+    <string name="backup_problem_not_a_backup">This file isn\'t a TeamBayes backup.</string>
+    <string name="backup_problem_newer_version">This backup was made by a newer TeamBayes. Update the app to restore it.</string>
+    <string name="backup_problem_bad_field">Part of the file (\'%1$s\') is missing or damaged.</string>
+    <string name="backup_problem_no_players">This backup has no players in it.</string>
+    <string name="backup_problem_duplicate_name">Two players are both called \'%1$s\'.</string>
+    <string name="backup_problem_player_name">Player %1$d in the file has a blank name, or one longer than 60 characters.</string>
+    <string name="backup_problem_player_mu">Player %1$d in the file has a starting skill outside 0 to 50.</string>
+    <string name="backup_problem_player_date">Player %1$d in the file has a date that\'s unreadable, before 2000 or in the future.</string>
+    <string name="backup_problem_player_other">Player %1$d in the file is damaged (%2$s).</string>
+    <string name="backup_problem_duplicate_id">Two players, or two games, in the file share the same id.</string>
+    <!-- %1$s below is the game: "Game 13 (14 May 2026)", or "Game 13" if its date can't be read. -->
+    <string name="backup_game_dated">Game %1$d (%2$s)</string>
+    <string name="backup_game">Game %1$d</string>
+    <string name="backup_problem_game_unknown_player">%1$s names a player who isn\'t in the file.</string>
+    <string name="backup_problem_game_player_twice">%1$s lists %2$s twice.</string>
+    <string name="backup_problem_game_a_player_twice">%1$s lists the same player twice.</string>
+    <string name="backup_problem_game_empty_side">%1$s has a team with no players.</string>
+    <string name="backup_problem_game_too_many">%1$s has more than 64 players.</string>
+    <string name="backup_problem_game_goals">%1$s gives %2$s a goal count that isn\'t 0 to 99.</string>
+    <string name="backup_problem_game_a_player_goals">%1$s gives a player a goal count that isn\'t 0 to 99.</string>
+    <string name="backup_problem_game_score">%1$s has a score that isn\'t two numbers from 0 to 99.</string>
+    <string name="backup_problem_game_winner">%1$s doesn\'t say who won.</string>
+    <string name="backup_problem_game_selection">%1$s has an unknown way of picking teams.</string>
+    <string name="backup_problem_game_future">%1$s is dated in the future.</string>
+    <string name="backup_problem_game_bad_date">%1$s has a date that can\'t be read, or is before 2000.</string>
+    <string name="backup_problem_game_field">%1$s is damaged (%2$s).</string>
+    <string name="backup_problem_game_damaged">%1$s is damaged.</string>
+</resources>

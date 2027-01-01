@@ -1,0 +1,519 @@
+package io.github.valnrys.teambayes.backup
+
+import io.github.valnrys.teambayes.data.BackupRepository
+import io.github.valnrys.teambayes.data.FinalGame
+import io.github.valnrys.teambayes.data.GameSource
+import io.github.valnrys.teambayes.data.PendingGame
+import io.github.valnrys.teambayes.data.PlayerGoals
+import io.github.valnrys.teambayes.data.Score
+import io.github.valnrys.teambayes.data.Selection
+import io.github.valnrys.teambayes.data.Snapshot
+import io.github.valnrys.teambayes.data.StoredPlayer
+import io.github.valnrys.teambayes.data.backup.BackupCodec
+import io.github.valnrys.teambayes.data.backup.BackupProblem
+import io.github.valnrys.teambayes.data.backup.DecodeResult
+import io.github.valnrys.teambayes.engine.Outcome
+import io.github.valnrys.teambayes.fakes.InMemoryBackupRepository
+import io.github.valnrys.teambayes.fakes.InMemoryGameRepository
+import io.github.valnrys.teambayes.fakes.InMemoryPlayerRepository
+import java.io.File
+import java.io.FileNotFoundException
+import java.io.IOException
+import java.time.Instant
+import java.time.ZoneId
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+private val NOW: Instant = Instant.parse("2027-01-01T12:00:00Z")
+private val LONDON: ZoneId = ZoneId.of("Europe/London")
+
+/** A time in late 2026, [minutes] after a fixed start: valid in any backup. */
+private fun at(minutes: Long): Long = Instant.parse("2026-11-17T19:00:00Z").toEpochMilli() + minutes * 60_000
+
+private fun person(id: String, name: String = id.removePrefix("p-").replaceFirstChar(Char::uppercase), created: Long = 0) =
+    StoredPlayer(id = id, name = name, active = true, startingMu = 25.0, createdAt = at(created))
+
+private fun game(id: String, a: List<String>, b: List<String>, day: Long, score: Score? = Score(1, 0)) = FinalGame(
+    id = id,
+    playedAt = at(day * 24 * 60),
+    createdAt = at(day * 24 * 60 + 1),
+    selection = if (score == null) Selection.UNKNOWN else Selection.GENERATED,
+    source = if (score == null) GameSource.IMPORT else GameSource.APP,
+    outcome = Outcome.A_WINS,
+    score = score,
+    teamA = a.map { PlayerGoals(it, 0) },
+    teamB = b.map { PlayerGoals(it, 0) },
+)
+
+/** What's on the phone at the start of most tests: 2 players, 1 game. */
+private val onPhone = Snapshot(
+    players = listOf(person("p-ottoline", created = 0), person("p-bramwell", created = 1)),
+    games = listOf(game("g-phone", listOf("p-ottoline"), listOf("p-bramwell"), day = 1)),
+)
+
+/** The backup the tests restore: 3 players, 2 games over two days, one without a score. */
+private val inFile = Snapshot(
+    players = listOf(person("p-perpetua", created = 0), person("p-kazimir", created = 1), person("p-zephyra", created = 2)),
+    games = listOf(
+        game("g-1", listOf("p-perpetua"), listOf("p-kazimir"), day = 2, score = null),
+        game("g-2", listOf("p-zephyra"), listOf("p-kazimir", "p-perpetua"), day = 5),
+    ),
+)
+
+private fun fileOf(snapshot: Snapshot): ByteArray =
+    BackupCodec.encode(snapshot, NOW.minusSeconds(3600), LONDON, "TeamBayes test").toByteArray(Charsets.UTF_8)
+
+/** Picked files in memory, by address. */
+private class FakeDocuments : BackupDocuments {
+    val files = mutableMapOf<String, ByteArray>()
+    var failWrite: Exception? = null
+    var failRead: Exception? = null
+    var tooBig = false
+    var writes = 0
+
+    override fun write(document: String, bytes: ByteArray) {
+        writes++
+        failWrite?.let { throw it }
+        files[document] = bytes
+    }
+
+    override fun read(document: String): ByteArray? {
+        failRead?.let { throw it }
+        if (tooBig) return null
+        return files[document] ?: throw FileNotFoundException(document)
+    }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class BackupViewModelTest {
+    @get:Rule val temp = TemporaryFolder()
+
+    private val dispatcher = UnconfinedTestDispatcher()
+    private val documents = FakeDocuments()
+    private lateinit var players: InMemoryPlayerRepository
+    private lateinit var games: InMemoryGameRepository
+    private lateinit var backup: InMemoryBackupRepository
+    private lateinit var safetyDir: File
+
+    @Before fun setUp() {
+        Dispatchers.setMain(dispatcher)
+        safetyDir = File(temp.root, "backup")
+        phoneHolds(onPhone)
+    }
+
+    @After fun tearDown() = Dispatchers.resetMain()
+
+    private fun phoneHolds(snapshot: Snapshot) {
+        games = InMemoryGameRepository(finalGames = snapshot.games)
+        players = InMemoryPlayerRepository(snapshot.players, games = games)
+        backup = InMemoryBackupRepository(players, games)
+    }
+
+    private fun safety() = SafetyCopy(safetyDir, dispatcher)
+
+    private fun viewModel() = BackupViewModel(
+        backup = backup,
+        games = games,
+        safety = safety(),
+        documents = documents,
+        clock = { NOW },
+        zone = { LONDON },
+        exportedBy = "TeamBayes test",
+        io = dispatcher,
+    )
+
+    private fun phoneNow() = Snapshot(players.storedNow().sortedBy { it.createdAt }, games.finalGames.value)
+
+    private fun safetyCopyText(): String? = File(safetyDir, SafetyCopy.FILE_NAME).takeIf { it.isFile }?.readText()
+
+    /** Picks [snapshot]'s file and answers yes. */
+    private fun BackupViewModel.restore(snapshot: Snapshot = inFile) {
+        documents.files["content://picked"] = fileOf(snapshot)
+        restoreFrom("content://picked")
+        confirmRestore()
+    }
+
+    // --- Back up ---
+
+    @Test fun backUp_writesEveryPlayerAndGame_andSaysHowMany() {
+        val vm = viewModel()
+        assertTrue(vm.beginPick())
+        vm.backUpTo("content://out")
+
+        assertEquals(BackupOutcome.Saved(players = 2, games = 1), vm.state.value.outcome)
+        assertNull(vm.state.value.work)
+        val decoded = BackupCodec.decodeBytes(documents.files.getValue("content://out"), NOW)
+        assertTrue(decoded is DecodeResult.Ok)
+        assertEquals(phoneNow(), (decoded as DecodeResult.Ok).snapshot)
+    }
+
+    @Test fun backUp_suggestsTodaysDateInTheFileName() {
+        assertEquals("teambayes-backup-2027-01-01.json", viewModel().suggestedFileName())
+    }
+
+    @Test fun backUp_aFileThatCantBeWritten_saysSo() {
+        listOf(IOException("disk full"), SecurityException("revoked"), FileNotFoundException("gone")).forEach { failure ->
+            documents.failWrite = failure
+            val vm = viewModel()
+            vm.backUpTo("content://out")
+            assertEquals(BackupOutcome.SaveFailed, vm.state.value.outcome)
+            assertNull(vm.state.value.work)
+            assertEquals(onPhone.players.toSet(), players.storedNow().toSet())
+        }
+    }
+
+    @Test fun backUp_aFailedRead_saysSo_andWritesNothing() {
+        backup.failSnapshot = true
+        val vm = viewModel()
+        vm.backUpTo("content://out")
+        assertEquals(BackupOutcome.SaveFailed, vm.state.value.outcome)
+        assertEquals(0, documents.writes)
+    }
+
+    @Test fun cancelledPickers_doNothing() {
+        val vm = viewModel()
+        assertTrue(vm.beginPick())
+        vm.backUpTo(null)
+        assertTrue(vm.beginPick())
+        vm.restoreFrom(null)
+        val state = vm.state.value
+        assertNull(state.work)
+        assertNull(state.outcome)
+        assertNull(state.restoreQuestion)
+        assertNull(state.refusal)
+        assertEquals(0, documents.writes)
+        assertTrue(vm.beginPick()) // the buttons work again
+    }
+
+    @Test fun aDoubleTap_opensOnePicker() {
+        val vm = viewModel()
+        assertTrue(vm.beginPick())
+        assertFalse(vm.beginPick())
+        vm.pickerClosed()
+        assertTrue(vm.beginPick())
+    }
+
+    @Test fun whileBusy_requestsAreIgnored_andTheWorkIsShown() {
+        val gate = CompletableDeferred<Unit>()
+        backup.gate = gate
+        val vm = viewModel()
+        vm.backUpTo("content://out")
+        assertEquals(BackupWork.SAVING, vm.state.value.work)
+        assertFalse(vm.beginPick())
+        vm.backUpTo("content://second")
+        vm.restoreFrom("content://picked")
+
+        gate.complete(Unit)
+        assertNull(vm.state.value.work)
+        assertEquals(1, documents.writes)
+        assertEquals(setOf("content://out"), documents.files.keys)
+        assertNull(vm.state.value.restoreQuestion)
+    }
+
+    @Test fun noFilePicker_saysSo() {
+        val vm = viewModel()
+        assertTrue(vm.beginPick())
+        vm.pickerUnavailable()
+        assertEquals(BackupOutcome.NoFilePicker, vm.state.value.outcome)
+        assertTrue(vm.beginPick())
+    }
+
+    // --- Restore ---
+
+    @Test fun restore_asksFirst_withTheFilesSummaryAndWhatItReplaces() {
+        val vm = viewModel()
+        documents.files["content://picked"] = fileOf(inFile)
+        vm.restoreFrom("content://picked")
+
+        val question = vm.state.value.restoreQuestion!!
+        assertEquals(3, question.summary.players)
+        assertEquals(2, question.summary.games)
+        assertEquals(1, question.summary.gamesWithoutScore)
+        assertEquals(Instant.ofEpochMilli(inFile.games[0].playedAt), question.summary.firstPlayed)
+        assertEquals(Instant.ofEpochMilli(inFile.games[1].playedAt), question.summary.lastPlayed)
+        assertEquals(NOW.minusSeconds(3600), question.summary.exportedAt)
+        assertEquals(2, question.phonePlayers)
+        assertEquals(1, question.phoneGames)
+        assertTrue(question.replacesData)
+        // Nothing has changed yet.
+        assertTrue(backup.replaced.isEmpty())
+        assertNull(safetyCopyText())
+    }
+
+    @Test fun restore_onYes_keepsACopyFirst_thenReplacesEverything() {
+        val vm = viewModel()
+        vm.restore()
+
+        assertEquals(listOf(inFile), backup.replaced)
+        assertEquals(inFile.players.toSet(), players.storedNow().toSet())
+        assertEquals(inFile.games, games.finalGames.value)
+        assertEquals(BackupOutcome.Restored(players = 3, games = 2), vm.state.value.outcome)
+        assertNull(vm.state.value.restoreQuestion)
+        // The copy holds what was on the phone before.
+        val copy = BackupCodec.decode(assertNotNullText(safetyCopyText()), NOW) as DecodeResult.Ok
+        assertEquals(onPhone.players.toSet(), copy.snapshot.players.toSet())
+        assertEquals(onPhone.games, copy.snapshot.games)
+        assertNotNull(vm.state.value.undoSince)
+    }
+
+    @Test fun restore_theCopyIsWrittenBeforeTheReplace() {
+        val order = mutableListOf<String>()
+        val watching = object : BackupRepository by backup {
+            override suspend fun replaceAll(snapshot: Snapshot) {
+                order += if (safetyCopyText() != null) "copy, then replace" else "replace with no copy"
+                backup.replaceAll(snapshot)
+            }
+        }
+        val vm = BackupViewModel(watching, games, safety(), documents, { NOW }, { LONDON }, "TeamBayes test", dispatcher)
+        vm.restore()
+        assertEquals(listOf("copy, then replace"), order)
+    }
+
+    @Test fun restore_onAnEmptyPhone_saysNothingIsReplaced_andKeepsNoCopy() {
+        phoneHolds(Snapshot(emptyList(), emptyList()))
+        // An old copy from some earlier restore must not be offered for this one.
+        safetyDir.mkdirs()
+        File(safetyDir, SafetyCopy.FILE_NAME).writeText("old")
+        val vm = viewModel()
+        documents.files["content://picked"] = fileOf(inFile)
+        vm.restoreFrom("content://picked")
+        val question = vm.state.value.restoreQuestion!!
+        assertFalse(question.replacesData)
+        assertEquals(0, question.phonePlayers)
+
+        vm.confirmRestore()
+        assertEquals(BackupOutcome.Restored(3, 2), vm.state.value.outcome)
+        assertNull(safetyCopyText())
+        assertNull(vm.state.value.undoSince)
+    }
+
+    @Test fun restore_no_changesNothing() {
+        val vm = viewModel()
+        documents.files["content://picked"] = fileOf(inFile)
+        vm.restoreFrom("content://picked")
+        vm.cancelRestore()
+        assertNull(vm.state.value.restoreQuestion)
+        vm.confirmRestore() // a late tap on the gone dialog
+        assertTrue(backup.replaced.isEmpty())
+        assertNull(safetyCopyText())
+    }
+
+    @Test fun restore_aFileThatIsntABackup_isRefused_withItsReason() {
+        val vm = viewModel()
+        documents.files["content://picked"] = "{ not a backup".toByteArray()
+        vm.restoreFrom("content://picked")
+        assertEquals(BackupProblem.NotJson, vm.state.value.refusal)
+        assertNull(vm.state.value.restoreQuestion)
+        assertNull(vm.state.value.work)
+        vm.dismissRefusal()
+        assertNull(vm.state.value.refusal)
+        assertTrue(backup.replaced.isEmpty())
+    }
+
+    @Test fun restore_eachKindOfRefusal_comesThrough() {
+        val cases = mapOf(
+            """{"format":"something-else","version":1}""" to BackupProblem.NotABackup,
+            """{"format":"teambayes-backup","version":99}""" to BackupProblem.NewerVersion(99),
+            String(fileOf(inFile)).replace("\"Kazimir\"", "\"perpetua\"") to BackupProblem.DuplicateName("perpetua"),
+        )
+        cases.forEach { (text, problem) ->
+            val vm = viewModel()
+            documents.files["content://picked"] = text.toByteArray()
+            vm.restoreFrom("content://picked")
+            assertEquals(problem, vm.state.value.refusal)
+        }
+        val vm = viewModel()
+        documents.tooBig = true
+        vm.restoreFrom("content://picked")
+        assertEquals(BackupProblem.TooBig, vm.state.value.refusal)
+        assertTrue(backup.replaced.isEmpty())
+    }
+
+    @Test fun restore_aFileThatCantBeOpened_saysSo() {
+        listOf(SecurityException("no"), FileNotFoundException("gone"), IOException("broken pipe")).forEach { failure ->
+            documents.failRead = failure
+            val vm = viewModel()
+            vm.restoreFrom("content://picked")
+            assertEquals(BackupOutcome.ReadFailed, vm.state.value.outcome)
+            assertNull(vm.state.value.refusal)
+            assertNull(vm.state.value.work)
+        }
+        assertTrue(backup.replaced.isEmpty())
+    }
+
+    @Test fun restore_whenThePhonesDataCantBeRead_saysSo() {
+        val vm = viewModel()
+        documents.files["content://picked"] = fileOf(inFile)
+        backup.failSnapshot = true
+        vm.restoreFrom("content://picked")
+        assertEquals(BackupOutcome.RestoreFailed, vm.state.value.outcome)
+        assertNull(vm.state.value.restoreQuestion)
+    }
+
+    @Test fun restore_aPendingGameBlocksIt_andIsShownUpFront() {
+        games.seedPending(PendingGame("g-pending", at(10), at(10), Selection.GENERATED, listOf(PlayerGoals("p-ottoline", 0)), listOf(PlayerGoals("p-bramwell", 0)), null))
+        val vm = viewModel()
+        assertTrue(vm.state.value.pendingGame)
+
+        vm.restore()
+        assertEquals(BackupOutcome.PendingGame, vm.state.value.outcome)
+        assertTrue(backup.replaced.isEmpty())
+        assertNull(safetyCopyText())
+        assertEquals(onPhone.players.toSet(), players.storedNow().toSet())
+    }
+
+    @Test fun restore_refusedByStorageForAPendingGame_dropsTheCopyItJustMade() {
+        backup.pendingGameBlocks = true // the pending game appeared after the check
+        val vm = viewModel()
+        vm.restore()
+        assertEquals(BackupOutcome.PendingGame, vm.state.value.outcome)
+        assertNull(safetyCopyText())
+        assertNull(vm.state.value.undoSince)
+    }
+
+    @Test fun restore_aFailedReplace_leavesTheDataAndSaysSo() {
+        backup.failReplace = true
+        val vm = viewModel()
+        vm.restore()
+        assertEquals(BackupOutcome.RestoreFailed, vm.state.value.outcome)
+        assertEquals(onPhone.players.toSet(), players.storedNow().toSet())
+        assertEquals(onPhone.games, games.finalGames.value)
+        // Nothing to undo: the phone still holds what the copy held.
+        assertNull(safetyCopyText())
+        assertNull(vm.state.value.undoSince)
+    }
+
+    @Test fun restore_whenTheCopyCantBeWritten_stopsBeforeReplacing() {
+        // A file where the folder should be: the copy can't be made.
+        safetyDir.writeText("in the way")
+        val vm = viewModel()
+        vm.restore()
+        assertEquals(BackupOutcome.SafetyCopyFailed, vm.state.value.outcome)
+        assertTrue(backup.replaced.isEmpty())
+        assertEquals(onPhone.players.toSet(), players.storedNow().toSet())
+    }
+
+    @Test fun restore_whileTheReplaceRuns_isBusy() {
+        val vm = viewModel()
+        documents.files["content://picked"] = fileOf(inFile)
+        vm.restoreFrom("content://picked")
+        val gate = CompletableDeferred<Unit>()
+        backup.gate = gate
+        vm.confirmRestore()
+        assertEquals(BackupWork.RESTORING, vm.state.value.work)
+        assertTrue(vm.state.value.busy)
+        vm.confirmRestore() // a second tap: nothing waiting any more
+        gate.complete(Unit)
+        assertEquals(1, backup.replaced.size)
+        assertNull(vm.state.value.work)
+    }
+
+    // --- Undo ---
+
+    @Test fun undo_asksWithTheCopysCounts_thenPutsItBack() {
+        val vm = viewModel()
+        vm.restore()
+        vm.askUndo()
+        val question = vm.state.value.undoQuestion!!
+        assertEquals(2, question.players)
+        assertEquals(1, question.games)
+
+        vm.confirmUndo()
+        assertEquals(BackupOutcome.Undone(players = 2, games = 1), vm.state.value.outcome)
+        assertEquals(onPhone.players.toSet(), players.storedNow().toSet())
+        assertEquals(onPhone.games, games.finalGames.value)
+        assertNull(safetyCopyText())
+        assertNull(vm.state.value.undoSince)
+        assertNull(vm.state.value.undoQuestion)
+    }
+
+    @Test fun undo_offerSurvivesTheAppBeingClosed() {
+        viewModel().restore()
+        // A new ViewModel, as after process death, finds the copy on disk.
+        val later = viewModel()
+        assertNotNull(later.state.value.undoSince)
+        later.askUndo()
+        later.confirmUndo()
+        assertEquals(BackupOutcome.Undone(2, 1), later.state.value.outcome)
+    }
+
+    @Test fun undo_cancelled_keepsTheOffer() {
+        val vm = viewModel()
+        vm.restore()
+        vm.askUndo()
+        vm.cancelUndo()
+        assertNull(vm.state.value.undoQuestion)
+        vm.confirmUndo()
+        assertEquals(1, backup.replaced.size)
+        assertNotNull(vm.state.value.undoSince)
+    }
+
+    @Test fun keepRestored_deletesTheCopy_andTheOffer() {
+        val vm = viewModel()
+        vm.restore()
+        vm.keepRestored()
+        assertNull(safetyCopyText())
+        assertNull(vm.state.value.undoSince)
+        vm.askUndo()
+        assertNull(vm.state.value.undoQuestion)
+    }
+
+    @Test fun undo_aDamagedCopy_saysSo() {
+        val vm = viewModel()
+        vm.restore()
+        File(safetyDir, SafetyCopy.FILE_NAME).writeText("{ damaged")
+        vm.askUndo()
+        assertEquals(BackupOutcome.UndoCopyUnreadable, vm.state.value.outcome)
+        assertNull(vm.state.value.undoQuestion)
+    }
+
+    @Test fun undo_aFailedReplace_keepsTheRestoredDataAndTheOffer() {
+        val vm = viewModel()
+        vm.restore()
+        vm.askUndo()
+        backup.failReplace = true
+        vm.confirmUndo()
+        assertEquals(BackupOutcome.UndoFailed, vm.state.value.outcome)
+        assertEquals(inFile.players.toSet(), players.storedNow().toSet())
+        assertNotNull(safetyCopyText())
+        assertNotNull(vm.state.value.undoSince)
+    }
+
+    @Test fun undo_aPendingGameBlocksIt() {
+        val vm = viewModel()
+        vm.restore()
+        vm.askUndo()
+        games.seedPending(PendingGame("g-pending", at(10), at(10), Selection.GENERATED, listOf(PlayerGoals("p-perpetua", 0)), listOf(PlayerGoals("p-kazimir", 0)), null))
+        vm.confirmUndo()
+        assertEquals(BackupOutcome.PendingGame, vm.state.value.outcome)
+        assertEquals(inFile.players.toSet(), players.storedNow().toSet())
+        assertNotNull(safetyCopyText())
+    }
+
+    @Test fun leavingThePage_forgetsTheLastOutcome_butNotTheUndoOffer() {
+        val vm = viewModel()
+        vm.restore()
+        vm.pageClosed()
+        assertNull(vm.state.value.outcome)
+        assertNotNull(vm.state.value.undoSince)
+    }
+
+    private fun assertNotNullText(text: String?): String {
+        assertNotNull("expected a safety copy", text)
+        return text!!
+    }
+}
