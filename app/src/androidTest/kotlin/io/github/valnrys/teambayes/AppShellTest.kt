@@ -1,20 +1,26 @@
 package io.github.valnrys.teambayes
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.valnrys.teambayes.backup.BACKUP_ENTRY_TAG
 import io.github.valnrys.teambayes.data.Selection
 import io.github.valnrys.teambayes.engine.Outcome
+import io.github.valnrys.teambayes.players.PLAYERS_LIST_TAG
 import io.github.valnrys.teambayes.ui.theme.TeamBayesTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -53,6 +59,44 @@ class AppShellTest {
 
     private fun pressBack() = composeRule.runOnUiThread {
         composeRule.activity.onBackPressedDispatcher.onBackPressed()
+    }
+
+    @Test
+    fun thePlayersListKeepsItsPlaceWhileBackUpAndRestoreIsOpen() {
+        // Enough players that the Back up & restore row starts well below the screen.
+        runBlocking { (1..30).forEach { container.playerRepository.addPlayer("Squad member %02d".format(it), 25.0) } }
+        composeRule.setContent { TeamBayesTheme { AppShell(container) } }
+        waitForText("Who's playing?")
+        tab(Tab.PLAYERS).performClick()
+        waitForText("Show inactive")
+
+        composeRule.onNodeWithTag(PLAYERS_LIST_TAG).performScrollToNode(hasTestTag(BACKUP_ENTRY_TAG))
+        composeRule.onNodeWithTag(BACKUP_ENTRY_TAG).performClick()
+        waitForText("Back up to a file")
+        composeRule.onNodeWithText("← Players").performClick()
+
+        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithTag(PLAYERS_LIST_TAG).fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNodeWithTag(BACKUP_ENTRY_TAG).assertIsDisplayed()
+        // The top of the list (the "Show inactive" switch) is scrolled away, as it was.
+        assertEquals(0, composeRule.onAllNodesWithText("Show inactive").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun thePlayersListKeepsItsPlaceWhileAPlayersPageIsOpen() {
+        runBlocking { (1..30).forEach { container.playerRepository.addPlayer("Squad member %02d".format(it), 25.0) } }
+        composeRule.setContent { TeamBayesTheme { AppShell(container) } }
+        waitForText("Who's playing?")
+        tab(Tab.PLAYERS).performClick()
+        waitForText("Show inactive")
+
+        composeRule.onNodeWithTag(PLAYERS_LIST_TAG).performScrollToNode(hasText("Squad member 30"))
+        composeRule.onNodeWithText("Squad member 30").performClick()
+        waitForText("← Players")
+        composeRule.onNodeWithText("← Players").performClick()
+
+        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithTag(PLAYERS_LIST_TAG).fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNodeWithText("Squad member 30").assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithText("Show inactive").fetchSemanticsNodes().size)
     }
 
     @Test

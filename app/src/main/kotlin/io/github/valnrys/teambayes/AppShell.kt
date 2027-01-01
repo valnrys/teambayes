@@ -183,6 +183,9 @@ fun AppShell(container: AppContainer, navigation: AppNavigation = rememberAppNav
 
     val tabStates = rememberSaveableStateHolder()
     val backupPage = rememberBackupPage(navigation)
+    // The Players tab shows either its list or the Back up & restore page. Each keeps its
+    // remembered state (the list's scroll position) while the other shows.
+    val playersPages = rememberSaveableStateHolder()
     Scaffold(
         // The bar handles the bottom inset and each tab's own Scaffold the rest.
         contentWindowInsets = WindowInsets(0),
@@ -206,16 +209,22 @@ fun AppShell(container: AppContainer, navigation: AppNavigation = rememberAppNav
                         onViewRankings = { navigation.selectTab(Tab.RANKINGS) },
                     )
                     Tab.RANKINGS -> RankingsRoute(container = container, onOpenPlayer = navigation::openPlayer)
-                    Tab.PLAYERS -> if (backupPage.isOpen) BackupRoute(container = container, onClose = backupPage::close) else PlayersRoute(
-                        container = container,
-                        openPlayerRequest = navigation.openPlayerRequest,
-                        onOpenPlayerRequestHandled = navigation::openPlayerRequestHandled,
-                        onLeavePlayerDetail = navigation::leftPlayerDetail,
-                        returnTo = navigation.returnTab,
-                        showListRequest = navigation.showPlayerListRequest,
-                        onShowListRequestHandled = navigation::showPlayerListHandled,
-                        onOpenBackup = backupPage::open,
-                    )
+                    Tab.PLAYERS -> playersPages.SaveableStateProvider(if (backupPage.isOpen) "backup" else "players") {
+                        if (backupPage.isOpen) {
+                            BackupRoute(container = container, onClose = backupPage::close)
+                        } else {
+                            PlayersRoute(
+                                container = container,
+                                openPlayerRequest = navigation.openPlayerRequest,
+                                onOpenPlayerRequestHandled = navigation::openPlayerRequestHandled,
+                                onLeavePlayerDetail = navigation::leftPlayerDetail,
+                                returnTo = navigation.returnTab,
+                                showListRequest = navigation.showPlayerListRequest,
+                                onShowListRequestHandled = navigation::showPlayerListHandled,
+                                onOpenBackup = backupPage::open,
+                            )
+                        }
+                    }
                     Tab.HISTORY -> HistoryRoute(container = container, onOpenPlayer = navigation::openPlayer)
                 }
             }
