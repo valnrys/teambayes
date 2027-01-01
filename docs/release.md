@@ -20,9 +20,17 @@ screen over this page.
 > 2. Open **Players → Back up & restore → Back up to a file.**
 > 3. **Copy the file off the phone** (to your computer or a drive), then check it is real:
 >    restore it on a spare phone or an emulator and look at the players and History. Get
->    the app onto that spare device with the signed smoke-test APK from step 6, installed
->    with `adb -s <that device's serial> install <apk>` (never a Gradle install task, and
->    never with the phone that holds your real games connected or selected).
+>    the app onto that spare device like this (always `adb -s <that device's serial>`,
+>    never a Gradle install task, and never with the phone that holds your real games
+>    connected or selected; the uninstall below is on the **spare device only**, and your real
+>    phone is untouched until step 4):
+>    - if the spare device **already has a TeamBayes build** (for example the Play test build
+>      from step 10), restore the backup into that one, after clearing its data first
+>      (Settings → Apps → TeamBayes → Storage → Clear data);
+>    - otherwise run `adb -s <spare serial> uninstall io.github.valnrys.teambayes` (a "Failure"
+>      message means there was nothing to remove), then
+>      `adb -s <spare serial> install <the signed APK from step 5>`.
+>
 >    **That leaves your real players' names on the spare device: clear the app's data on it
 >    afterwards** (Settings → Apps → TeamBayes → Storage → Clear data), and always before
 >    taking store screenshots, which must use invented names. No spare device? A weaker
@@ -191,16 +199,17 @@ see, and tests can't fully replace a run on a real build.
 2. **Upgrade test (for an update; skip this on the very first upload, there is no older
    version).** Uninstall TeamBayes from the spare device
    (`adb -s <serial> uninstall io.github.valnrys.teambayes`), install the previous release's
-   **locally signed APK** (you kept it, see the list below) with `adb -s <serial> install <old apk>`,
+   **locally signed APK** (you kept it: see the keep-list in step 7) with `adb -s <serial> install <old apk>`,
    make some data (players, a finished game, an unfinished game with a goal), then install the
    new APK over it with `adb -s <serial> install -r <new apk>`. Check the data is still there.
    This must use two local APKs on a spare device: a copy installed from Play is signed by
    Google's key, so a locally signed APK won't install over it.
-3. **Start clean.** Uninstall again (`adb -s <serial> uninstall io.github.valnrys.teambayes`),
-   then install the new APK fresh:
+3. **Start clean.** Uninstall TeamBayes from the spare device if it is installed
+   (`adb -s <serial> uninstall io.github.valnrys.teambayes`; a "Failure" message when it
+   wasn't there is fine), then install the new APK fresh:
    `adb -s <serial> install app/build/outputs/apk/release/teambayes-<version>-release.apk`.
-   (On the very first upload, if a debug build or a Play-installed copy is there, this
-   uninstall is needed too: the signatures differ.)
+   (A copy signed with a different key, such as a debug build, would otherwise refuse to be
+   replaced.)
 4. Walk through: first run (add players, rank them); a full match day (tick, generate, pick,
    confirm, record goals, finish, read the Skill changes); close the app from the recents
    screen mid-game and reopen (the unfinished game comes back); Rankings; Players (rename,
@@ -218,6 +227,12 @@ see, and tests can't fully replace a run on a real build.
 
 ## 7. Build the bundle and keep what you'll need later
 
+**Before building the bundle,** check `git status` shows nothing uncommitted, and write down
+the commit with `git rev-parse HEAD`. That hash, the one the bundle is built from, is what
+you'll tag once Play accepts it. If step 6 made you fix something, commit the fix and then
+repeat steps 5 and 6 on the new build (never ship an APK you haven't smoke-tested), and only
+then note the hash and build the bundle.
+
 ```sh
 ./gradlew :app:bundleRelease
 ```
@@ -225,13 +240,8 @@ see, and tests can't fully replace a run on a real build.
 The bundle is `app/build/outputs/bundle/release/teambayes-<version>-release.aab`. Before
 any compiling it stops with a plain message if the key isn't set up.
 
-**Right before that command,** check `git status` shows nothing uncommitted (if step 6 made
-you fix something, commit the fix and rebuild the APK from step 5 first), and write down the
-commit with `git rev-parse HEAD`. That hash, the one the bundle is built from, is what you'll
-tag once Play accepts it.
-
 **Keep, for every release you ship** (and **tag the release only after Play has accepted
-the bundle**, using the hash you noted just before building it, above: see "After Play accepts it" below):
+the bundle**, using the hash you noted before building it, above: see "After Play accepts it" below):
 
 - [ ] the signed APK, **copied out of `app/build/`** to somewhere safe under the version's
       name (a `clean` wipes that folder), for the next upgrade test;
