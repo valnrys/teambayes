@@ -82,10 +82,11 @@ app had 599 laptop tests at the end of this milestone (607 after milestone 6), u
 round trip, thousands of deliberately damaged files that must never crash the reader or
 sneak past it, and the ViewModel's every path through back up, restore and undo. On a
 phone or emulator, 46 new instrumented tests run the real database and tap through the
-real screens: 130 in all, up from 84. The whole set ran on an emulator at the final
-code: 130 run, 0 failed, 1 skipped (`BalancerTimingTest`, which skips itself on
-emulators by design). 96 Python tests check the converter. The engine's 87 tests are
-unchanged.
+real screens: 130 in all, up from 84. The whole set ran on an emulator at this
+milestone's final code: 130 run, 0 failed, 1 skipped (`BalancerTimingTest`, which skips
+itself on emulators by design). 96 Python tests check the converter. The engine's 87
+tests were unchanged by this milestone. Milestone 6 has since added 8 app, 4 engine and
+1 phone test: see [walkthrough 6](06-release.md#8-testing-and-what-was-checked-by-hand).
 
 ---
 
@@ -697,13 +698,13 @@ possible.
 
 At the end of this milestone the count, from the `@Test` annotations in the files, was
 **599 app tests on the laptop** (346 before it), **87 engine tests** (unchanged), **130
-on a phone or emulator** (84 before) and **96 Python tests** for the converter.
-Milestone 6 has since added 8 app tests, 4 engine tests and 1 phone test
-([walkthrough 6](06-release.md#8-testing-and-what-was-checked-by-hand)), making 607, 91 and 131. The phone tests were all run on an emulator
-against the final code: **130 run, 0 failed, 1 skipped**. The skipped one is
-`BalancerTimingTest`, which only means anything on a real phone and skips itself on an
-emulator by design. (130 is also the number of `@Test` annotations: the run counts the
-skipped one.)
+on a phone or emulator** (84 before) and **96 Python tests** for the converter. The
+phone tests were all run on an emulator against this milestone's final code: **130 run,
+0 failed, 1 skipped**. The skipped one is `BalancerTimingTest`, which only means
+anything on a real phone and skips itself on an emulator by design. (130 is also the
+number of `@Test` annotations: the run counts the skipped one.) Milestone 6 has since
+added 8 app tests, 4 engine tests and 1 phone test, making 607, 91 and 131; its own run
+is described in [walkthrough 6](06-release.md#8-testing-and-what-was-checked-by-hand).
 
 - **`BackupValidationTest`** ([`BackupValidationTest.kt:23-594`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/backup/BackupValidationTest.kt#L23-L594), 51 tests) is the
   rulebook: a score that contradicts its winner is refused, naming the game; a file over

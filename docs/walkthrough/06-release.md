@@ -20,8 +20,8 @@ collected, with small snippets, in [learning.md](../learning.md#milestone-6-rele
 **What it does.** Until now the app was only ever built for testing: a **debug build**
 that is large, easy to take apart and signed with a throwaway key Android Studio makes
 for you. Google Play wants a **release build**: smaller, not debuggable, and **signed**
-with a key only the owner holds. This milestone adds that, and the safety rails around
-it.
+with a key the owner controls (section 3 explains which key, and what Google Play adds).
+This milestone adds that, and the safety rails around it.
 
 Six things changed:
 
@@ -57,8 +57,9 @@ Six things changed:
 Six ideas carry the whole thing:
 
 - **The key never touches the repo.** The repo is public. The four signing properties
-  are read only from the user-level `~/.gradle/gradle.properties`, and the build refuses
-  to run if they turn up inside the project.
+  are Gradle properties; the release guide tells the owner to keep them only in the
+  user-level `~/.gradle/gradle.properties`, and the build refuses to run if they turn up
+  inside the project.
 - **A release check runs when a release is built, not before.** A half-edited key file
   must never stop you running the tests or opening the project.
 - **Shrinking needs no keep rules because the app stores nothing by name.** Stored enum
@@ -107,22 +108,34 @@ Android idea here: see [learning.md](../learning.md#a-release-build-is-a-differe
 
 ## 3. Signing, and where the key lives
 
-**What it's for:** making every update Play delivers provably come from the owner,
-without the key ever being near the public repo.
+**What it's for:** making every upload to Play provably come from the owner, without the
+key ever being near the public repo.
 
 **What signing is.** Android refuses to install an update unless it is signed by the
-same key as the app already on the phone. The key lives in a **keystore** (a `.jks`
-file) with an **alias** (the key's name inside it) and two passwords. Lose the key and
-you can't update the app; leak it and someone else can. So the key is the most sensitive
-thing in the project.
+same key as the app already on the phone. A key lives in a **keystore** (a `.jks` file)
+with an **alias** (the key's name inside it) and two passwords.
+
+**Which key, and what Play changes.** A build the owner installs straight onto a phone
+(sideloaded) is signed with whatever key built it, so if that key is lost or leaked,
+updates over that install stop working, or someone else could sign one. Google Play
+works differently ([docs/release.md](../release.md), steps 2 and 8): with **Play App Signing** (the
+default, and what the guide tells the owner to keep) Google holds the key that signs
+what phones actually install. The owner holds only an **upload key**: the key that
+proves an upload to Play Console came from the owner. Lose it and Play Console has a
+reset, slower than it sounds. Leak it and someone could upload a build as the owner, so
+it is still the most sensitive thing in the project, and the guide has the owner back it
+up before first use. The same reasoning is why a sideloaded build and a Play build can't
+replace each other (section 9).
 
 ### Where the details go
 
 - [`build.gradle.kts:35-55`](../../app/build.gradle.kts#L35-L55) The comment at the top of the signing block is the
   contract. The four values are Gradle properties: `teambayes.signing.storeFile`,
-  `storePassword`, `keyAlias` and `keyPassword` ([`build.gradle.kts:56-57`](../../app/build.gradle.kts#L56-L57)). They
-  belong in the **user-level** `~/.gradle/gradle.properties`, which is outside every
-  project on the computer.
+  `storePassword`, `keyAlias` and `keyPassword` ([`build.gradle.kts:56-57`](../../app/build.gradle.kts#L56-L57)). The build
+  will read a Gradle property from anywhere Gradle looks, command line included (the
+  next bullet says why that's unwise). The guide tells the owner to put them only in the
+  **user-level** `~/.gradle/gradle.properties`, which is outside every project on the
+  computer, so no project file or typed command ever holds them.
 - **Never with `-P` on the command line.** `-Pteambayes.signing.storePassword=…` works,
   and it is the wrong way: a typed command is saved in the shell's history file and
   shows in the list of running processes, where other programs and people on the
@@ -210,9 +223,12 @@ rule** tells R8 "leave this alone". The surprise here is that the app needs none
   Compose and kotlinx-serialization ship their own rules, which R8 applies automatically
   ([`proguard-rules.pro:3-13`](../../app/proguard-rules.pro#L3-L13)). The app uses only the JSON *tree* API, with no
   `@Serializable` classes, so nothing is looked up by name.
-- [`proguard-rules.pro:27-31`](../../app/proguard-rules.pro#L27-L31) The only two lines that do anything keep the file names
-  and line numbers in crash stack traces, so the mapping file in the bundle can turn a
-  crash report back into readable names.
+- [`proguard-rules.pro:27-31`](../../app/proguard-rules.pro#L27-L31) The only two lines that do anything are about crash
+  reports. One keeps line numbers in stack traces; the other
+  (`-renamesourcefileattribute SourceFile`) replaces the real file names with the text
+  "SourceFile", so the shipped app doesn't carry them. The **mapping file** R8 writes
+  turns a shrunk stack trace back into readable names; the release guide has the owner
+  keep a copy of it for every version, and the bundle carries one for Play Console.
 - "Adding rules the build doesn't need would only make the APK bigger"
   ([`proguard-rules.pro:24`](../../app/proguard-rules.pro#L24)).
 
@@ -231,12 +247,16 @@ and backup files no longer read back. So the stored text is now spelled out:
   [`Mapping.kt:21-26`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Mapping.kt#L21-L26).) The strings are exactly the ones already stored, so **no
   migration was needed**. The way back, `selectionFromCode()` ([`Mapping.kt:47-49`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Mapping.kt#L47-L49)),
   searches the same table.
-- [`CodeStringsTest.kt:17-74`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/CodeStringsTest.kt#L17-L74) `CodeStringsTest` pins every string and round-trips every
-  constant: selection ([`CodeStringsTest.kt:19`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/CodeStringsTest.kt#L19)), source ([`CodeStringsTest.kt:33`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/CodeStringsTest.kt#L33)),
-  team ([`CodeStringsTest.kt:42`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/CodeStringsTest.kt#L42)), winner in the database and in the file
-  ([`CodeStringsTest.kt:47`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/CodeStringsTest.kt#L47)), and the two game statuses ([`CodeStringsTest.kt:60`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/CodeStringsTest.kt#L60)).
-  Its comment says what a failure means: fix the code, not the test, because "a real
-  format change needs a migration and a file version".
+- [`CodeStringsTest.kt:17-74`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/CodeStringsTest.kt#L17-L74) `CodeStringsTest` has six tests. Selection
+  ([`CodeStringsTest.kt:19`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/CodeStringsTest.kt#L19)) and source ([`CodeStringsTest.kt:33`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/CodeStringsTest.kt#L33)) each pin every
+  constant's stored text and check that reading the text back gives the same constant.
+  Team ([`CodeStringsTest.kt:42`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/CodeStringsTest.kt#L42)) only pins the text: the function that reads a team
+  back is private to `Mapping.kt`, so the test can't call it. Winner
+  ([`CodeStringsTest.kt:47`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/CodeStringsTest.kt#L47)) pins the database text and reads it back, and also pins
+  the separate backup-file text (`bibs`, `nonBibs`, `draw`). Game status
+  ([`CodeStringsTest.kt:60`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/CodeStringsTest.kt#L60)) pins the two status strings `pending` and `final`. Its
+  comment says what a failure means: fix the code, not the test, because "a real format
+  change needs a migration and a file version".
 - The screen choice is the other enum that was *saved*: [`TeamBayesApp.kt:25-38`](../../app/src/main/kotlin/io/github/valnrys/teambayes/TeamBayesApp.kt#L25-L38) saves
   `AppScreen` as text (its name, or an empty string while undecided) with a `Saver`, and
   [`TeamBayesApp.kt:62`](../../app/src/main/kotlin/io/github/valnrys/teambayes/TeamBayesApp.kt#L62) uses it. Saved state only has to survive a rotation or Android
@@ -275,7 +295,7 @@ over a higher one.
   - [`AppVersion.kt:30-32`](../../buildSrc/src/main/kotlin/AppVersion.kt#L30-L32) The largest major is 209,999, so the code stays under the
     2,100,000,000 Play accepts.
   - [`AppVersion.kt:34`](../../buildSrc/src/main/kotlin/AppVersion.kt#L34) `0.0.0` would give code 0, which Play rejects, and is refused.
-  - Every failure message says what to change ([`AppVersion.kt:19-23`](../../buildSrc/src/main/kotlin/AppVersion.kt#L19-L23)).
+  - Every failure message says what to change ([`AppVersion.kt:19-34`](../../buildSrc/src/main/kotlin/AppVersion.kt#L19-L34)).
 - It lives in `buildSrc` ([`build.gradle.kts:1-9`](../../buildSrc/build.gradle.kts#L1-L9)), a special folder of build code
   Gradle compiles before everything else. It uses no Gradle types ([`AppVersion.kt:8`](../../buildSrc/src/main/kotlin/AppVersion.kt#L8))
   so a normal test could run it.
@@ -287,8 +307,9 @@ test a *copy*:
 
 - [`build.gradle.kts:33-43`](../../engine/build.gradle.kts#L33-L43) A `Sync` task, `copyAppVersionForTest`, copies just
   `AppVersion.kt` into the engine's build folder, and only that copy is a test source
-  root. The comment explains why not share the folder: one folder that is a source root
-  of two modules is a trap for IDEs, which drop it from one of them.
+  root. The build file's comment says the copy exists so the test reaches that very file
+  "without making one folder a source root of two modules"; [decisions.md](../decisions.md#versions-come-from-one-string-and-outputs-carry-it-in-their-names) adds why:
+  IDEs drop such a folder from one of the modules.
 - [`AppVersionTest.kt:15-57`](../../engine/src/test/kotlin/buildlogic/AppVersionTest.kt#L15-L57) `AppVersionTest` (4 tests) checks known names
   ([`AppVersionTest.kt:17`](../../engine/src/test/kotlin/buildlogic/AppVersionTest.kt#L17)), that a later version always gets a higher code over a grid
   of versions ([`AppVersionTest.kt:28`](../../engine/src/test/kotlin/buildlogic/AppVersionTest.kt#L28)), that malformed names are refused with the rule
@@ -329,8 +350,9 @@ anything isn't on an allowlist.
   can't.
 
 The release APK ends up requesting only its own
-`DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, and the test APK only `REORDER_TASKS`
-(measured by the release run, recorded in [decisions.md](../decisions.md#the-permission-guard-also-checks-the-androidtest-apk)).
+`DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, and the test APK only `REORDER_TASKS` (read
+from the built APKs by the release run; the test APK's one-entry allowlist and why is
+recorded in [decisions.md](../decisions.md#the-permission-guard-also-checks-the-androidtest-apk)).
 
 ---
 
@@ -406,9 +428,10 @@ reading the message, as the decisions entries record.
 Everything below was done **on an emulator, never on a real phone**, with a throwaway
 signing key, on the shrunk, signed build:
 
-- an **upgrade** from the milestone-4 shrunk build (database version 1), with a finished
-  game and an unfinished one: the data, and the unfinished game, survived the database
-  migration;
+- an **upgrade** from a release build of the milestone 4 code (database version 1,
+  signed with the same throwaway key), with this build installed over it, with a
+  finished game and an unfinished one: the data, and the unfinished game, survived the
+  database migration;
 - five cold starts showing the unfinished-game card;
 - backup with and without an unfinished game, and restoring the invented web file,
   including rotating the phone while the restore question was showing;
@@ -418,8 +441,11 @@ signing key, on the shrunk, signed build:
 - first run; a full match day; History edit and delete; Players rename and deactivate;
   font scale 1.5.
 
-The **release-build smoke test** in [docs/release.md](../release.md) is this same routine, written as
-steps for the owner.
+The **release-build smoke test** in [docs/release.md](../release.md) covers the core of this routine
+(upgrade, clean install, first run, a match day, close and reopen, the tabs, backup and
+restore, rotation, no sample-players button, the permissions list, the log), written as
+steps for the owner. The extra edge cases above (force-stops, the big history, font
+scale) are not in it.
 
 ### What has *not* been exercised
 
@@ -428,14 +454,14 @@ steps for the owner.
 - **The 0.1.0 to 0.1.1 upgrade and the downgrade refusal** (Android refused to put 100
   over 101) were checked on an earlier version of this branch and not re-run at the end.
 
-The last full run was on the rebased branch, before its final commit. On the laptop: 607
-app and 91 engine tests, none failing; lint clean in the debug and release builds; all
-three permission guards passing; and the 96 Python tests. On an emulator only: the
+The last full run was on the rebased branch, before its last few commits. On the laptop:
+607 app and 91 engine tests, none failing; lint clean in the debug and release builds;
+all three permission guards passing; and the 96 Python tests. On an emulator only: the
 instrumented suite ran 131, with none failing and 1 skipped (the timing test, which
-skips itself on an emulator by design). The one commit after that run changed only
-comments in the build file and the release guide, not behaviour. The instrumented suite
-is the same kind of test as in [walkthrough 5](05-backup-and-import.md#on-a-phone-or-emulator); its only new test this milestone is the
-screen test in section 7.
+skips itself on an emulator by design). The commits after that run changed only
+comments, the release guide and these docs, not behaviour. The instrumented suite is the
+same kind of test as in [walkthrough 5](05-backup-and-import.md#on-a-phone-or-emulator); its only new test this milestone is the screen
+test in section 7.
 
 ### The emulator, not your phone
 
@@ -461,11 +487,12 @@ copy the file off the phone, check it on a spare device, *then* uninstall.
 **For the owner**, all in [docs/release.md](../release.md) (this page does not repeat it): make the
 upload key and back it up; set the four properties; pick the version; build and check;
 smoke-test the signed APK on a spare device (the upgrade test comes first, then a clean
-install and a walk through the app); build the bundle, noting the commit it was built
-from so it can be tagged once Play accepts it; set up the app in Play Console, fill in
-the listing and forms (drafts are in [`docs/store-listing-draft.md`](../store-listing-draft.md) and
-[`docs/privacy-policy-draft.md`](../privacy-policy-draft.md)), and run the closed test Play asks of a new personal
-account.
+install and a walk through the app); check `git status` is clean and note the commit,
+then build the bundle, so that commit can be tagged once Play accepts it (a fix made
+during the smoke test means repeating the build and smoke test first); set up the app in
+Play Console, fill in the listing and forms (drafts are in
+[`docs/store-listing-draft.md`](../store-listing-draft.md) and [`docs/privacy-policy-draft.md`](../privacy-policy-draft.md)), and run the
+closed test Play asks of a new personal account.
 
 **For the code**, the gaps are in the next section.
 
@@ -495,9 +522,9 @@ touched it must be treated as leaked. The build refuses to run if the four prope
 are found in the project's own property files, and `.gitignore` blocks the usual key
 file types as a backstop.
 
-**Why are the passwords not allowed on the command line?** What you type is saved in the
-shell's history and is visible in the process list while the build runs. A property in
-the user-level file is neither.
+**Why shouldn't the passwords be passed on the command line?** The build would accept
+them there, but what you type is saved in the shell's history and is visible in the
+process list while the build runs. A property in the user-level file is neither.
 
 **Why does a typo in the key stop only release builds?** So the tests and the debug app
 never depend on the signing setup. The checks wait until Gradle knows a release is about

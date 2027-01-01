@@ -69,15 +69,16 @@ Four ideas carry the whole thing:
   from the database.
 
 **How we know it's right.** When milestone 3 landed, 167 app tests ran on the laptop in
-seconds (607 now, after milestones 4, 5 and 6; see [walkthrough 4](04-players-history-rankings.md#8-testing) and [walkthrough 5](05-backup-and-import.md)).
-92 of them drive the match-day ViewModel through whole games, including races between
-taps and slow writes, and Android killing the app on every step. 20 cover first run, and
-18 the result rules ported from the original web version. On a phone or emulator, 38
-instrumented tests ran the real database (130 now): the repositories, the migration
-harness, first run, a whole match day from Generate to the rating movement, and a test
-that resumes a stored game and recreates the activity. None of them touches the phone's
-real database (section 6). As before, **every change was reviewed adversarially by two
-independent AI reviewers before it was pushed** ([decisions.md](../decisions.md)).
+seconds (607 now, after milestones 4, 5 and 6; see [walkthrough 4](04-players-history-rankings.md#8-testing), [walkthrough 5](05-backup-and-import.md) and
+[walkthrough 6](06-release.md#8-testing-and-what-was-checked-by-hand)). 92 of them drive the match-day ViewModel through whole games,
+including races between taps and slow writes, and Android killing the app on every step.
+20 cover first run, and 18 the result rules ported from the original web version. On a
+phone or emulator, 38 instrumented tests ran the real database (131 now): the
+repositories, the migration harness, first run, a whole match day from Generate to the
+rating movement, and a test that resumes a stored game and recreates the activity. None
+of them touches the phone's real database (section 6). As before, **every change was
+reviewed adversarially by two independent AI reviewers before it was pushed**
+([decisions.md](../decisions.md)).
 
 ---
 

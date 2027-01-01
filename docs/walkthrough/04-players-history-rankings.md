@@ -69,9 +69,10 @@ standings and form, the game-edit rules, each screen's ViewModel (46 for Players
 with races between taps and slow writes), the History edit rules, the phone clock, and
 match day letting go of a player who leaves the roster or following a game edited on
 History. On a phone or emulator, 46 new instrumented tests run the real database and tap
-through the real screens: 84 in all, up from 38 (one skipped in the last run; 130 now).
-The engine's 87 tests are unchanged. As before, **every change was reviewed
-adversarially by two independent AI reviewers before it was pushed** ([decisions.md](../decisions.md)).
+through the real screens: 84 in all, up from 38 (one skipped in the last run; 131 now).
+The engine's 87 tests were unchanged by this milestone (91 now, after milestone 6). As
+before, **every change was reviewed adversarially by two independent AI reviewers before
+it was pushed** ([decisions.md](../decisions.md)).
 
 ---
 

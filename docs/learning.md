@@ -1200,9 +1200,10 @@ the task that needs it is in the plan. See
 ### A password on a command line is a password in the history
 Gradle would happily take `-Pteambayes.signing.storePassword=…`. But what you type is saved
 in the shell's history file, and the process list shows a running command's arguments to
-other users and programs. So the four signing values are read only from the user-level
-`~/.gradle/gradle.properties`, which is outside every project, and the build refuses to run
-if it finds them in the project's own `gradle.properties` or `local.properties`. It reads
+other users and programs. The build reads them as ordinary Gradle properties, so it can't stop a `-P`. The release guide
+tells the owner to keep them only in the user-level `~/.gradle/gradle.properties`, which is
+outside every project, and the build refuses to run if it finds them in the project's own
+`gradle.properties` or `local.properties`. It reads
 those files the way Gradle does, with a byte-order mark skipped and `\u0074`-style escapes
 decoded, so an escape can't hide one. The build's own error messages never print the keystore path either,
 because it holds the computer's user name and error text is often pasted into shared logs.
@@ -1228,8 +1229,9 @@ internal fun Selection.toCode(): String = when (this) {
     Selection.UNKNOWN -> "unknown"
 }
 ```
-The strings are exactly the ones already stored, so no migration was needed. A test pins
-every one and round-trips every constant, and says what a failure means: fix the code, not
+The strings are exactly the ones already stored, so no migration was needed. `CodeStringsTest` pins the text of every code (selection, source, team, winner in the
+database and in the backup file, and the two game statuses) and reads back the ones whose
+reader isn't private (selection, source, winner), and says what a failure means: fix the code, not
 the test, because changing a stored string needs a migration and a file version. The rule
 that falls out: **a name in the code is not a storage format.** Saved screen state (which
 tab, which step) still uses names as text, because it only has to survive a rotation or Android
