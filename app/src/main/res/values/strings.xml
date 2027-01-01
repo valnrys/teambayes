@@ -145,7 +145,7 @@
     <string name="notice_teams_cleared">A player in these teams was deactivated or removed, so the teams were cleared.</string>
 
     <!-- Reasons the balancer can refuse -->
-    <string name="problem_too_few">Generating teams needs at least 4 players. With fewer, make teams manually.</string>
+    <string name="problem_too_few">Generating teams needs at least 4 players. With fewer, use Pick manually.</string>
     <string name="problem_too_many">Too many players selected. The most we can balance is 64.</string>
     <string name="problem_locks">Those locks can\'t all be met. Unlock someone and re-generate.</string>
     <string name="problem_unexpected">Something went wrong. Please try again.</string>
