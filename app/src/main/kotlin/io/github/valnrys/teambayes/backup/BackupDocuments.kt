@@ -20,8 +20,10 @@ interface BackupDocuments {
     /**
      * Replaces everything in [document] with [bytes].
      *
-     * @throws IOException (including FileNotFoundException) or SecurityException if the
-     *   file can't be written.
+     * @throws DocumentNotOpenedException if the file couldn't even be opened: it is as it
+     *   was (an older backup being saved over is intact), so it must not be deleted.
+     * @throws IOException or SecurityException if writing failed after the file was opened
+     *   (and emptied): it may be empty or hold part of the backup.
      */
     fun write(document: String, bytes: ByteArray)
 
@@ -42,6 +44,9 @@ interface BackupDocuments {
     fun delete(document: String): Boolean
 }
 
+/** The picked file couldn't be opened for writing, so nothing in it was changed. */
+class DocumentNotOpenedException(cause: Throwable? = null) : IOException("The picked file couldn't be opened for writing", cause)
+
 /**
  * [BackupDocuments] through Android's [ContentResolver], for whatever the system file
  * picker returned: a file on the phone, on an SD card, or in a cloud drive's app.
@@ -54,8 +59,11 @@ class ContentResolverDocuments(private val resolver: ContentResolver) : BackupDo
 
     override fun write(document: String, bytes: ByteArray) {
         // "wt": write and truncate, so saving over a longer file leaves no old tail behind.
-        val out = resolver.openOutputStream(document.toUri(), "wt")
-            ?: throw FileNotFoundException("The file picker's file couldn't be opened for writing")
+        val out = try {
+            resolver.openOutputStream(document.toUri(), "wt")
+        } catch (e: Exception) {
+            throw DocumentNotOpenedException(e)
+        } ?: throw DocumentNotOpenedException()
         out.use { stream ->
             stream.write(bytes)
             stream.flush()

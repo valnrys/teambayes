@@ -108,7 +108,8 @@ fun BackupOutcome.sentence(day: (Instant) -> String): Words = when (this) {
     is BackupOutcome.Saved -> Words.Text(R.string.backup_saved, listOf(players(players), games(games)))
     BackupOutcome.SaveFailed -> Words.Text(R.string.backup_save_failed)
     BackupOutcome.SaveFailedFileLeft -> Words.Text(R.string.backup_save_failed_file_left)
-    is BackupOutcome.CantBackUp -> Words.Text(R.string.backup_cant_back_up, listOf(problem.sentence(day)))
+    is BackupOutcome.CantBackUp ->
+        Words.Text(if (fileLeft) R.string.backup_cant_back_up_file_left else R.string.backup_cant_back_up, listOf(problem.sentence(day)))
     BackupOutcome.ReadFailed -> Words.Text(R.string.backup_read_failed)
     BackupOutcome.NoFilePicker -> Words.Text(R.string.backup_no_file_picker)
     is BackupOutcome.Restored -> Words.Text(R.string.backup_restored, listOf(players(players), games(games)))

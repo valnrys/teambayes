@@ -68,9 +68,11 @@ sealed interface BackupOutcome {
 
     /**
      * The phone's data would make a file that can't be restored, for this reason. This is
-     * found before the file picker opens, so no file is made.
+     * found before the file picker opens, so no file is made. Only if Android closed the
+     * app while the picker was open is it found after: then the picked file is deleted,
+     * and [fileLeft] says that failed, so an empty file may be left.
      */
-    data class CantBackUp(val problem: BackupProblem) : BackupOutcome
+    data class CantBackUp(val problem: BackupProblem, val fileLeft: Boolean = false) : BackupOutcome
 
     /** The picked file couldn't be opened or read at all (the file picker's app refused, or it's gone). */
     data object ReadFailed : BackupOutcome
@@ -351,21 +353,22 @@ class BackupViewModel(
                             BackupOutcome.Saved(file.summary.players, file.summary.games)
                         } catch (e: CancellationException) {
                             throw e
+                        } catch (_: DocumentNotOpenedException) {
+                            // Never opened, so never emptied: an older backup chosen to be
+                            // saved over is still whole. Leave it.
+                            BackupOutcome.SaveFailed
                         } catch (_: Exception) {
+                            // Opened (which emptied it), then the write failed part-way.
                             if (deleteQuietly(document)) BackupOutcome.SaveFailed else BackupOutcome.SaveFailedFileLeft
                         }
-                        is ExportResult.Refused -> {
-                            deleteQuietly(document)
-                            BackupOutcome.CantBackUp(file.problem)
-                        }
+                        is ExportResult.Refused -> BackupOutcome.CantBackUp(file.problem, fileLeft = !deleteQuietly(document))
                     }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 // The phone's data couldn't be read: nothing was written, so drop the empty file.
-                withContext(io) { deleteQuietly(document) }
-                BackupOutcome.SaveFailed
+                if (withContext(io) { deleteQuietly(document) }) BackupOutcome.SaveFailed else BackupOutcome.SaveFailedFileLeft
             }
             _state.update { it.copy(work = null, outcome = outcome) }
         }

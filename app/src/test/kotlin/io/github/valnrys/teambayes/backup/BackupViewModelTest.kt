@@ -1,5 +1,6 @@
 package io.github.valnrys.teambayes.backup
 
+import io.github.valnrys.teambayes.R
 import io.github.valnrys.teambayes.data.BackupRepository
 import io.github.valnrys.teambayes.data.FinalGame
 import io.github.valnrys.teambayes.data.GameSource
@@ -88,9 +89,11 @@ private class FakeDocuments : BackupDocuments {
     var tooBig = false
     var writes = 0
     var failDelete = false
+    var failOpen = false
     val deleted = mutableListOf<String>()
 
     override fun write(document: String, bytes: ByteArray) {
+        if (failOpen) throw DocumentNotOpenedException(SecurityException("revoked"))
         writes++
         failWrite?.let { throw it }
         files[document] = bytes
@@ -222,6 +225,45 @@ class BackupViewModelTest {
         vm.backUpTo("content://out")
         assertEquals(BackupOutcome.SaveFailedFileLeft, vm.state.value.outcome)
         assertTrue(BackupOutcome.SaveFailedFileLeft.isProblem)
+    }
+
+    @Test fun backUp_aFileThatCantBeOpened_isLeftAlone_soAnOlderBackupChosenToSaveOverSurvives() {
+        documents.files["content://older"] = "an older backup".toByteArray()
+        documents.failOpen = true
+        val vm = viewModel()
+        vm.prepareBackUp()
+        vm.backUpTo("content://older")
+        assertEquals(BackupOutcome.SaveFailed, vm.state.value.outcome)
+        assertTrue(documents.deleted.isEmpty())
+        assertEquals("an older backup", String(documents.files.getValue("content://older")))
+    }
+
+    @Test fun backUp_aWriteThatFailsAfterOpening_deletesTheFile() {
+        documents.files["content://older"] = "an older backup".toByteArray()
+        documents.failWrite = IOException("disk full")
+        val vm = viewModel()
+        vm.prepareBackUp()
+        vm.backUpTo("content://older")
+        assertEquals(BackupOutcome.SaveFailed, vm.state.value.outcome)
+        assertEquals(listOf("content://older"), documents.deleted)
+    }
+
+    @Test fun backUp_afterTheAppWasClosed_aRefusalWhoseFileCantBeDeleted_saysAFileMayBeLeft() {
+        phoneHolds(overNinetyNineGoals())
+        documents.failDelete = true
+        val vm = viewModel()
+        vm.backUpTo("content://out")
+        val outcome = vm.state.value.outcome as BackupOutcome.CantBackUp
+        assertTrue(outcome.fileLeft)
+        assertEquals(R.string.backup_cant_back_up_file_left, (outcome.sentence { "" } as Words.Text).id)
+    }
+
+    @Test fun backUp_afterTheAppWasClosed_aFailedReadWhoseFileCantBeDeleted_saysAFileMayBeLeft() {
+        backup.failSnapshot = true
+        documents.failDelete = true
+        val vm = viewModel()
+        vm.backUpTo("content://out")
+        assertEquals(BackupOutcome.SaveFailedFileLeft, vm.state.value.outcome)
     }
 
     @Test fun backUp_aFailedReadWhilePreparing_saysSo_andOpensNoPicker() {

@@ -117,6 +117,26 @@ class BackupFileRoundTripTest {
     private fun Snapshot.sorted() = copy(players = players.sortedBy { it.id })
 
     @Test
+    fun aFileThatCantBeOpened_isReportedAsNotOpened_andLeftWhole() {
+        val older = File(work, "older-backup.json")
+        older.writeText("an older backup")
+        older.setWritable(false)
+        val documents = ContentResolverDocuments(context.contentResolver)
+        try {
+            documents.write(Uri.fromFile(older).toString(), "new".toByteArray())
+            throw AssertionError("expected the write to fail")
+        } catch (_: DocumentNotOpenedException) {
+        }
+        assertEquals("an older backup", older.readText())
+        // A missing folder is the same: never opened.
+        try {
+            documents.write(Uri.fromFile(File(work, "no-such-folder/x.json")).toString(), "new".toByteArray())
+            throw AssertionError("expected the write to fail")
+        } catch (_: DocumentNotOpenedException) {
+        }
+    }
+
+    @Test
     fun aBackupFile_restoresIdenticalPlayersGamesAndRatings_onAnotherPhone() = runBlocking {
         val phone = container()
         fill(phone)
