@@ -12,9 +12,11 @@ import io.github.valnrys.teambayes.AppContainer
 import io.github.valnrys.teambayes.R
 import io.github.valnrys.teambayes.data.FinalGame
 import io.github.valnrys.teambayes.data.GameRepository
+import io.github.valnrys.teambayes.data.GameSource
 import io.github.valnrys.teambayes.data.NoSuchGameException
 import io.github.valnrys.teambayes.data.PhoneClock
 import io.github.valnrys.teambayes.data.PlayerRepository
+import io.github.valnrys.teambayes.data.Score
 import io.github.valnrys.teambayes.data.StoredPlayer
 import io.github.valnrys.teambayes.data.keepWatching
 import io.github.valnrys.teambayes.ui.Notice
@@ -35,15 +37,20 @@ import kotlinx.coroutines.launch
 /** One player on a game card. */
 data class HistoryPlayer(val id: String, val name: String, val goals: Int)
 
-/** A finished game as the list shows it. */
+/**
+ * A finished game as the list shows it.
+ *
+ * @property score the final score, or `null` if it was never recorded (only an imported game).
+ * @property imported the game came in from the web version, rather than being played on the app.
+ */
 data class HistoryGame(
     val id: String,
     val date: LocalDate,
     val outcome: Outcome,
-    val scoreA: Int,
-    val scoreB: Int,
+    val score: Score?,
     val teamA: List<HistoryPlayer>,
     val teamB: List<HistoryPlayer>,
+    val imported: Boolean = false,
 )
 
 /**
@@ -57,6 +64,13 @@ data class HistoryGame(
  */
 data class EditSession(val draft: GameDraft, val original: GameDraft?, val addingTo: Team? = null) {
     val changed: Boolean get() = original == null || !draft.sameAs(original)
+
+    /**
+     * "Add the final score" can still be undone: the game is stored without a score and
+     * this edit gave it one. Once saved with a score there's no way back (storage refuses it).
+     */
+    val canRemoveScore: Boolean
+        get() = original != null && !original.scoreRecorded && draft.scoreRecorded
 }
 
 /**
@@ -196,11 +210,10 @@ class HistoryViewModel(
             id = id,
             date = Instant.ofEpochMilli(playedAt).atZone(zone).toLocalDate(),
             outcome = outcome,
-            // TODO(P4): score not recorded. The card shows 0–0 for now.
-            scoreA = score?.a ?: 0,
-            scoreB = score?.b ?: 0,
+            score = score,
             teamA = teamA.named(),
             teamB = teamB.named(),
+            imported = source == GameSource.IMPORT,
         )
     }
 
@@ -320,6 +333,18 @@ class HistoryViewModel(
 
     /** Typing in a score box while adjusting. */
     override fun setTypedScore(team: Team, text: String) = edit { it.withTypedScore(team, text) }
+
+    /** Choosing who won a game whose score wasn't recorded. */
+    override fun setUnrecordedWinner(winner: Outcome) = edit { it.withUnrecordedWinner(winner) }
+
+    /** "Add the final score" on a game whose score wasn't recorded. */
+    override fun addFinalScore() = edit { it.scoreAdded() }
+
+    /** Undoes "Add the final score" before saving. Only while [EditSession.canRemoveScore]. */
+    override fun removeScore() {
+        if (_state.value.editing?.canRemoveScore != true) return
+        edit { it.scoreRemoved() }
+    }
 
     // ---- writing ------------------------------------------------------------------------
 

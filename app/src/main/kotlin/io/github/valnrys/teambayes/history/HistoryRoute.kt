@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -46,6 +48,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.valnrys.teambayes.AppContainer
 import io.github.valnrys.teambayes.R
+import io.github.valnrys.teambayes.data.Score
 import io.github.valnrys.teambayes.data.Team
 import io.github.valnrys.teambayes.engine.Outcome
 import io.github.valnrys.teambayes.matchday.Badge
@@ -114,6 +117,9 @@ interface HistoryActions {
     fun changeGoals(playerId: String, change: Int)
     fun toggleAdjustScore()
     fun setTypedScore(team: Team, text: String)
+    fun setUnrecordedWinner(winner: Outcome)
+    fun addFinalScore()
+    fun removeScore()
     fun save()
     fun askDelete()
     fun dismissDelete()
@@ -137,6 +143,9 @@ internal object NoHistoryActions : HistoryActions {
     override fun changeGoals(playerId: String, change: Int) = Unit
     override fun toggleAdjustScore() = Unit
     override fun setTypedScore(team: Team, text: String) = Unit
+    override fun setUnrecordedWinner(winner: Outcome) = Unit
+    override fun addFinalScore() = Unit
+    override fun removeScore() = Unit
     override fun save() = Unit
     override fun askDelete() = Unit
     override fun dismissDelete() = Unit
@@ -312,10 +321,7 @@ private fun GameCard(game: HistoryGame, onOpenPlayer: (String) -> Unit, onEdit: 
                 Text(date, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 Badge(game.outcome.badgeText(), badgeColor)
             }
-            Text(
-                stringResource(R.string.score_line, game.scoreA, game.scoreB),
-                style = TeamBayesTypography.numbersLarge,
-            )
+            ScoreLine(game)
             // Two columns need about 260 dp of card each at the default text size. Below that
             // (a narrow phone, or big text) they stack, as the record step's goal lists do.
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -340,6 +346,35 @@ private fun GameCard(game: HistoryGame, onOpenPlayer: (String) -> Unit, onEdit: 
                     .heightIn(min = MinTouchTarget)
                     .semantics { contentDescription = editLabel },
             ) { Text(stringResource(R.string.history_edit)) }
+        }
+    }
+}
+
+/**
+ * The score, or "Score not recorded" for an imported game that has only a winner, with an
+ * "Imported" label after it for a game that came in from the web version. It wraps onto a
+ * second line rather than squeeze at large text sizes.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ScoreLine(game: HistoryGame) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        val score = game.score
+        if (score != null) {
+            Text(stringResource(R.string.score_line, score.a, score.b), style = TeamBayesTypography.numbersLarge)
+        } else {
+            Text(
+                stringResource(R.string.score_not_recorded),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (game.imported) {
+            Badge(stringResource(R.string.history_imported), MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -403,9 +438,15 @@ private fun HistoryPreview() {
                 loading = false,
                 games = listOf(
                     HistoryGame(
-                        "g1", LocalDate.of(2026, 11, 14), Outcome.A_WINS, 2, 1,
+                        "g1", LocalDate.of(2026, 11, 14), Outcome.A_WINS, Score(2, 1),
                         listOf(p("1", "Ottoline", 2), p("2", "Bramwell")),
                         listOf(p("3", "Zephyra", 1), p("4", "Kazimir")),
+                    ),
+                    HistoryGame(
+                        "g0", LocalDate.of(2026, 5, 14), Outcome.B_WINS, score = null,
+                        teamA = listOf(p("1", "Ottoline"), p("2", "Bramwell")),
+                        teamB = listOf(p("3", "Zephyra", 1), p("4", "Kazimir")),
+                        imported = true,
                     ),
                 ),
             ),

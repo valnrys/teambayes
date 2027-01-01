@@ -1,14 +1,20 @@
 package io.github.valnrys.teambayes.history
 
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.valnrys.teambayes.data.FinalGame
+import io.github.valnrys.teambayes.data.GameSource
+import io.github.valnrys.teambayes.data.PlayerGoals
 import io.github.valnrys.teambayes.data.Score
+import io.github.valnrys.teambayes.data.Snapshot
 import io.github.valnrys.teambayes.data.Selection
 import io.github.valnrys.teambayes.engine.Outcome
 import io.github.valnrys.teambayes.inMemoryContainer
@@ -21,6 +27,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -132,5 +139,92 @@ class HistoryScreenTest {
             composeRule.onAllNodes(hasText("No finalised games yet.")).fetchSemanticsNodes().isNotEmpty()
         }
         assertTrue(storedGame().isEmpty())
+    }
+
+    // ---- a game imported from the web version without a score ----
+
+    private val importedDate = LocalDate.of(2026, 5, 14)
+    private val importedShown = formatCardDate(importedDate, Locale.getDefault())
+
+    /**
+     * Replaces everything with one imported game: Ottoline and Bramwell beat Zephyra and
+     * Kazimir on 14 May 2026, winner known, no score, no goals.
+     */
+    private fun onlyAnImportedGame() = runBlocking {
+        val players = container.playerRepository.players.first()
+        val game = FinalGame(
+            id = "imported-1",
+            playedAt = importedDate.toPlayedAt(ZoneId.systemDefault()),
+            createdAt = 1_000L,
+            selection = Selection.UNKNOWN,
+            source = GameSource.IMPORT,
+            outcome = Outcome.A_WINS,
+            score = null,
+            teamA = listOf(PlayerGoals(ids.getValue("Ottoline"), 0), PlayerGoals(ids.getValue("Bramwell"), 0)),
+            teamB = listOf(PlayerGoals(ids.getValue("Zephyra"), 0), PlayerGoals(ids.getValue("Kazimir"), 0)),
+        )
+        container.backupRepository.replaceAll(Snapshot(players, listOf(game)))
+    }
+
+    private fun showImported() {
+        onlyAnImportedGame()
+        composeRule.setContent {
+            TeamBayesTheme { HistoryRoute(container, onOpenPlayer = { opened += it }) }
+        }
+        composeRule.waitUntil(5_000) { composeRule.onAllNodes(hasText(importedShown)).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun waitForSaved() = composeRule.waitUntil(5_000) {
+        composeRule.onAllNodes(hasText("Game saved. Ratings recalculated.")).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    @Test
+    fun anImportedGameShowsScoreNotRecordedAndImported() {
+        showImported()
+        composeRule.onNodeWithText("Score not recorded").assertExists()
+        composeRule.onNodeWithText("Imported", ignoreCase = true).assertExists()
+        composeRule.onNodeWithText("Bibs won", ignoreCase = true).assertExists()
+        composeRule.onNodeWithText("0 – 0").assertDoesNotExist()
+    }
+
+    @Test
+    fun addingAGoalAndSavingKeepsABibsWinWithNoScore() {
+        showImported()
+        composeRule.onNodeWithContentDescription("Edit the game on $importedShown").performClick()
+        composeRule.onNodeWithText("Goals count for scorers only until you add the score.").assertExists()
+        composeRule.onNode(hasText("Bibs won") and isSelectable()).assertIsSelected()
+
+        // A goal for the losing side doesn't change who won.
+        composeRule.onNodeWithContentDescription("Add a goal for Zephyra").performScrollTo().performClick()
+        composeRule.onNodeWithText("Save and recalculate").performClick()
+        waitForSaved()
+
+        val game = storedGame().single()
+        assertNull(game.score)
+        assertEquals(Outcome.A_WINS, game.outcome)
+        assertEquals(1, game.teamB.first { it.playerId == ids.getValue("Zephyra") }.goals)
+        composeRule.onNodeWithText("Score not recorded").assertExists()
+        composeRule.onNodeWithText("Bibs won", ignoreCase = true).assertExists()
+    }
+
+    @Test
+    fun addingTheFinalScoreShowsItAndTheWinnerFollowsIt() {
+        showImported()
+        composeRule.onNodeWithContentDescription("Edit the game on $importedShown").performClick()
+        composeRule.onNodeWithContentDescription("Add a goal for Zephyra").performScrollTo().performClick()
+        composeRule.onNodeWithText("Add the final score").performScrollTo().performClick()
+
+        // Prefilled with the tally, 0 – 1, so the Non-bibs now win.
+        composeRule.onNodeWithContentDescription("Result: Non-bibs winning, 0–1").assertExists()
+        composeRule.onNodeWithText("Back to score not recorded").assertExists()
+        composeRule.onNodeWithText("Save and recalculate").performClick()
+        waitForSaved()
+
+        val game = storedGame().single()
+        assertEquals(Score(0, 1), game.score)
+        assertEquals(Outcome.B_WINS, game.outcome)
+        composeRule.onNodeWithText("0 – 1").assertExists()
+        composeRule.onNodeWithText("Non-bibs won", ignoreCase = true).assertExists()
+        composeRule.onNodeWithText("Score not recorded").assertDoesNotExist()
     }
 }
