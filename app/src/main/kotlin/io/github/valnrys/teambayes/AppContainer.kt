@@ -69,7 +69,7 @@ class AppContainer(val database: TeamBayesDatabase, val safetyCopy: SafetyCopy) 
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // The Backup page checks again when it opens.
+                // The Backup page checks again on every visit.
             }
         }
     }

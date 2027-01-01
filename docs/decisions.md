@@ -607,12 +607,29 @@ phone before that restore, so:
   after its replace has committed; a failed undo leaves the copy and the offer.
 - Only four things delete a copy: "Keep restored data"; an undo, once its replace has
   committed; the restore that made it, if its own replace then fails; and the check below,
-  when the copy equals what's on the phone.
+  when the copy equals what's on the phone. A delete that fails is noticed: Keep says
+  "Couldn't remove the kept copy. Try again.", and a failed restore whose copy won't go
+  says so and offers only "Remove the copy", never an undo of a restore that didn't happen.
 - If Android closes the app between writing the copy and replacing (the replace is one
   transaction, so it either happened or it didn't), the copy equals what's on the phone.
-  It is forgotten when the app next starts (in the background, before a game can be
-  finished on top of it and make it look real) and again when the page starts, rather
-  than offering to undo a restore that never happened.
+  It is forgotten rather than offered as an undo of a restore that never happened. The
+  check runs in the background as the process starts and each time the activity is made
+  fresh (before a game can be finished on top of it and make it look real), on every
+  visit to the page (the page's ViewModel lives as long as the activity, so "when it
+  starts" would mean only the first visit), and at once when an undo or failed restore
+  can't remove its copy.
+
+**A yes is carried out to the end.** Once the organiser says yes, the restore's steps
+(write the copy, replace, and on failure remove the copy it made) and the undo's (replace,
+then remove the copy) run to the end even if the screen goes. On Android 8 to 11, Back on
+the last screen finishes the activity and clears its ViewModel, which used to cancel the
+work part-way: a copy equal to the phone, or an undone copy, was left for the rest of the
+process, and a game finished on return made it look like a real "before", with an Undo
+that would wipe that game. The steps now run under `NonCancellable`; a ViewModel made
+meanwhile waits on the copy's lock and then reads the truth. Stopped before the copy is
+written, nothing is left. If the page was left before the yes finished, a question it
+re-asks is dropped (page visits are counted), but its outcome, such as "Restored…", still
+shows on return.
 - If a copy is somehow kept on first run, its offer shows there too, so it can be decided.
 
 **The offer on screen is always what's on disk.** One check answers "is a copy kept?",
@@ -622,8 +639,14 @@ the offer, worded "A backup was restored earlier. What was on this phone before 
 so you can put it back." The app holds one copy object with one lock, shared by every
 screen and the start-up check. Every read, write or delete of the copy happens inside
 that lock, and the page's offer is updated before the lock is let go, so no decision is
-taken on a read that another step could have made untrue. "Keep restored data" keeps the
-page busy ("Keeping the restored data…") until the copy is gone.
+taken on a read that another step could have made untrue. Nothing else on the page
+changes inside the lock: the work works out its outcome or question there, and one update
+after the lock is let go shows it and ends "busy" together, so an outcome never shows
+beside a stale offer and a question never shows while its buttons are still off. The
+copy also says when anything writes or deletes it, so the offer follows the app's own
+check too. Leaving the page clears "busy" only for work it actually stopped. "Keep
+restored data" keeps the page busy ("Keeping the restored data…") until the copy is
+gone.
 
 **A question never outlives the page, or the truth.** Leaving the page (not rotating)
 stops a file or the copy being read and drops any open question or refusal, with the yes

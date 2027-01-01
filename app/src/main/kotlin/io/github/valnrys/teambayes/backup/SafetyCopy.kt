@@ -145,9 +145,11 @@ suspend fun SafetyCopy.forgetLeftover(backup: BackupRepository, now: Instant): B
  * transaction, so it either happened or it didn't), or after an undo whose own delete
  * failed. A copy that differs, or can't be read, is left for the organiser to decide.
  *
- * The caller must hold [SafetyCopy.lock]. Runs once when the app starts (before a game can
- * be finished on the leftover data and make the two differ) and again when the Backup page
- * starts. Never throws, apart from cancellation.
+ * The caller must hold [SafetyCopy.lock] ([forgetLeftover] takes it). Runs as the process
+ * starts and each time the activity is made fresh (before a game can be finished on the
+ * leftover data and make the two differ), on every visit to the Backup page, and at once
+ * when an undo or a failed restore can't remove its copy. Never throws, apart from
+ * cancellation.
  *
  * @return true if a copy was deleted.
  */
