@@ -93,12 +93,6 @@ open class SafetyCopy(private val dir: File, private val io: CoroutineDispatcher
         Status(kept = true, savedAt = null)
     }
 
-    /** True if a copy is kept: [status]'s answer. */
-    fun exists(): Boolean = status().kept
-
-    /** When the stored copy was written, if that can be told: [status]'s answer. */
-    fun savedAt(): Instant? = status().savedAt
-
     /** Removes the copy (and any leftover temporary file). Having none is fine. */
     suspend fun delete(): Unit = withContext(io) {
         temp.delete()

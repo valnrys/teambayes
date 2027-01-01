@@ -25,14 +25,14 @@ class SafetyCopyTest {
 
     @Test fun none_atFirst() = runTest(dispatcher) {
         assertNull(copy().read())
-        assertNull(copy().savedAt())
+        assertNull(copy().status().savedAt)
         copy().delete() // deleting nothing is fine
     }
 
     @Test fun save_makesTheFolder_andReadsBack() = runTest(dispatcher) {
         copy().save("{ \"ottoline\": 1 }\n")
         assertEquals("{ \"ottoline\": 1 }\n", copy().read())
-        assertNotNull(copy().savedAt())
+        assertNotNull(copy().status().savedAt)
         assertTrue(File(dir, "before-restore.json").isFile)
         // No temporary file is left behind.
         assertEquals(listOf("before-restore.json"), dir.list()!!.toList())
@@ -46,7 +46,7 @@ class SafetyCopyTest {
         } catch (_: IOException) {
         }
         assertEquals("the copy from before the first restore", copy().read())
-        assertTrue(copy().exists())
+        assertTrue(copy().status().kept)
     }
 
     @Test fun aFailedSave_leavesNoCopyAndNoHalfFile() = runTest(dispatcher) {
@@ -59,20 +59,20 @@ class SafetyCopyTest {
         } catch (_: IOException) {
         }
         assertNull(copy().read())
-        assertFalse(copy().exists())
+        assertFalse(copy().status().kept)
     }
 
     @Test fun aCopyStampedAtOrBefore1970_isStillKept_withNoTime() = runTest(dispatcher) {
         copy().save("from a phone whose clock said 1970")
         File(dir, "before-restore.json").setLastModified(0)
         assertEquals(SafetyCopy.Status(kept = true, savedAt = null), copy().status())
-        assertTrue(copy().exists())
+        assertTrue(copy().status().kept)
     }
 
     @Test fun aLeftoverTemporaryFile_fromACrash_isNotACopy_andIsWrittenOver() = runTest(dispatcher) {
         dir.mkdirs()
         File(dir, "before-restore.json.tmp").writeText("half a fi")
-        assertFalse(copy().exists())
+        assertFalse(copy().status().kept)
         copy().save("whole")
         assertEquals("whole", copy().read())
     }
@@ -91,7 +91,7 @@ class SafetyCopyTest {
         File(dir, "before-restore.json.tmp").writeText("left from a crash")
         copy().delete()
         assertNull(copy().read())
-        assertNull(copy().savedAt())
+        assertNull(copy().status().savedAt)
         assertFalse(File(dir, "before-restore.json.tmp").exists())
     }
 
