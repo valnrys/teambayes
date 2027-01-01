@@ -1,6 +1,13 @@
 package io.github.valnrys.teambayes.rankings
 
 import androidx.compose.ui.test.assertIsDisplayed
+import io.github.valnrys.teambayes.data.Snapshot
+import io.github.valnrys.teambayes.data.PlayerGoals
+import io.github.valnrys.teambayes.data.GameSource
+import io.github.valnrys.teambayes.data.FinalGame
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -92,5 +99,49 @@ class RankingsScreenTest {
         composeRule.onNodeWithTag(RANKINGS_ROW_TAG_PREFIX + ids.getValue("Ottoline")).performClick()
         composeRule.onNodeWithTag(RANKINGS_PROVISIONAL_TAG_PREFIX + ids.getValue("Zephyra")).performClick()
         assertEquals(listOf(ids.getValue("Ottoline"), ids.getValue("Zephyra")), opened)
+    }
+
+    // ---- games imported without a score ----
+
+    /** [seed], then one more Ottoline win over Bramwell imported from the web version with no score. */
+    private fun seedWithUnscored(): Map<String, String> = runBlocking {
+        val ids = seed()
+        val now = container.backupRepository.snapshot()
+        val imported = FinalGame(
+            id = "imported-1", playedAt = 20 * 86_400_000L, createdAt = 20 * 86_400_000L,
+            selection = Selection.UNKNOWN, source = GameSource.IMPORT, outcome = Outcome.A_WINS, score = null,
+            teamA = listOf(PlayerGoals(ids.getValue("Ottoline"), 0)),
+            teamB = listOf(PlayerGoals(ids.getValue("Bramwell"), 0)),
+        )
+        container.backupRepository.replaceAll(Snapshot(now.players, now.games + imported))
+        ids
+    }
+
+    private val goalsNote = "Goals count only games where scorers were recorded."
+
+    @Test
+    fun aGameWithoutAScoreAddsTheGoalsNoteUnderTheTable() {
+        val ids = seedWithUnscored()
+        show()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithTag(RANKINGS_ROW_TAG_PREFIX + ids.getValue("Ottoline")).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(RANKINGS_GOALS_NOTE_TAG))
+        composeRule.onNodeWithText(goalsNote).assertIsDisplayed()
+        // The imported win counts as a game, but adds no goals: still 3 from the scored games.
+        composeRule.onNode(
+            hasContentDescription("Rank 1. Ottoline.", substring = true) and
+                hasContentDescription("Won 4, drawn 0, lost 0. Goals 3. Games played 4.", substring = true),
+        ).assertExists()
+    }
+
+    @Test
+    fun withEveryScoreRecordedThereIsNoGoalsNote() {
+        val ids = seed()
+        show()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithTag(RANKINGS_ROW_TAG_PREFIX + ids.getValue("Ottoline")).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(goalsNote).assertDoesNotExist()
     }
 }

@@ -15,6 +15,8 @@
     <string name="rankings_form">Form</string>
     <string name="rankings_form_none">—</string>
     <string name="rankings_wdl_value">%1$d-%2$d-%3$d</string>
+    <!-- Under the table when some games (imported from the web version) have a winner but no score. -->
+    <string name="rankings_goals_note">Goals count only games where scorers were recorded.</string>
 
     <string name="rankings_provisional">Provisional</string>
     <string name="rankings_provisional_note">unranked until 3 games (%1$d/3)</string>

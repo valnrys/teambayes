@@ -4,6 +4,7 @@ import io.github.valnrys.teambayes.data.FinalGame
 import io.github.valnrys.teambayes.data.FormResult
 import io.github.valnrys.teambayes.data.GameRepository
 import io.github.valnrys.teambayes.data.RatingsRepository
+import io.github.valnrys.teambayes.data.Score
 import io.github.valnrys.teambayes.data.finalGame
 import io.github.valnrys.teambayes.data.player
 import io.github.valnrys.teambayes.engine.Outcome
@@ -38,18 +39,19 @@ class RankingsViewModelTest {
     private fun viewModel(
         names: List<String>,
         games: List<Triple<List<String>, List<String>, Outcome>>,
+        unscored: Set<Int> = emptySet(),
         mus: Map<String, Double> = emptyMap(),
         inactive: Set<String> = emptySet(),
         failedReads: Int = 0,
         ratingsDispatcher: CoroutineDispatcher = dispatcher,
     ): RankingsViewModel {
         val finals = games.mapIndexed { i, (a, b, outcome) ->
-            finalGame("g$i", a, b, outcome, playedAt = i.toLong(), createdAt = i.toLong())
+            finalGame("g$i", a, b, outcome, playedAt = i.toLong(), createdAt = i.toLong(), score = if (i in unscored) null else Score(0, 0))
         }
         val gameRepo = FlakyGames(InMemoryGameRepository(finalGames = finals), failedReads)
         val stored = names.map { player(it, mus[it] ?: 25.0).copy(active = it !in inactive) }
         val playerRepo = InMemoryPlayerRepository(stored, games = gameRepo.inner)
-        return RankingsViewModel(RatingsRepository(playerRepo, gameRepo, dispatcher = ratingsDispatcher))
+        return RankingsViewModel(RatingsRepository(playerRepo, gameRepo, dispatcher = ratingsDispatcher), gameRepo)
     }
 
     /** Games storage whose first [failures] reads of the final games fail, then work. */
@@ -141,5 +143,28 @@ class RankingsViewModelTest {
         val state = rankingsStateOf(emptyList())
         assertFalse(state.loading)
         assertTrue(state.ranked.isEmpty() && state.provisional.isEmpty())
+    }
+
+    @Test
+    fun theGoalsNoteIsOffWhenEveryGameHasAScore() {
+        val vm = viewModel(listOf("Ottoline", "Bramwell"), listOf(win, win, win))
+        assertFalse(vm.state.value.someScoresUnrecorded)
+    }
+
+    @Test
+    fun theGoalsNoteIsOnWhenAnyGameLacksAScore() {
+        val vm = viewModel(listOf("Ottoline", "Bramwell"), listOf(win, win, win), unscored = setOf(1))
+        assertTrue(vm.state.value.someScoresUnrecorded)
+        assertEquals(2, vm.state.value.ranked.size)
+    }
+
+    @Test
+    fun theGoalsNoteFollowsStorage() = kotlinx.coroutines.test.runTest(dispatcher) {
+        val repo = InMemoryGameRepository(finalGames = listOf(finalGame("g0", listOf("Ottoline"), listOf("Bramwell"), Outcome.A_WINS, score = null)))
+        val players = InMemoryPlayerRepository(listOf(player("Ottoline"), player("Bramwell")), games = repo)
+        val vm = RankingsViewModel(RatingsRepository(players, repo, dispatcher = dispatcher), repo)
+        assertTrue(vm.state.value.someScoresUnrecorded)
+        repo.deleteFinalGame("g0")
+        assertFalse(vm.state.value.someScoresUnrecorded)
     }
 }
