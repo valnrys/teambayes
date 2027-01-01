@@ -209,9 +209,11 @@ interface BackupActions {
     fun keepRestored()
 
     /**
-     * The page was left (back, another tab, or the Players tab tapped again): forget the
-     * last outcome, so it isn't shown the next time, and drop a backup being got ready for
-     * the save picker, so the picker never opens later without a fresh tap.
+     * The page was left (back, another tab, or the Players tab tapped again), not just
+     * rotated: forget the last outcome, so it isn't shown the next time; stop a backup being
+     * got ready for the save picker (so the picker never opens later without a fresh tap)
+     * and a file or the safety copy being read; and drop any open question or refusal, so
+     * nothing is asked or acted on later from what was true before.
      */
     fun pageClosed()
 }
@@ -492,7 +494,7 @@ class BackupViewModel(
                         toRestore = snapshot
                         yesMeansWithoutCopy = noCopy != null
                         _state.update {
-                            it.copy(restoreQuestion = question.copy(phonePlayers = current.players.size, phoneGames = current.games.size, noCopy = noCopy))
+                            it.copy(restoreQuestion = question.copy(phonePlayers = current.players.size, phoneGames = current.games.size, noCopy = noCopy, askedAt = clock()))
                         }
                         return@withCopy null
                     }
@@ -505,7 +507,7 @@ class BackupViewModel(
                         toRestore = snapshot
                         yesMeansWithoutCopy = true
                         _state.update {
-                            it.copy(restoreQuestion = asked.copy(phonePlayers = current.players.size, phoneGames = current.games.size, noCopy = e.problem))
+                            it.copy(restoreQuestion = asked.copy(phonePlayers = current.players.size, phoneGames = current.games.size, noCopy = e.problem, askedAt = clock()))
                         }
                         return@withCopy null
                     }
