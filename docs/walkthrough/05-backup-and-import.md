@@ -484,13 +484,13 @@ file contents and names are never logged.
    never opened is never deleted or blamed, because it might be an older backup the
    organiser chose to save over. Normally the bytes prepared before the picker opened
    are reused. Only if Android closed the app while the picker was open, so the prepared
-   file is gone, is the phone's data read and checked again. Then there are two
-   outcomes. A file that couldn't be opened, or a re-read that throws, is
-   `SaveNotOpened`: "Couldn't save the backup file. If an empty file was left where you
-   chose, delete it. Nothing on this phone was changed." A re-read that works but finds
-   data a restore would now refuse is `CantBackUp` with `fileLeft = true`: "Couldn't
-   back up: a restore would refuse the file. …(the reason) If an empty file was left
-   where you chose, delete it. Nothing on this phone was changed."
+   file is gone, is the phone's data read and checked again. When the file is never
+   opened, there are two outcomes: A file that couldn't be opened, or a re-read that
+   throws, is `SaveNotOpened`: "Couldn't save the backup file. If an empty file was left
+   where you chose, delete it. Nothing on this phone was changed." A re-read that works
+   but finds data a restore would now refuse is `CantBackUp` with `fileLeft = true`:
+   "Couldn't back up: a restore would refuse the file. …(the reason) If an empty file
+   was left where you chose, delete it. Nothing on this phone was changed."
 
 ### Restore
 
@@ -509,8 +509,8 @@ file contents and names are never logged.
    checks **again** that no copy is in the way (the question may be minutes old), checks
    for a pending game, and checks that the phone still holds the numbers of players and
    games the question described (players added on another tab, say: a yes to "replaces 2
-   players" must not replace 3 without a copy). If not, it asks again with the true
-   numbers.
+   players" must not replace 3 without asking again). If not, it asks again with the
+   true numbers.
 3. **A yes runs to the end.** From the moment it starts changing anything, the restore
    runs inside `withContext(NonCancellable)` (a block that keeps running even if the
    screen that started it goes away): write the copy, replace, mark the copy an undo
