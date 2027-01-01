@@ -529,3 +529,173 @@ back down.
 `./gradlew check` includes `:app:lint`, which fails the build on any error, including
 NewApi for code newer than minSdk 26. Run it (or `:app:lintDebug`) before asking for a
 review: `LocalDate.EPOCH`, which needs API 34, once got as far as review without it.
+
+## Games can have no score, and say where they came from
+*2027-01-01*
+
+Most games from the original web version have a winner but no score. A final game can
+now have no score (both score columns empty) and a selection of "unknown". Only an
+import makes such a game: a game finished on the app always has a score, and History
+can add a missing score but never take a known one away. A missing goal count in the
+web data becomes 0, since a player's goals are only ever a number.
+
+Each game also records where it was first entered: `app` or `import`. History labels
+an imported game "Imported". It's kept so that a game's story stays honest after a
+restore, and costs one short column.
+
+## Schema version 2 adds only the source column
+*2027-01-01*
+
+Version 2 adds `games.source`, `NOT NULL DEFAULT 'app'`, with one `ALTER TABLE` and no
+table rebuild: every game already on a phone keeps its place and is marked as entered on
+the app. "No score" and "unknown selection" needed no schema change (the score columns
+were already nullable, and the selection is a text code). `MigrationTest` seeds a
+version-1 game with no score and an unknown selection, migrates it, and checks it reads
+back that way with its appearances intact.
+
+## One backup file format, read strictly
+*2027-01-01*
+
+A backup is one JSON file, format `teambayes-backup`, version 1: every player (with the
+starting skill they joined with) and every final game. Never the pending game, and never
+ratings, which are replayed from the games. The same data always gives the same bytes,
+apart from the export time: fixed key order, UTC times to the millisecond, players and
+games in replay order. A reader accepts every version up to its own and refuses a newer
+one with "Update the app".
+
+The reader checks the whole file before anything changes, and stops at the first
+problem with one plain sentence ("Game 13 (14 May 2026) names a player who isn't in the
+file."): exact JSON types, exact keys, ids, names tidied and compared as the repository
+does, goals and scores 0 to 99, at most 64 players a game, 5 MB, 2,000 players, 50,000
+games. A file it accepts will go into the database.
+
+It uses kotlinx-serialization-json's tree API only (`parseToJsonElement`,
+`buildJsonObject`): no compiler plugin and no reflection, so the rules are all in code
+we can read. The library was already in debug builds for the migration tests; it moves to
+the app itself. It declares no permissions, which the build's permission check confirms.
+
+## Restore replaces everything, asks first, and can be undone
+*2027-01-01*
+
+A restore replaces every player and game with the backup's, in one database transaction:
+either all of it happens or none of it does. There is no merge; two copies of a history
+can't be joined safely when the same game may be in both. Before anything changes the
+organiser sees what the file holds and what it replaces, and says yes ("Replace
+everything on this phone?"). That yes is held only in memory, so if Android closes the
+app the file is picked again.
+
+Just before replacing, the phone's current data is written as a backup file of its own
+(`filesDir/backup/before-restore.json`, written to a temporary file and renamed). If
+that fails, the restore stops. The Backup page then offers "Undo restore" until the
+organiser chooses "Keep restored data". An unfinished game on Match day blocks a restore
+or an undo, since it would be lost. On a fresh install, restoring a file goes straight
+past first run.
+
+## Backups go through the system file picker, with no permission
+*2027-01-01*
+
+"Back up to a file" and "Restore from a file" open Android's own file picker. The
+organiser chooses where: the phone, a memory card, or a drive app. The picker grants
+access to that one file for that one use, so the app asks for no permission and keeps
+none. Phone backups are off for the app (`allowBackup="false"`), so a file saved this
+way is the only copy outside the phone, which the page says. The suggested name is
+`teambayes-backup-YYYY-MM-DD.json`.
+
+## History edits games with no score; keptWinner stays for the rest
+*2027-01-01*
+
+A game with no score opens on History with a choice of who won instead of score boxes.
+Goals can be added for whoever is known to have scored without changing the winner ("Goals
+count for scorers only until you add the score."). "Add the final score" gives the game a
+score, starting from the goal tally, and from then on the winner follows the score.
+Saving without adding one stores the goals, the chosen winner and still no score.
+
+This replaces `keptWinner` for games with no score. `keptWinner` stays for a game whose
+stored winner disagrees with its stored score (a backup file can hold one): unrelated
+edits keep that winner, and the first change to a goal or the score lets the score
+decide.
+
+## Rankings says when goals are incomplete
+*2027-01-01*
+
+If any final game has no recorded score, one line sits under the Rankings table: "Goals
+count only games where scorers were recorded." Goals in an imported game are 0 unless
+someone adds them, so the Goals column undercounts, and the line says so rather than
+leaving it to be spotted.
+
+## The web version's history comes in through a laptop converter
+*2027-01-01*
+
+`tools/webimport/convert.py` (Python standard library only) turns a dump of the original
+web version's tables into a backup file, which the phone restores like any other. The
+phone only ever reads its own format. Rows the phone can't take (a pending game, a game
+with no winner or an empty side, half a score) are skipped and reported; a name clash or
+a name over 60 characters stops the conversion before anything is written. It also
+writes `reference-tallies.json`, each player's games, wins, draws, losses, goals and form
+worked out the web's way, for checking Rankings by hand after a restore.
+
+Web players start at mu 25.0, the engine's default. The phone's rating model is
+deliberately not changed to match the web version's, so Skill numbers will differ from
+the web's; games, W-D-L, goals and form will match. `WebImportContractTest` replays the
+converter's output of an invented dump against an openskill reference. The real dump
+holds real names and never enters the repo: the converter refuses paths inside a git
+repository, and `.gitignore` catches dumps and backups too.
+
+## The done step's result can have no score
+*2027-01-01*
+
+The done step shows a game just finished, which always has a score. But a restore can
+replace that game with an imported one without a score while the done step is open. The
+done step's result is now the winner and a score that may be missing, rather than a
+score of -1 standing for "missing". Its saved state never held the result (it is read
+back from storage), so a match day saved by an older version still comes back.
+
+## A player cleared from the teams was "deactivated or removed"
+*2027-01-01*
+
+When unsaved teams lose a player, match day's notice used to say the player "is no
+longer active". After a restore or a delete that's not true: they've gone altogether. It
+now says "A player in these teams was deactivated or removed, so the teams were cleared."
+
+## A rename starts with the cursor at the end
+*2027-01-01*
+
+The rename field opened with the cursor in front of the name, so typing went before it.
+The row now keeps the field's text and cursor itself, starting at the end. The ViewModel
+still holds the text as a plain string, and the row follows it if it changes the text
+(shortening a long paste).
+
+## The app can always restore its own backup
+*2027-01-01*
+
+The first reader refused anything dated before 2000 or more than a day after the
+restoring phone's clock. A phone with a wrong clock stores whatever the clock said, so it
+could save a backup it would refuse. Now:
+
+- There is no earliest date. A phone that thought it was 1970, or a game dated 1900 in
+  the date picker, is stored, so it's restored.
+- "In the future" means more than a day after the later of the file's own `exportedAt`
+  and the restoring phone's clock. A file from a phone whose clock ran ahead restores on
+  one whose clock is right, and the other way round.
+- Back up reads its own file back before saving it. If the app would refuse the file,
+  nothing is written and the page says why, in the words a restore would use. That
+  covers what the repository can hold but a backup can't: a name no screen can type, more
+  than 99 goals, more than 64 in a game, or a clock put back by more than a day after a
+  game was saved. The safety copy before a restore is checked the same way.
+
+A property test builds snapshots the repository can hold, some breaking these rules, and
+checks each either saves a file that reads back exactly (on clocks years behind and
+ahead) or is refused with its reason. The converter dropped its 2000 floor too, so its
+rules stay the phone's.
+
+## Backup names follow the repository's rule, which is stricter than the database's
+*2027-01-01*
+
+The database's unique index on names ignores case for A to Z only. The repository, and
+so the backup reader, tidies a name (Unicode NFC, spaces trimmed and collapsed) and then
+compares with Kotlin's `lowercase()`, which also folds É and é, Σ and σ, the Kelvin sign
+and k. Any two names the index would call the same are also the same to the reader, so a
+file the reader accepts never fails in the database. `BackupNameRulesTest` checks this
+on the real SQLite: names differing only by case outside A to Z, by spaces, or by Unicode
+form; that the reader and the repository agree on each pair; and 300 random lists of
+awkward names. Neither rule needed changing.
