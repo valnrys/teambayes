@@ -1000,8 +1000,10 @@ guard, which ran in those builds.
 two, to backup files) as `name.lowercase()`, so renaming a Kotlin constant would have
 silently changed what is stored and broken old rows and files. They now use explicit `when`
 tables like `Outcome` always did, giving exactly the strings stored today, so no migration
-was needed. `CodeStringsTest` pins every string and round-trips every constant, including
-the file's words for a winner. The backup validator reads through the same tables. The
+was needed. `CodeStringsTest` pins the stored text: selection and source are pinned and read
+back, team is pinned only (its reader is private), the winner's database text is pinned and
+read back, its backup-file words (`bibs`, `nonBibs`, `draw`) are pinned on writing only, and
+the two game statuses are pinned. The backup validator reads through the same tables. The
 temporary saved screen state (the tabs, match-day step, `AppScreen`) still uses names, but
 as text that isn't kept across versions; `AppScreen` is now saved as text with a `Saver` like
 the others, rather than as an enum object.
