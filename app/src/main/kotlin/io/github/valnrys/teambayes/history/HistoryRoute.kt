@@ -26,7 +26,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -53,6 +52,7 @@ import io.github.valnrys.teambayes.matchday.Badge
 import io.github.valnrys.teambayes.matchday.HintText
 import io.github.valnrys.teambayes.matchday.MinTouchTarget
 import io.github.valnrys.teambayes.matchday.StepHeading
+import io.github.valnrys.teambayes.ui.NoticeEffect
 import io.github.valnrys.teambayes.ui.theme.TeamBayesShapes
 import io.github.valnrys.teambayes.ui.theme.TeamBayesTheme
 import io.github.valnrys.teambayes.ui.theme.TeamBayesTypography
@@ -159,19 +159,8 @@ fun HistoryScreen(
     BackHandler(enabled = state.editing != null, onBack = actions::back)
 
     val snackbarHostState = remember { SnackbarHostState() }
-    val notice = state.notice
-    val noticeText = notice?.let { stringResource(it.message) }
-    // Keyed on the notice's id, so the same words twice in a row show twice. The finally
-    // also runs if leaving the tab cancels the snackbar, so the notice can't replay later.
-    LaunchedEffect(notice?.id) {
-        if (notice != null && noticeText != null) {
-            try {
-                snackbarHostState.showSnackbar(noticeText)
-            } finally {
-                actions.noticeShown(notice.id)
-            }
-        }
-    }
+    // Shows each new notice once, even if the organiser switches tab while it's up.
+    NoticeEffect(state.notice, snackbarHostState, actions::noticeShown)
 
     Scaffold(
         modifier = modifier,

@@ -15,6 +15,8 @@ import io.github.valnrys.teambayes.data.GameRepository
 import io.github.valnrys.teambayes.data.NoSuchGameException
 import io.github.valnrys.teambayes.data.PlayerRepository
 import io.github.valnrys.teambayes.data.StoredPlayer
+import io.github.valnrys.teambayes.data.keepWatching
+import io.github.valnrys.teambayes.ui.Notice
 import io.github.valnrys.teambayes.data.Team
 import io.github.valnrys.teambayes.engine.Outcome
 import java.time.Clock
@@ -24,7 +26,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
@@ -58,12 +59,6 @@ data class EditSession(val draft: GameDraft, val original: GameDraft?, val addin
 }
 
 /**
- * A one-off snackbar message. The [id] is new every time, so the same words twice in a row
- * still show twice, and the screen can clear exactly the one it showed.
- */
-data class HistoryNotice(val id: Long, @param:StringRes val message: Int)
-
-/**
  * Everything the History screen draws.
  *
  * @property games finished games, newest first.
@@ -82,7 +77,7 @@ data class HistoryUiState(
     val discardPrompt: Boolean = false,
     val deletePrompt: Boolean = false,
     val busy: Boolean = false,
-    val notice: HistoryNotice? = null,
+    val notice: Notice? = null,
 ) {
     /** Names by player id. */
     val names: Map<String, String> get() = players.associate { it.id to it.name }
@@ -118,9 +113,7 @@ class HistoryViewModel(
     /** The phone's time zone now: it can change while the app is open. */
     private val zone: java.time.ZoneId get() = clock.zone
 
-    private var lastNoticeId = 0L
-
-    private fun notice(@StringRes message: Int) = HistoryNotice(++lastNoticeId, message)
+    private fun notice(@StringRes message: Int) = Notice(message)
 
     /** Today's date, asked for afresh each time: the app can stay open past midnight. */
     private fun today(): LocalDate = LocalDate.now(clock)
@@ -139,7 +132,12 @@ class HistoryViewModel(
     init {
         viewModelScope.launch {
             combine(gameRepository.finalGames, playerRepository.players) { games, players -> games to players }
-                .catch { _state.update { it.copy(loading = false, notice = notice(R.string.history_notice_load_failed)) } }
+                .keepWatching { _, failedTries ->
+                    // Said once per run of failures; storage is watched again after a pause.
+                    if (failedTries == 0L) {
+                        _state.update { it.copy(loading = false, notice = notice(R.string.history_notice_load_failed)) }
+                    }
+                }
                 .collect { (games, players) -> onStorageChanged(games, players) }
         }
     }

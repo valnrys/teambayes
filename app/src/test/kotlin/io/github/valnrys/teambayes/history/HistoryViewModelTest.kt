@@ -18,6 +18,7 @@ import java.time.ZoneId
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -515,5 +516,28 @@ class HistoryViewModelTest {
         vm.setDate(LocalDate.of(2026, 11, 10))
         vm.save()
         assertEquals(LocalDate.of(2026, 11, 10).toPlayedAt(tokyo), games.updatedFinals.single().playedAt)
+    }
+
+    @Test
+    fun `a failed read shows one notice, then History recovers on the next good read`() = runTest {
+        var reads = 0
+        val flaky = object : io.github.valnrys.teambayes.data.GameRepository by games {
+            override val finalGames = kotlinx.coroutines.flow.flow {
+                reads++
+                if (reads <= 2) error("Read failed")
+                emitAll(games.finalGames)
+            }
+        }
+        val vm = HistoryViewModel(playerRepo, flaky, SavedStateHandle(), clock)
+        assertTrue(vm.ui.games.isEmpty())
+        assertEquals(R.string.history_notice_load_failed, vm.ui.notice?.message)
+        val first = vm.ui.notice!!.id
+        vm.noticeShown(first)
+
+        testScheduler.advanceTimeBy(1_100) // first retry fails again: no second notice
+        assertNull(vm.ui.notice)
+        testScheduler.advanceTimeBy(2_100) // second retry succeeds
+        assertEquals(listOf("new", "old"), vm.ui.games.map { it.id })
+        assertNull(vm.ui.notice)
     }
 }
