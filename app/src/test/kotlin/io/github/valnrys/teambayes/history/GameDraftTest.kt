@@ -5,7 +5,11 @@ import io.github.valnrys.teambayes.data.GameSource
 import io.github.valnrys.teambayes.data.PlayerGoals
 import io.github.valnrys.teambayes.data.Score
 import io.github.valnrys.teambayes.data.Selection
+import io.github.valnrys.teambayes.data.Snapshot
+import io.github.valnrys.teambayes.data.StoredPlayer
 import io.github.valnrys.teambayes.data.Team
+import io.github.valnrys.teambayes.data.backup.BackupCodec
+import io.github.valnrys.teambayes.data.backup.ExportResult
 import io.github.valnrys.teambayes.engine.Outcome
 import io.github.valnrys.teambayes.matchday.toPlayedAt
 import io.github.valnrys.teambayes.matchday.winnerFromScores
@@ -365,8 +369,15 @@ class GameDraftTest {
         // A backup file and Match day only ever give a game whose winner follows its score, or
         // no score and any winner. The reader refuses anything else, and the app's own export
         // reads its file back, so a contradiction saved here would stop the phone backing up.
+        //
+        // keptWinner can't come into play: toDraft sets it only when the stored winner differs
+        // from the stored score's, which no game here has, and every other change either keeps
+        // it as it is or clears it. So a scored draft's winner is worked out from its score.
         val people = listOf("ottoline", "bramwell", "zephyra", "perpetua", "kazimir")
+        val everyone = people.map { StoredPlayer(it, it.replaceFirstChar(Char::uppercase), active = true, startingMu = 25.0, createdAt = 1) }
+        val exportedAt = java.time.Instant.parse("2027-01-01T12:00:00Z")
         val tried = mutableSetOf<String>()
+        var saves = 0
         repeat(3000) { seed ->
             val random = kotlin.random.Random(seed)
             val split = random.nextInt(1, people.size)
@@ -401,12 +412,17 @@ class GameDraftTest {
                     else -> d
                 }
             }
+            // Only a draft with no problem can be saved (an empty side, or an untouched 0-0).
+            if (d.problem(today) != null) return@repeat
             val edit = d.toEdit(zone)
-            val stored = edit.score
-            if (stored != null) {
-                assertEquals("seed $seed: $d", winnerFromScores(stored.a, stored.b), edit.outcome)
-            }
+            // Saved, then backed up: export reads its own file back with the reader's rules,
+            // so this checks the very rule a restore would apply, not the app's own helper.
+            val saved = game.copy(playedAt = edit.playedAt, teamA = edit.teamA, teamB = edit.teamB, score = edit.score, outcome = edit.outcome)
+            val result = BackupCodec.export(Snapshot(everyone, listOf(saved)), exportedAt, zone, "TeamBayes test")
+            if (result !is ExportResult.Ready) throw AssertionError("seed $seed: $d saved as $saved, export says $result")
+            saves++
         }
+        assertTrue("saves $saves", saves > 1000)
         assertEquals(setOf("goal", "adjust", "typed", "winner", "added", "removed", "moved", "out", "in"), tried)
     }
 }
