@@ -926,10 +926,12 @@ class BackupViewModelTest {
     @Test fun stepped_aRestoreBlockedByACopyMadeElsewhere_saysUndoFirstOnlyBesideTheOffer() {
         val (vm, copy, io) = stepped()
         io.runChecking(vm, copy)
-        assertFalse(vm.state.value.copyKept)
-        // Another screen's ViewModel restores and keeps a copy, on the same lock.
-        val other = BackupViewModel(backup, games, copy, documents, { NOW }, { LONDON }, "TeamBayes test", io)
-        keptCopy(other, copy, io)
+        // A copy written by another SafetyCopy over the same folder, as a process before
+        // this one would have: nothing tells this page, so its offer still says none.
+        kotlinx.coroutines.test.runTest(dispatcher) {
+            SafetyCopy(safetyDir, dispatcher).apply { save(String(fileOf(another))) }
+        }
+        assertFalse("The page hasn't heard", vm.state.value.copyKept)
         documents.files["content://another"] = fileOf(another)
         vm.restoreFrom("content://another")
         io.runChecking(vm, copy)
@@ -937,14 +939,17 @@ class BackupViewModelTest {
         assertTrue(vm.state.value.copyKept)
     }
 
-    @Test fun stepped_aRestoreTappedBeforeThePagesCheckFinishes_waitsForIt() {
-        // A copy that differs from the phone is kept from an earlier restore.
+    @Test fun stepped_aRestoreTappedRightAfterThePagesCheck_seesACopyThatJustAppeared() {
+        val (vm, copy, io) = stepped()
+        // The page's own check runs and finishes, with no copy.
+        while (copy.lock.isLocked) assertTrue(io.step())
+        assertFalse(vm.state.value.copyKept)
+        // Then a copy appears on disk, unannounced.
         safetyDir.mkdirs()
         File(safetyDir, SafetyCopy.FILE_NAME).writeBytes(fileOf(another))
-        val (vm, copy, io) = stepped()
-        vm.pageOpened()
+        assertFalse(vm.state.value.copyKept)
         documents.files["content://picked"] = fileOf(inFile)
-        vm.restoreFrom("content://picked") // before any of the page's check has run
+        vm.restoreFrom("content://picked")
         io.runChecking(vm, copy)
         assertEquals(BackupOutcome.UndoFirst, vm.state.value.outcome)
         assertTrue(vm.state.value.copyKept)
