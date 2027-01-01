@@ -27,3 +27,10 @@ reference-tallies*.json
 before-restore.json
 /tools/webimport/out/
 !/tools/webimport/testdata/web-dump-invented.json
+
+# Signing keys and anything that holds their passwords. The release key must never be
+# committed: see docs/release.md.
+*.jks
+*.keystore
+*.p12
+keystore.properties

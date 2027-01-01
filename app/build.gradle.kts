@@ -12,6 +12,34 @@ plugins {
     alias(libs.plugins.androidx.room)
 }
 
+// ---------------------------------------------------------------------------------------
+// Version. The single source of truth is `versionName` (major.minor.patch, e.g. "0.1.0").
+// versionCode, which Google Play needs to go up with every upload, is derived from it as
+// major * 10000 + minor * 100 + patch, so it can't be forgotten or mistyped. To publish
+// another build, bump versionName; Play rejects an upload whose versionCode isn't higher.
+// Limits: minor and patch must stay below 100.
+// ---------------------------------------------------------------------------------------
+val appVersionName = "0.1.0"
+val appVersionCode = appVersionName.split(".").map { it.toInt() }.let { (major, minor, patch) ->
+    require(minor < 100 && patch < 100) { "versionName parts must stay below 100" }
+    major * 10_000 + minor * 100 + patch
+}
+
+// Names the outputs `teambayes-<version>-<variant>.apk/.aab` (e.g. teambayes-0.1.0-release.apk).
+base.archivesName.set("teambayes-$appVersionName")
+
+// ---------------------------------------------------------------------------------------
+// Release signing. The key never lives in the repo. It is read from Gradle properties,
+// normally in ~/.gradle/gradle.properties (outside the repo) or given with -P on the
+// command line; see docs/release.md. With no key, everything still configures, debug
+// builds and tests are unaffected, `assembleRelease` makes an unsigned APK (named
+// ...-release-unsigned.apk, handy for checking size), and `bundleRelease` stops with a
+// plain-English message, because an unsigned bundle can't be uploaded to Play.
+// ---------------------------------------------------------------------------------------
+val signingKeys = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+    .associateWith { providers.gradleProperty("teambayes.signing.$it").orNull }
+val hasSigningKey = signingKeys.values.all { !it.isNullOrBlank() }
+
 // Room writes each database version's schema as JSON here. The files are committed, and
 // the migration tests (src/androidTest) read them to open old versions of the database.
 room3 {
@@ -26,8 +54,8 @@ android {
         applicationId = "io.github.valnrys.teambayes"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
         // Runs instrumented tests with an in-memory database, never the real one: see
         // TeamBayesTestRunner in src/androidTest.
         testInstrumentationRunner = "io.github.valnrys.teambayes.TeamBayesTestRunner"
@@ -37,6 +65,29 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    signingConfigs {
+        if (hasSigningKey) {
+            create("release") {
+                storeFile = file(signingKeys.getValue("storeFile")!!)
+                storePassword = signingKeys.getValue("storePassword")
+                keyAlias = signingKeys.getValue("keyAlias")
+                keyPassword = signingKeys.getValue("keyPassword")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            // R8 shrinks and renames the code; resource shrinking drops unused resources.
+            // Rules for what R8 must keep are in proguard-rules.pro.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            isDebuggable = false
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (hasSigningKey) signingConfig = signingConfigs.getByName("release")
+        }
     }
 
     buildFeatures {
@@ -163,8 +214,9 @@ abstract class VerifyPermissions : DefaultTask() {
     }
 }
 
-// Insert the guard into each app variant's manifest pipeline (debug and release). The
-// androidTest APK has its own manifest, which this does not check.
+// Insert the guard into each app variant's manifest pipeline (debug and release), and into
+// the instrumented-test APK's manifest, which has its own pipeline. The guard transforms the
+// merged manifest, so it runs before anything that packages that manifest into an APK.
 androidComponents.onVariants { variant ->
     val variantName = variant.name.replaceFirstChar { it.uppercase() }
     val verify = tasks.register<VerifyPermissions>("verifyAllowedPermissions$variantName") {
@@ -176,4 +228,43 @@ androidComponents.onVariants { variant ->
         .use(verify)
         .wiredWithFiles(VerifyPermissions::inputManifest, VerifyPermissions::outputManifest)
         .toTransform(SingleArtifact.MERGED_MANIFEST)
+
+    variant.androidTest?.let { test ->
+        val verifyTest = tasks.register<VerifyPermissions>("verifyAllowedPermissions${variantName}AndroidTest") {
+            group = "verification"
+            description = "Fails if the ${variant.name} androidTest merged manifest has a permission not on its allowlist."
+            // The test libraries (Espresso, via the Compose UI test rule) ask for REORDER_TASKS so
+            // tests can bring their activity to the front. It exists only in the test APK, which
+            // is never shipped. Nothing else is allowed, and INTERNET certainly isn't.
+            allowed.set(listOf("android.permission.REORDER_TASKS"))
+        }
+        test.artifacts
+            .use(verifyTest)
+            .wiredWithFiles(VerifyPermissions::inputManifest, VerifyPermissions::outputManifest)
+            .toTransform(SingleArtifact.MERGED_MANIFEST)
+    }
 }
+
+// A release bundle can only go to Google Play if it is signed, so refuse to build an
+// unsigned one, and say how to fix it. (Unsigned release *APKs* are allowed, for size checks.)
+val requireReleaseSigningKey by tasks.registering {
+    group = "verification"
+    description = "Fails with instructions if the release signing key isn't configured."
+    val missing = signingKeys.filterValues { it.isNullOrBlank() }.keys.map { "teambayes.signing.$it" }
+    val keystore = signingKeys["storeFile"]
+    doLast {
+        if (missing.isNotEmpty()) {
+            throw GradleException(
+                "Can't build a signed release: these Gradle properties are not set: " +
+                    missing.joinToString() + ". Put all four (teambayes.signing.storeFile, " +
+                    "storePassword, keyAlias, keyPassword) in ~/.gradle/gradle.properties, " +
+                    "outside the repo. docs/release.md explains how to create the key."
+            )
+        }
+        if (!file(keystore!!).isFile) {
+            throw GradleException("The keystore named by teambayes.signing.storeFile does not exist: $keystore")
+        }
+    }
+}
+tasks.matching { it.name == "bundleRelease" || it.name == "packageReleaseBundle" }
+    .configureEach { dependsOn(requireReleaseSigningKey) }
