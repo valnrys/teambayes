@@ -836,6 +836,9 @@ class BackupViewModelTest {
         vm.askUndo()
         assertNull("Never offered as an undo", vm.state.value.undoQuestion)
         assertNull(vm.state.value.work)
+        documents.files["content://blocked"] = fileOf(another)
+        vm.restoreFrom("content://blocked")
+        assertEquals("Blocked, without a word about undoing", BackupOutcome.RemoveCopyFirst, vm.state.value.outcome)
     }
 
     @Test fun aFailedRestoresStuckCopy_staysRemoveOnly_afterTheAppIsClosed_andAGameIsFinished() = folderStuck {
@@ -1054,7 +1057,7 @@ class BackupViewModelTest {
         val st = vm.state.value
         // Whenever nobody holds the copy's lock, the offer is what's on disk.
         if (!copy.lock.isLocked) assertEquals("offer vs disk, $st", File(safetyDir, SafetyCopy.FILE_NAME).exists(), st.copyKept)
-        if (st.outcome == BackupOutcome.UndoFirst) assertTrue("\"undo first\" without the offer, $st", st.copyKept)
+        if (st.outcome == BackupOutcome.UndoFirst || st.outcome == BackupOutcome.RemoveCopyFirst) assertTrue("\"undo first\" without the offer, $st", st.copyKept)
         if (st.restoreQuestion != null || st.undoQuestion != null) assertNull("a question shows only when idle, $st", st.work)
     }
 

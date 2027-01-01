@@ -137,6 +137,9 @@ sealed interface BackupOutcome {
      * the only copy of what was here before it, so the organiser decides about that first.
      */
     data object UndoFirst : BackupOutcome
+
+    /** As [UndoFirst], for a kept copy that can only be removed, not put back. */
+    data object RemoveCopyFirst : BackupOutcome
 }
 
 /**
@@ -484,8 +487,8 @@ class BackupViewModel(
         if (document == null) return
         launchWork(BackupWork.READING, stoppable = true) {
             // Decided under the lock, whose status is on screen before the outcome is.
-            if (withCopy { copyKept() }) {
-                finish(BackupOutcome.UndoFirst)
+            withCopy { blockedBy() }?.let {
+                finish(it)
                 return@launchWork
             }
             val decoded = try {
@@ -546,7 +549,7 @@ class BackupViewModel(
                 try {
                     // Checked again here, not only when the button was drawn: an earlier
                     // restore's copy is the only copy of what was here before it.
-                    if (copyKept()) return@withCopy Step.Finish(BackupOutcome.UndoFirst)
+                    blockedBy()?.let { return@withCopy Step.Finish(it) }
                     if (pendingGameNow()) throw PendingGameBlocksRestoreException()
                     val current = backup.snapshot()
                     // The question said what would be replaced. If that's no longer true
@@ -797,7 +800,7 @@ class BackupViewModel(
         val stale = askedOnVisit != null && askedOnVisit != visit
         when (step) {
             Step.Nothing -> done()
-            is Step.Finish -> if (stale && step.outcome == BackupOutcome.UndoFirst) done() else finish(step.outcome)
+            is Step.Finish -> if (stale && step.outcome.blocksOnly) done() else finish(step.outcome)
             is Step.AskRestore -> if (stale) {
                 done()
             } else {
@@ -870,6 +873,19 @@ class BackupViewModel(
 
     /** True if a safety copy is kept (or if that can't be told). Call holding the lock. */
     private suspend fun copyKept(): Boolean = withContext(io) { safety.status().kept }
+
+    /** What to say if a kept copy blocks a restore, worded for its kind; `null` if none does. Call holding the lock. */
+    private suspend fun blockedBy(): BackupOutcome? {
+        val status = withContext(io) { safety.status() }
+        return when {
+            !status.kept -> null
+            status.kind == SafetyCopy.Kind.UNDO -> BackupOutcome.UndoFirst
+            else -> BackupOutcome.RemoveCopyFirst
+        }
+    }
+
+    /** An outcome that only says a kept copy is in the way (which the page says anyway). */
+    private val BackupOutcome.blocksOnly get() = this == BackupOutcome.UndoFirst || this == BackupOutcome.RemoveCopyFirst
 
     /** A read failure counts as "no": [BackupRepository.replaceAll] checks again anyway. */
     private suspend fun pendingGameNow(): Boolean = try {
