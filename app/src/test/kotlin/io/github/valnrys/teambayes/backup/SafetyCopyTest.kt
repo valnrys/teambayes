@@ -84,6 +84,31 @@ class SafetyCopyTest {
         assertTrue(copy().status().kept)
     }
 
+    @Test fun aNoteThatCantBeWritten_leavesNoHalfWrittenFileBehind() = runTest(dispatcher) {
+        copy().save("before")
+        copy().markUndo()
+        // Something in the note's place that a file can't be renamed over.
+        val note = File(temp.root, "backup-copy-note")
+        note.mkdirs()
+        File(note, "in the way").writeText("x")
+        try {
+            copy().markUndoing("fingerprint")
+            fail("expected the note to fail")
+        } catch (_: IOException) {
+        }
+        assertFalse(File(temp.root, "backup-copy-note.tmp").exists())
+    }
+
+    @Test fun delete_alsoRemovesALeftoverHalfWrittenNote() = runTest(dispatcher) {
+        copy().save("before")
+        copy().markUndo()
+        val tmp = File(temp.root, "backup-copy-note.tmp")
+        tmp.writeText("undo")
+        copy().delete()
+        assertFalse(tmp.exists())
+        assertFalse(File(temp.root, "backup-copy-note").exists())
+    }
+
     @Test fun aLeftoverTemporaryFile_fromACrash_isNotACopy_andIsWrittenOver() = runTest(dispatcher) {
         dir.mkdirs()
         File(dir, "before-restore.json.tmp").writeText("half a fi")

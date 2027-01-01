@@ -94,15 +94,20 @@ open class SafetyCopy(private val dir: File, private val io: CoroutineDispatcher
     /** The note saying the copy isn't (or may not be) an undo. Beside [dir], not in it. */
     private val note get() = File(dir.absoluteFile.parentFile, "${dir.name}$NOTE_SUFFIX")
 
+    private val noteTemp get() = File(note.path + ".tmp")
+
+    /** Writes the note whole or not at all; a half-written one is never left behind. */
     private fun writeNote(text: String) {
-        val tmp = File(note.path + ".tmp")
-        FileOutputStream(tmp).use { out ->
-            out.write(text.toByteArray(Charsets.UTF_8))
-            out.fd.sync()
-        }
-        if (!tmp.renameTo(note)) {
+        val tmp = noteTemp
+        try {
+            FileOutputStream(tmp).use { out ->
+                out.write(text.toByteArray(Charsets.UTF_8))
+                out.fd.sync()
+            }
+            if (!tmp.renameTo(note)) throw IOException("Couldn't write the safety copy's note")
+        } catch (e: Exception) {
             tmp.delete()
-            throw IOException("Couldn't write the safety copy's note")
+            throw e
         }
     }
 
@@ -250,6 +255,7 @@ open class SafetyCopy(private val dir: File, private val io: CoroutineDispatcher
             // With no copy a note means nothing; one that stays is harmless and is
             // rewritten by the next save.
             note.delete()
+            noteTemp.delete()
         } finally {
             _changes.update { it + 1 }
         }
