@@ -11,9 +11,16 @@
 #   - kotlinx-serialization ships its own rules too. The app uses only its JSON tree API
 #     (JsonElement, buildJsonObject, Json.parseToJsonElement) for backup files: no
 #     @Serializable classes, no compiler plugin, nothing looked up by name.
-# The app's own code uses no reflection. Its enums (Step, Selection, Outcome, the tabs...) are
-# stored as text and read back with valueOf; R8 keeps an enum's constant names and
-# valueOf, and this was checked on a shrunk build (resuming a saved match day, History edit).
+# The app's own code uses no reflection. Its enums reach storage in two ways, and neither
+# depends on R8 leaving names alone:
+#   - The database and backup files (Selection, GameSource, Team, Outcome) use explicit
+#     `when` tables in Mapping.kt / BackupValidator.kt, so the stored text doesn't follow
+#     the Kotlin names at all (CodeStringsTest pins every string).
+#   - Temporary saved screen state (Step, the tabs, AppScreen, the first-run step, a History
+#     edit's Outcome) is saved as `.name` text and read back with valueOf or by scanning
+#     `entries`. R8's default Android rules keep an enum's `values()` and `valueOf()`, and
+#     constant names are kept for them, so this works; it was checked on a shrunk build
+#     (resuming a saved match day, History edit). Saved state isn't read across versions.
 # Adding rules the build doesn't need would only make the APK bigger.
 # The release build was run on an emulator end to end with no rule added; see docs/decisions.md.
 

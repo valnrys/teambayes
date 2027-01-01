@@ -5,6 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import io.github.valnrys.teambayes.backup.BackupRoute
@@ -20,6 +21,21 @@ enum class AppScreen {
     /** Everything else: the tabs (Match day, Rankings, Players, History). See [AppShell]. */
     MAIN,
 }
+
+/**
+ * The saved text for the choice of screen: the constant's name, or "" while it is still
+ * undecided. Saved as text like every other saved value here, so the bundle never holds an
+ * enum object (whose class R8 may rename).
+ */
+internal fun AppScreen?.toSavedText(): String = this?.name ?: ""
+
+/** Reads [toSavedText] back; anything unknown gives `null`, which decides again from storage. */
+internal fun appScreenFromSavedText(text: String): AppScreen? = AppScreen.entries.firstOrNull { it.name == text }
+
+private val AppScreenSaver = Saver<AppScreen?, String>(
+    save = { it.toSavedText() },
+    restore = { appScreenFromSavedText(it) },
+)
 
 /**
  * The whole app: first run if no players are stored yet, then the tabs ([AppShell]),
@@ -43,7 +59,7 @@ enum class AppScreen {
  */
 @Composable
 fun TeamBayesApp(container: AppContainer) {
-    var screen by rememberSaveable { mutableStateOf<AppScreen?>(null) }
+    var screen by rememberSaveable(stateSaver = AppScreenSaver) { mutableStateOf<AppScreen?>(null) }
     // First run's "Restore from a backup" page is open.
     var restoring by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
