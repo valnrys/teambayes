@@ -93,13 +93,13 @@ Android. `FAIL_ON_PROJECT_REPOS` ([`settings.gradle.kts:10`](../../settings.grad
 own download sources. *Android idea here: see [learning.md](../learning.md#an-app-module-and-its-build-file).*
 
 Since Android Gradle Plugin (AGP) 9.0, Kotlin support is built into AGP, so the app
-applies only AGP and the Compose compiler ([`build.gradle.kts:6-19`](../../app/build.gradle.kts#L6-L19)). The Compose
-compiler ships with Kotlin, so its version is tied to Kotlin's
-([`libs.versions.toml:68-69`](../../gradle/libs.versions.toml#L68-L69)). Every version lives in [`libs.versions.toml`](../../gradle/libs.versions.toml). Compose's
-many libraries take their versions from one **BOM** ("bill of materials": a list of
-versions known to work together, [`libs.versions.toml:9`](../../gradle/libs.versions.toml#L9)). Espresso is pinned by hand
-because Compose's test library pulls in a version that crashes on newer Android
-([`libs.versions.toml:33-34`](../../gradle/libs.versions.toml#L33-L34)).
+applies AGP, the Compose compiler and, since milestone 3, KSP and Room's plugin
+([`build.gradle.kts:6-13`](../../app/build.gradle.kts#L6-L13)). The Compose compiler ships with Kotlin, so its version is
+tied to Kotlin's ([`libs.versions.toml:68-69`](../../gradle/libs.versions.toml#L68-L69)). Every version lives in
+[`libs.versions.toml`](../../gradle/libs.versions.toml). Compose's many libraries take their versions from one **BOM**
+("bill of materials": a list of versions known to work together,
+[`libs.versions.toml:9`](../../gradle/libs.versions.toml#L9)). Espresso is pinned by hand because Compose's test library
+pulls in a version that crashes on newer Android ([`libs.versions.toml:33-34`](../../gradle/libs.versions.toml#L33-L34)).
 
 [`build.gradle.kts:23-28`](../../app/build.gradle.kts#L23-L28) sets the SDK levels: `compileSdk` 37 (which Android APIs the
 code can see), `targetSdk` 37 (which Android behaviour rules the app signs up for) and
@@ -198,8 +198,10 @@ text.
 Material 3 has no slot for "amber warning" or "win green", so **`TeamBayesColors`**
 ([`Theme.kt:100-107`](../../app/src/main/kotlin/io/github/valnrys/teambayes/ui/theme/Theme.kt#L100-L107)) holds them: `amber` (the EDITED badge and the uneven warning),
 `green` and `red` (results), `teamNeutral` and `mutedFaint`. There's a dark set and a
-light set ([`Theme.kt:109-123`](../../app/src/main/kotlin/io/github/valnrys/teambayes/ui/theme/Theme.kt#L109-L123)). All of them are used now: `amber` for badges, warnings
-and draws, `green` and `red` for results on the done step, Rankings and History.
+light set ([`Theme.kt:109-123`](../../app/src/main/kotlin/io/github/valnrys/teambayes/ui/theme/Theme.kt#L109-L123)). Three are used now: `amber` for badges, warnings and
+draws; `green` and `red` for results on the done step and Rankings; and `red` again for
+destructive buttons (Delete, Remove, Discard). History uses no `green`. `teamNeutral`
+and `mutedFaint` appear nowhere outside `Theme.kt` yet.
 
 They reach the screen through a **CompositionLocal** called `LocalTeamBayesColors`
 ([`Theme.kt:125`](../../app/src/main/kotlin/io/github/valnrys/teambayes/ui/theme/Theme.kt#L125)), a value that any composable inside the theme can read without it
@@ -487,7 +489,7 @@ every step.
   by its id (see [walkthrough 4](04-players-history-rankings.md#noticekt-messages-that-show-once)). The `Scaffold` measures `safeDrawing` insets (status
   bar, navigation bar, camera cutout and keyboard), and the `when` picks the step
   ([`MatchDayScreen.kt:156-176`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L156-L176)). Until the stored players load, it draws nothing
-  ([`MatchDayScreen.kt:160-166`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L160-L166)), unless reading them keeps failing, when it shows the
+  ([`MatchDayScreen.kt:161-167`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L161-L167)), unless reading them keeps failing, when it shows the
   "Couldn't load match day. Trying again…" message instead. The "Where do they fit?"
   sheet and two dialogs, "Discard your edits?" and "Discard this unfinished match day?",
   sit on top when needed ([`MatchDayScreen.kt:178-193`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L178-L193)). *Android idea here: see
@@ -503,12 +505,14 @@ make teams.
 
 **`RosterStep`** ([`RosterStep.kt:61-133`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/RosterStep.kt#L61-L133)) puts everything except the buttons in one
 scrolling `LazyColumn` ([`RosterStep.kt:67-111`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/RosterStep.kt#L67-L111)), a list that only builds the rows on
-screen: the title and count, the search field, the player rows and, last, "+ New
-player", which sits under the list as in the original. Scrolling it all as one means
-even a short screen, such as landscape at a large font size, can reach every part. The
-footer ([`RosterStep.kt:113-131`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/RosterStep.kt#L113-L131)) holds only any problem and the two buttons, "Pick
-manually" and "Generate (n) →" (which reads "Generating…" while it runs), so they're
-always in reach except while the keyboard is open. Both buttons need two ticks.
+screen: the unfinished-match-day card when there is one (walkthrough 3), the title and
+count, a "Couldn't load the players. Trying again…" line while reading them keeps
+failing, the search field, the player rows and, last, "+ New player", which sits under
+the list as in the original. Scrolling it all as one means even a short screen, such as
+landscape at a large font size, can reach every part. The footer
+([`RosterStep.kt:113-131`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/RosterStep.kt#L113-L131)) holds only any problem and the two buttons, "Pick manually"
+and "Generate (n) →" (which reads "Generating…" while it runs), so they're always in
+reach except while the keyboard is open. Both buttons need two ticks.
 
 - **The search field** ([`RosterStep.kt:80-94`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/RosterStep.kt#L80-L94)) uses a real floating label rather than
   a placeholder, so it stays visible while you type and TalkBack reads it as the field's
@@ -590,7 +594,7 @@ says.
 
 ### `ConfirmStep.kt`: "Confirm teams"
 
-**What it's for:** a last look before the game would be saved. **`ConfirmStep`**
+**What it's for:** a last look before the game is saved. **`ConfirmStep`**
 ([`ConfirmStep.kt:54-83`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/ConfirmStep.kt#L54-L83)) pins Back and Confirm in its footer. If the teams differ by
 more than one, the button turns amber and reads "Teams uneven (6 v 4) — sure?"
 ([`ConfirmStep.kt:68-79`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/ConfirmStep.kt#L68-L79)). It's a nudge, not a lock: tapping it still confirms.
@@ -660,7 +664,9 @@ covers both.
 
 ### The resources
 
-[`strings.xml`](../../app/src/main/res/values/strings.xml) holds every word, following the original's wording. The TalkBack-only
+[`strings.xml`](../../app/src/main/res/values/strings.xml) holds match day's words, following the original's wording, plus the
+shared, first-run and tab-bar strings. Since milestone 4 the Rankings, Players and
+History screens each have their own `strings_<screen>.xml` beside it. The TalkBack-only
 names (chip names, "move to", "Lock … to …") are strings too, so they can be translated
 with everything else. The padlocks are strings so the emoji live in one place.
 
@@ -711,12 +717,12 @@ Run them with `./gradlew test` (laptop) and `./gradlew :app:connectedDebugAndroi
 (needs an emulator or a spare phone, never one holding real games; see walkthrough 3).
 *Android idea here: see [learning.md](../learning.md#jvm-tests-vs-instrumented-tests).*
 
-**`QualityTest.kt`** (engine, 7 tests): an even split scores exactly 1, including uneven
-team sizes ([`QualityTest.kt:13-41`](../../engine/src/test/kotlin/io/github/valnrys/teambayes/engine/QualityTest.kt#L13-L41)); quality equals an oracle built only from
-`predictDraw` ([`QualityTest.kt:21-34`](../../engine/src/test/kotlin/io/github/valnrys/teambayes/engine/QualityTest.kt#L21-L34)); worse splits score less
-([`QualityTest.kt:43-53`](../../engine/src/test/kotlin/io/github/valnrys/teambayes/engine/QualityTest.kt#L43-L53)); swapping teams changes nothing ([`QualityTest.kt:55-60`](../../engine/src/test/kotlin/io/github/valnrys/teambayes/engine/QualityTest.kt#L55-L60));
-every split of a 6-player roster ranks identically by `quality` and by `predictDraw`
-([`QualityTest.kt:62-76`](../../engine/src/test/kotlin/io/github/valnrys/teambayes/engine/QualityTest.kt#L62-L76)); empty teams are refused.
+**`QualityTest.kt`** (engine, 7 tests): an even split scores exactly 1
+([`QualityTest.kt:13-19`](../../engine/src/test/kotlin/io/github/valnrys/teambayes/engine/QualityTest.kt#L13-L19)), including uneven team sizes ([`QualityTest.kt:36-41`](../../engine/src/test/kotlin/io/github/valnrys/teambayes/engine/QualityTest.kt#L36-L41));
+quality equals an oracle built only from `predictDraw` ([`QualityTest.kt:21-34`](../../engine/src/test/kotlin/io/github/valnrys/teambayes/engine/QualityTest.kt#L21-L34)); worse
+splits score less ([`QualityTest.kt:43-53`](../../engine/src/test/kotlin/io/github/valnrys/teambayes/engine/QualityTest.kt#L43-L53)); swapping teams changes nothing
+([`QualityTest.kt:55-60`](../../engine/src/test/kotlin/io/github/valnrys/teambayes/engine/QualityTest.kt#L55-L60)); every split of a 6-player roster ranks identically by
+`quality` and by `predictDraw` ([`QualityTest.kt:62-76`](../../engine/src/test/kotlin/io/github/valnrys/teambayes/engine/QualityTest.kt#L62-L76)); empty teams are refused.
 
 **`TeamEditTest.kt`** (13 tests) pins down the pure rules ([`TeamEditTest.kt:14-143`](../../app/src/test/kotlin/io/github/valnrys/teambayes/matchday/TeamEditTest.kt#L14-L143)):
 swapping on a proposal, the manual cycle, that `move` never changes its input and
@@ -772,7 +778,7 @@ generate then move a chip to get EDITED and the meter
 ([`MatchDayScreenTest.kt:134-138`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreenTest.kt#L134-L138)); the discard dialog's Cancel and Discard
 ([`MatchDayScreenTest.kt:140-153`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreenTest.kt#L140-L153)); the manual board through to confirm
 ([`MatchDayScreenTest.kt:155-182`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreenTest.kt#L155-L182)); the amber uneven button still confirming
-([`MatchDayScreenTest.kt:184-199`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreenTest.kt#L184-L199)); and, since milestone 3, placing a new player and a
+([`MatchDayScreenTest.kt:184-198`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreenTest.kt#L184-L198)); and, since milestone 3, placing a new player and a
 whole match day through to the rating movement. It waits up to five seconds for results,
 because the balancer runs on a real thread the test rule doesn't track.
 
@@ -838,7 +844,7 @@ also suggests making teams by hand.
 Changing the teams on show is ignored until the new proposals land. The buttons and
 cards also grey out, so this is mostly belt and braces (section 6).
 
-**Why pass one `MatchDayActions` interface instead of lambdas?** Sixteen actions as
+**Why pass one `MatchDayActions` interface instead of lambdas?** Twenty-nine actions as
 separate lambdas would make every step's signature a wall of parameters. One interface
 keeps them short, and previews pass `NoActions`.
 

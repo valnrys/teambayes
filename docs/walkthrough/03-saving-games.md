@@ -193,7 +193,7 @@ editing when the schema changes.
 **The no-destructive-migration check.** Room has an escape hatch,
 `fallbackToDestructiveMigration`, which wipes the database when no migration exists. It
 would silently delete every game. **`NoDestructiveMigrationTest`**
-([`NoDestructiveMigrationTest.kt:13-24`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/NoDestructiveMigrationTest.kt#L13-L24)) is a plain laptop test that searches the app's
+([`NoDestructiveMigrationTest.kt:13-25`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/NoDestructiveMigrationTest.kt#L13-L25)) is a plain laptop test that searches the app's
 source for it and fails the build if it appears.
 
 ### Name normalisation
@@ -276,7 +276,7 @@ day, so the badge on the confirm step is exactly what's saved.
 
 **`RatingsRepository`** ([`Ratings.kt:30-112`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Ratings.kt#L30-L112)) works ratings out from the other two.
 
-- **`roster`** ([`Ratings.kt:56-59`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Ratings.kt#L56-L59)) is the one flow screens should watch. It combines
+- **`roster`** ([`Ratings.kt:56-57`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Ratings.kt#L56-L57)) is the one flow screens should watch. It combines
   players and final games and replays once per change, on a background thread
   (`flowOn`), giving every player with their current rating. Since milestone 4 it also
   skips a moment when the two answers disagree (a game naming a player who isn't there
@@ -286,8 +286,11 @@ day, so the badge on the confirm step is exactly what's saved.
   before and just after one game, for the done step. It reads them from the replay's
   history ([`Ratings.kt:170-184`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Ratings.kt#L170-L184)), so a game entered late but dated earlier still shows
   the right movement, unaffected by games played after it.
-- **`ratingsBefore`** ([`Ratings.kt:103-111`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Ratings.kt#L103-L111)) gives everyone's ratings just before a
+- **`ratingsBefore`** ([`Ratings.kt:103-106`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Ratings.kt#L103-L106)) gives everyone's ratings just before a
   game. Only tests use it so far.
+
+Milestone 4 added the standings table and a player's rating history, both by the same
+replay ([walkthrough 4](04-players-history-rankings.md#3-what-the-data-layer-gained)).
 
 The replay itself is in plain functions ([`Ratings.kt:114-184`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Ratings.kt#L114-L184)), kept apart from flows
 and threads so laptop tests can check them directly.
@@ -435,7 +438,7 @@ flow from roster to confirm is as in walkthrough 2; this section covers what's n
 balancer's dispatcher and a clock ([`MatchDayViewModel.kt:355-362`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L355-L362)). Its `init`
 ([`MatchDayViewModel.kt:404-464`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L404-L464)) starts four watchers:
 
-1. **The roster** ([`MatchDayViewModel.kt:411-432`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L411-L432)): `ratingsRepository.roster`,
+1. **The roster** ([`MatchDayViewModel.kt:413-432`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L413-L432)): `ratingsRepository.roster`,
    filtered to active players and sorted by name. Inactive players' names are kept
    aside, so a stored game that includes one still shows a name.
 2. **The pending game** ([`MatchDayViewModel.kt:433-442`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L433-L442)), with its date in the phone's
@@ -446,7 +449,7 @@ balancer's dispatcher and a clock ([`MatchDayViewModel.kt:355-362`](../../app/sr
 4. **The saved-state mirror** ([`MatchDayViewModel.kt:458-463`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L458-L463)), covered below.
 
 Until the players have loaded, `loading` is true and the screen draws nothing
-([`MatchDayScreen.kt:160-166`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L160-L166)), for a few milliseconds, unless reading them keeps
+([`MatchDayScreen.kt:161-167`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L161-L167)), for a few milliseconds, unless reading them keeps
 failing, when it says "Couldn't load match day. Trying again…" instead. A flash of an
 empty roster would be worse. Each new roster also re-works the meters, in case a rating
 moved ([`MatchDayViewModel.kt:494-508`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L494-L508)).
@@ -645,9 +648,9 @@ a real user's data.
 
 **`InMemoryRepositories.kt`** holds fake repositories that keep everything in memory and
 follow the real rules match day relies on: unique names, one pending game
-([`InMemoryRepositories.kt:29-32`](../../app/src/test/kotlin/io/github/valnrys/teambayes/fakes/InMemoryRepositories.kt#L29-L32)). They also record what they were asked to do, and
+([`InMemoryRepositories.kt:33-35`](../../app/src/test/kotlin/io/github/valnrys/teambayes/fakes/InMemoryRepositories.kt#L33-L35)). They also record what they were asked to do, and
 they have **gates**: `CompletableDeferred` values that make a write wait until the test
-opens them ([`InMemoryRepositories.kt:145-164`](../../app/src/test/kotlin/io/github/valnrys/teambayes/fakes/InMemoryRepositories.kt#L145-L164)), plus switches that make a write fail.
+opens them ([`InMemoryRepositories.kt:148-192`](../../app/src/test/kotlin/io/github/valnrys/teambayes/fakes/InMemoryRepositories.kt#L148-L192)), plus switches that make a write fail.
 That lets a test act *while* a save is still running, which is exactly where race bugs
 live. Some of the race tests:
 
@@ -681,7 +684,7 @@ which exists only while the tests run. **`resetContainer`**
 ([`TeamBayesTestRunner.kt:46-49`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/TeamBayesTestRunner.kt#L46-L49)) swaps in a fresh, empty one, so tests that launch the
 real activity start clean. The other tests never go through the app's container: the
 match-day screen tests build their own with **`inMemoryContainer`**
-([`TestContainers.kt:13-18`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/TestContainers.kt#L13-L18)), `FirstRunScreenTest` uses a fake repository, the
+([`TestContainers.kt:13-19`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/TestContainers.kt#L13-L19)), `FirstRunScreenTest` uses a fake repository, the
 repository tests use `DatabaseTest` (below), and `MigrationTest` works on a throwaway
 file of its own, `migration-test.db`, deleted before each test. The runner's KDoc lists
 how each kind of test gets its data ([`TeamBayesTestRunner.kt:14-21`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/TeamBayesTestRunner.kt#L14-L21)). The production

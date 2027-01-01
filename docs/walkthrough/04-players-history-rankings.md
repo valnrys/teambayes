@@ -369,7 +369,7 @@ Tapping a card calls `onOpenPlayer`, which the shell turns into
 ### `PlayersViewModel`
 
 **`PlayersViewModel`** ([`PlayersViewModel.kt:181-537`](../../app/src/main/kotlin/io/github/valnrys/teambayes/players/PlayersViewModel.kt#L181-L537)) runs the tab. It combines four
-flows into one state ([`PlayersViewModel.kt:204-222`](../../app/src/main/kotlin/io/github/valnrys/teambayes/players/PlayersViewModel.kt#L204-L222)): the players, who is in any game,
+flows into one state ([`PlayersViewModel.kt:204-220`](../../app/src/main/kotlin/io/github/valnrys/teambayes/players/PlayersViewModel.kt#L204-L220)): the players, who is in any game,
 the roster with current ratings (for "Where do they fit?"), and the **open player's
 record**. That last one comes from `flatMapLatest` ([`PlayersViewModel.kt:195-203`](../../app/src/main/kotlin/io/github/valnrys/teambayes/players/PlayersViewModel.kt#L195-L203)):
 whenever the open player changes, the old watch is dropped and a new one starts for the
@@ -405,14 +405,14 @@ Tests: [`PlayersViewModelTest.kt:119`](../../app/src/test/kotlin/io/github/valnr
 [`PlayersScreenTest.kt:177`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/players/PlayersScreenTest.kt#L177), [`PlayersScreenTest.kt:189`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/players/PlayersScreenTest.kt#L189).
 
 **The keyboard.** Four things keep it from getting in the way: the first is in the
-manifest, the other three in **`PlayerList`** ([`PlayerList.kt:90-108`](../../app/src/main/kotlin/io/github/valnrys/teambayes/players/PlayerList.kt#L90-L108)):
+manifest, the other three in **`PlayerList.kt`**:
 
 - **`adjustResize`** in the manifest ([`AndroidManifest.xml:38`](../../app/src/main/AndroidManifest.xml#L38)): the keyboard shrinks
   the space the screens lay out in, which Compose reads as an inset. Without it Android
   slid the whole window up, pushing the list under the status bar and hiding the buttons
   below a field.
-- **The list takes its inset padding outside the list**, at the bottom too (Players and
-  History both), so the keyboard shrinks the list itself.
+- **The list takes its inset padding outside the list** ([`PlayerList.kt:109-118`](../../app/src/main/kotlin/io/github/valnrys/teambayes/players/PlayerList.kt#L109-L118)), at
+  the bottom too (Players and History both), so the keyboard shrinks the list itself.
 - **Focus comes only from a tap.** The pencil and "+ New player" ask for focus once
   (`RowFocus`, [`PlayerList.kt:444`](../../app/src/main/kotlin/io/github/valnrys/teambayes/players/PlayerList.kt#L444)); a field that focused itself on appearing popped
   the keyboard on every return to the tab. The request is plain state, not saved, so
@@ -454,7 +454,7 @@ players at the default; here a starting skill matters.
 
 **`PlayersRoute`** ([`PlayersRoute.kt:49-112`](../../app/src/main/kotlin/io/github/valnrys/teambayes/players/PlayersRoute.kt#L49-L112)) is the only function that knows the
 ViewModel; **`PlayersScreen`** ([`PlayersRoute.kt:123-156`](../../app/src/main/kotlin/io/github/valnrys/teambayes/players/PlayersRoute.kt#L123-L156)) draws plain values. Three
-`LaunchedEffect`s ([`PlayersRoute.kt:65-91`](../../app/src/main/kotlin/io/github/valnrys/teambayes/players/PlayersRoute.kt#L65-L91)) answer the shell:
+`LaunchedEffect`s ([`PlayersRoute.kt:65-90`](../../app/src/main/kotlin/io/github/valnrys/teambayes/players/PlayersRoute.kt#L65-L90)) answer the shell:
 
 - a **request** to open a player (from Rankings or History): open their page, then tell
   the shell it's handled so it isn't acted on twice. The route also remembers the
@@ -526,7 +526,7 @@ line-ups with "⚽ 2" beside anyone who scored. Tapping a name opens that player
 
 **Narrow phones.** The two line-ups sit side by side only if the card is at least 260 dp
 wide after allowing for the font scale (the width is divided by the font scale);
-otherwise they stack ([`HistoryRoute.kt:321-329`](../../app/src/main/kotlin/io/github/valnrys/teambayes/history/HistoryRoute.kt#L321-L329)).
+otherwise they stack ([`HistoryRoute.kt:321-334`](../../app/src/main/kotlin/io/github/valnrys/teambayes/history/HistoryRoute.kt#L321-L334)).
 
 ### `GameDraft`: the edit, as plain data
 
@@ -593,7 +593,7 @@ players into the list ([`HistoryViewModel.kt:139`](../../app/src/main/kotlin/io/
 - **A player deleted while you're adding them.** Someone added to an edit may have been
   deleted on the Players tab since (it's allowed while they have no games). Saving them
   would fail every time, so they are dropped from the draft with a notice
-  ([`HistoryViewModel.kt:162-169`](../../app/src/main/kotlin/io/github/valnrys/teambayes/history/HistoryViewModel.kt#L162-L169)). Test: [`HistoryViewModelTest.kt:458`](../../app/src/test/kotlin/io/github/valnrys/teambayes/history/HistoryViewModelTest.kt#L458).
+  ([`HistoryViewModel.kt:162-168`](../../app/src/main/kotlin/io/github/valnrys/teambayes/history/HistoryViewModel.kt#L162-L168)). Test: [`HistoryViewModelTest.kt:458`](../../app/src/test/kotlin/io/github/valnrys/teambayes/history/HistoryViewModelTest.kt#L458).
 - **Save** ([`HistoryViewModel.kt:330-362`](../../app/src/main/kotlin/io/github/valnrys/teambayes/history/HistoryViewModel.kt#L330-L362)) does nothing while there's a problem,
   nothing has changed, or a write is running. `busy` ([`HistoryViewModel.kt:74-89`](../../app/src/main/kotlin/io/github/valnrys/teambayes/history/HistoryViewModel.kt#L74-L89))
   makes every other action wait, so a double tap can't save twice. "Today" is asked for
@@ -715,7 +715,7 @@ The last full count, from the `@Test` annotations in the files, is **346 app tes
 the laptop** (167 before this milestone; 20 of the 179 new ones are in the match-day
 tests), **87 engine tests** (unchanged) and **84 on a phone or emulator** (38 before).
 
-- **`AppNavigationTest`** ([`AppNavigationTest.kt:21-125`](../../app/src/test/kotlin/io/github/valnrys/teambayes/AppNavigationTest.kt#L21-L125), 12 tests) pins the tab
+- **`AppNavigationTest`** ([`AppNavigationTest.kt:21-136`](../../app/src/test/kotlin/io/github/valnrys/teambayes/AppNavigationTest.kt#L21-L136), 12 tests) pins the tab
   rules: back from any tab but Match day goes to Match day
   ([`AppNavigationTest.kt:21`](../../app/src/test/kotlin/io/github/valnrys/teambayes/AppNavigationTest.kt#L21)); a player opened from Rankings returns to Rankings
   ([`AppNavigationTest.kt:32`](../../app/src/test/kotlin/io/github/valnrys/teambayes/AppNavigationTest.kt#L32)); choosing a tab by hand forgets the way back; tapping
@@ -723,7 +723,7 @@ tests), **87 engine tests** (unchanged) and **84 on a phone or emulator** (38 be
   a list request never acted on is dropped by a tab tap ([`AppNavigationTest.kt:82`](../../app/src/test/kotlin/io/github/valnrys/teambayes/AppNavigationTest.kt#L82),
   [`AppNavigationTest.kt:92`](../../app/src/test/kotlin/io/github/valnrys/teambayes/AppNavigationTest.kt#L92)); and everything survives a save and restore
   ([`AppNavigationTest.kt:125`](../../app/src/test/kotlin/io/github/valnrys/teambayes/AppNavigationTest.kt#L125)).
-- **`StandingsTest`** ([`StandingsTest.kt:48-117`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/StandingsTest.kt#L48-L117), 11 tests): form is in replay order
+- **`StandingsTest`** ([`StandingsTest.kt:48-125`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/StandingsTest.kt#L48-L125), 11 tests): form is in replay order
   whatever order games arrive in, and keeps five; same-day games order by entry time
   ([`StandingsTest.kt:66`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/StandingsTest.kt#L66)); provisional until three games ([`StandingsTest.kt:73`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/StandingsTest.kt#L73));
   the last history point equals the current rating ([`StandingsTest.kt:117`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/StandingsTest.kt#L117)).
@@ -741,10 +741,11 @@ tests), **87 engine tests** (unchanged) and **84 on a phone or emulator** (38 be
   ([`PlayersViewModelTest.kt:383`](../../app/src/test/kotlin/io/github/valnrys/teambayes/players/PlayersViewModelTest.kt#L383)), the same notice twice being two notices
   ([`PlayersViewModelTest.kt:312`](../../app/src/test/kotlin/io/github/valnrys/teambayes/players/PlayersViewModelTest.kt#L312)).
 - **Fakes with gates**, as in [walkthrough 3](03-saving-games.md#on-the-laptop-fakes-with-gates). The in-memory repositories
-  ([`InMemoryRepositories.kt:52-140`](../../app/src/test/kotlin/io/github/valnrys/teambayes/fakes/InMemoryRepositories.kt#L52-L140)) gained the new writes, and a fake players list
-  can be tied to a fake game list so that "in a game" and the delete guard follow each
-  other. The game fake can be told which players exist
-  ([`InMemoryRepositories.kt:182`](../../app/src/test/kotlin/io/github/valnrys/teambayes/fakes/InMemoryRepositories.kt#L182)), and both have write gates to hold a save half-way.
+  ([`InMemoryRepositories.kt:52-132`](../../app/src/test/kotlin/io/github/valnrys/teambayes/fakes/InMemoryRepositories.kt#L52-L132), [`InMemoryRepositories.kt:294-326`](../../app/src/test/kotlin/io/github/valnrys/teambayes/fakes/InMemoryRepositories.kt#L294-L326)) gained the
+  new writes, and a fake players list can be tied to a fake game list so that "in a
+  game" and the delete guard follow each other. The game fake can be told which players
+  exist ([`InMemoryRepositories.kt:182`](../../app/src/test/kotlin/io/github/valnrys/teambayes/fakes/InMemoryRepositories.kt#L182)), and both have write gates to hold a save
+  half-way.
 
 ### On a phone or emulator
 
@@ -755,15 +756,15 @@ tests), **87 engine tests** (unchanged) and **84 on a phone or emulator** (38 be
   [`GameRepositoryTest.kt:281`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/data/GameRepositoryTest.kt#L281)), standings that follow edits and deletes
   ([`RatingsRepositoryTest.kt:91`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/data/RatingsRepositoryTest.kt#L91)) and a history that ends at the current rating
   ([`RatingsRepositoryTest.kt:112`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/data/RatingsRepositoryTest.kt#L112)).
-- **`AppShellTest`** ([`AppShellTest.kt:59-133`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/AppShellTest.kt#L59-L133), 6 tests) taps through the real bar:
+- **`AppShellTest`** ([`AppShellTest.kt:59-142`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/AppShellTest.kt#L59-L142), 6 tests) taps through the real bar:
   ticks on Match day survive a trip to another tab ([`AppShellTest.kt:59`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/AppShellTest.kt#L59)); back goes
   to Match day ([`AppShellTest.kt:76`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/AppShellTest.kt#L76)); a player opened from Rankings returns by the
   gesture and by the button ([`AppShellTest.kt:110`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/AppShellTest.kt#L110), [`AppShellTest.kt:117`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/AppShellTest.kt#L117)); tapping
   Players again shows the list ([`AppShellTest.kt:124`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/AppShellTest.kt#L124)); the chosen tab survives a save
   and restore ([`AppShellTest.kt:133`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/AppShellTest.kt#L133)).
-- **Screen tests:** Players (15; [`PlayersScreenTest.kt:104-253`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/players/PlayersScreenTest.kt#L104-L253)), Rankings (3;
+- **Screen tests:** Players (15; [`PlayersScreenTest.kt:104-258`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/players/PlayersScreenTest.kt#L104-L258)), Rankings (3;
   [`RankingsScreenTest.kt:67`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/rankings/RankingsScreenTest.kt#L67), [`RankingsScreenTest.kt:86`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/rankings/RankingsScreenTest.kt#L86)) and History (4;
-  [`HistoryScreenTest.kt:92-122`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/history/HistoryScreenTest.kt#L92-L122), including editing a goal, Back asking before
+  [`HistoryScreenTest.kt:92-134`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/history/HistoryScreenTest.kt#L92-L134), including editing a goal, Back asking before
   discarding, and a delete that asks first).
 
 ### The emulator, not your phone
