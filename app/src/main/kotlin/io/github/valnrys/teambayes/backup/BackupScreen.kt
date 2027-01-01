@@ -23,6 +23,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -107,20 +108,23 @@ fun BackupRoute(
     val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         viewModel.restoreFrom(uri?.toString())
     }
+    state.savePickerName?.let { name ->
+        LaunchedEffect(name) {
+            viewModel.savePickerOpened()
+            try {
+                saveLauncher.launch(name)
+            } catch (_: ActivityNotFoundException) {
+                viewModel.pickerUnavailable()
+            }
+        }
+    }
     BackupScreen(
         state = state,
         actions = viewModel,
         firstRun = firstRun,
         onBack = close,
-        onBackUp = {
-            if (viewModel.beginPick()) {
-                try {
-                    saveLauncher.launch(viewModel.suggestedFileName())
-                } catch (_: ActivityNotFoundException) {
-                    viewModel.pickerUnavailable()
-                }
-            }
-        },
+        // Checks the backup first; the picker opens below once it's ready.
+        onBackUp = viewModel::prepareBackUp,
         onRestore = {
             if (viewModel.beginPick()) {
                 try {

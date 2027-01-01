@@ -44,8 +44,9 @@
     <!-- Outcomes. %1$s is a number of players ("12 players"), %2$s a number of games. -->
     <string name="backup_saved">Saved %1$s and %2$s.</string>
     <!-- %1$s is why, as the restore refusal says it: "Game 13 (14 May 2026) is dated after this backup was saved." -->
-    <string name="backup_cant_back_up">Couldn\'t back up: a restore would refuse the file. %1$s Nothing was saved, and nothing on this phone was changed.</string>
+    <string name="backup_cant_back_up">Couldn\'t back up: a restore would refuse the file. %1$s No file was made, and nothing on this phone was changed.</string>
     <string name="backup_save_failed">Couldn\'t save the backup file. Nothing on this phone was changed. Try again, or choose another place to save it.</string>
+    <string name="backup_save_failed_file_left">Couldn\'t save the backup file, and the file you chose may hold part of one. Delete it, then try again. Nothing on this phone was changed.</string>
     <string name="backup_read_failed">Couldn\'t open that file. Nothing on this phone was changed.</string>
     <string name="backup_no_file_picker">This phone has no file picker to open, so backups can\'t be saved or restored here.</string>
     <string name="backup_restored">Restored %1$s and %2$s.</string>

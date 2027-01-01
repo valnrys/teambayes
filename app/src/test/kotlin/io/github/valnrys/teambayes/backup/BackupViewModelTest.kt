@@ -12,6 +12,7 @@ import io.github.valnrys.teambayes.data.StoredPlayer
 import io.github.valnrys.teambayes.data.backup.BackupCodec
 import io.github.valnrys.teambayes.data.backup.BackupProblem
 import io.github.valnrys.teambayes.data.backup.DecodeResult
+import io.github.valnrys.teambayes.data.backup.ExportResult
 import io.github.valnrys.teambayes.data.backup.GameReason
 import io.github.valnrys.teambayes.engine.Outcome
 import io.github.valnrys.teambayes.fakes.InMemoryBackupRepository
@@ -29,6 +30,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -85,11 +87,20 @@ private class FakeDocuments : BackupDocuments {
     var failRead: Exception? = null
     var tooBig = false
     var writes = 0
+    var failDelete = false
+    val deleted = mutableListOf<String>()
 
     override fun write(document: String, bytes: ByteArray) {
         writes++
         failWrite?.let { throw it }
         files[document] = bytes
+    }
+
+    override fun delete(document: String): Boolean {
+        if (failDelete) throw IOException("can't delete")
+        deleted += document
+        files.remove(document)
+        return true
     }
 
     override fun read(document: String): ByteArray? {
@@ -150,6 +161,62 @@ class BackupViewModelTest {
 
     // --- Back up ---
 
+    @Test fun backUp_checksFirst_thenOpensThePicker_andWritesTheSameBytes() {
+        val vm = viewModel()
+        vm.prepareBackUp()
+        assertEquals("teambayes-backup-2027-01-01.json", vm.state.value.savePickerName)
+        assertNull(vm.state.value.work)
+        vm.savePickerOpened()
+        assertNull(vm.state.value.savePickerName)
+        val expected = BackupCodec.export(phoneNow(), NOW, LONDON, "TeamBayes test") as ExportResult.Ready
+
+        // Whatever changes while the picker is open, the checked bytes are what's written.
+        backup.failSnapshot = true
+        vm.backUpTo("content://out")
+        assertEquals(BackupOutcome.Saved(players = 2, games = 1), vm.state.value.outcome)
+        assertArrayEquals(expected.bytes, documents.files.getValue("content://out"))
+    }
+
+    @Test fun backUp_aRefusal_isFoundBeforeThePickerOpens_soNoFileIsMade() {
+        // A game saved, then the phone's clock put back by more than a day.
+        val game = onPhone.games.single()
+        phoneHolds(onPhone.copy(games = listOf(game.copy(createdAt = NOW.toEpochMilli() + 3 * 24 * 60 * 60 * 1000L))))
+        val vm = viewModel()
+        vm.prepareBackUp()
+        assertNull("The picker never opens", vm.state.value.savePickerName)
+        val outcome = vm.state.value.outcome
+        assertTrue("$outcome", outcome is BackupOutcome.CantBackUp)
+        assertEquals(GameReason.FUTURE_DATE, ((outcome as BackupOutcome.CantBackUp).problem as BackupProblem.BadGame).reason)
+        assertEquals(0, documents.writes)
+        // Tapping again is allowed (nothing is left "picking").
+        vm.prepareBackUp()
+        assertTrue(vm.state.value.outcome is BackupOutcome.CantBackUp)
+    }
+
+    @Test fun backUp_aFailedWrite_deletesThePickedFile_orSaysPartOfOneMayBeLeft() {
+        documents.failWrite = IOException("disk full")
+        var vm = viewModel()
+        vm.prepareBackUp()
+        vm.backUpTo("content://out")
+        assertEquals(BackupOutcome.SaveFailed, vm.state.value.outcome)
+        assertEquals(listOf("content://out"), documents.deleted)
+
+        documents.failDelete = true
+        vm = viewModel()
+        vm.prepareBackUp()
+        vm.backUpTo("content://out")
+        assertEquals(BackupOutcome.SaveFailedFileLeft, vm.state.value.outcome)
+        assertTrue(BackupOutcome.SaveFailedFileLeft.isProblem)
+    }
+
+    @Test fun backUp_aFailedReadWhilePreparing_saysSo_andOpensNoPicker() {
+        backup.failSnapshot = true
+        val vm = viewModel()
+        vm.prepareBackUp()
+        assertEquals(BackupOutcome.SaveFailed, vm.state.value.outcome)
+        assertNull(vm.state.value.savePickerName)
+    }
+
     @Test fun backUp_writesEveryPlayerAndGame_andSaysHowMany() {
         val vm = viewModel()
         assertTrue(vm.beginPick())
@@ -177,7 +244,8 @@ class BackupViewModelTest {
         }
     }
 
-    @Test fun backUp_dataThatWouldNotRestore_isRefusedWithTheReason_andWritesNothing() {
+    /** The picker answered after Android closed the app, so the checked bytes are gone. */
+    @Test fun backUp_afterTheAppWasClosed_checksAgain_andDeletesThePickedFileIfRefused() {
         // A game saved, then the phone's clock put back by more than a day.
         val game = onPhone.games.single()
         phoneHolds(onPhone.copy(games = listOf(game.copy(createdAt = NOW.toEpochMilli() + 3 * 24 * 60 * 60 * 1000L))))
@@ -188,6 +256,7 @@ class BackupViewModelTest {
         assertEquals(GameReason.FUTURE_DATE, ((outcome as BackupOutcome.CantBackUp).problem as BackupProblem.BadGame).reason)
         assertTrue(outcome.isProblem)
         assertEquals(0, documents.writes)
+        assertEquals(listOf("content://out"), documents.deleted)
         assertNull(vm.state.value.work)
     }
 

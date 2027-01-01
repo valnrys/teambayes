@@ -55,12 +55,18 @@ sealed interface BackupOutcome {
     /** A backup file was written. */
     data class Saved(val players: Int, val games: Int) : BackupOutcome
 
-    /** Writing the backup file failed. Nothing on the phone changes when saving, whatever happens. */
+    /**
+     * Writing the backup file failed. Nothing on the phone changes when saving, whatever
+     * happens. The half-written file was deleted, or nothing had been written.
+     */
     data object SaveFailed : BackupOutcome
 
+    /** As [SaveFailed], but the file couldn't be deleted afterwards, so part of a backup may be left in it. */
+    data object SaveFailedFileLeft : BackupOutcome
+
     /**
-     * The phone's data would make a file that can't be restored, for this reason, so
-     * nothing was written (the file the picker made is left empty).
+     * The phone's data would make a file that can't be restored, for this reason. This is
+     * found before the file picker opens, so no file is made.
      */
     data class CantBackUp(val problem: BackupProblem) : BackupOutcome
 
@@ -118,6 +124,9 @@ data class UndoQuestion(val players: Int, val games: Int, val savedAt: Instant?)
  * @property undoSince when the safety copy was kept, while there is one: the page offers
  *   "Undo restore". `null` when there's nothing to undo.
  * @property pendingGame true while a game is unfinished on Match day, which blocks restore.
+ * @property savePickerName set when a checked backup is ready to save: the page opens the
+ *   "save a file" picker with this suggested name, then calls
+ *   [BackupViewModel.savePickerOpened]. `null` the rest of the time.
  */
 data class BackupUiState(
     val work: BackupWork? = null,
@@ -127,6 +136,7 @@ data class BackupUiState(
     val outcome: BackupOutcome? = null,
     val undoSince: Instant? = null,
     val pendingGame: Boolean = false,
+    val savePickerName: String? = null,
 ) {
     /** True while something is running. */
     val busy: Boolean get() = work != null
@@ -214,6 +224,9 @@ class BackupViewModel(
     /** True from a Back up or Restore tap until the page shows again. */
     private var picking = false
 
+    /** The checked backup waiting for the save picker's answer, made by [prepareBackUp]. */
+    private var prepared: ExportResult.Ready? = null
+
     init {
         viewModelScope.launch { refreshUndo() }
         viewModelScope.launch {
@@ -240,31 +253,91 @@ class BackupViewModel(
 
     override fun pickerUnavailable() {
         picking = false
+        prepared = null
         if (!_state.value.busy) finish(BackupOutcome.NoFilePicker)
     }
 
+    /**
+     * "Back up to a file" was tapped. Makes the backup and reads it back first; only if a
+     * restore would accept it does the page open the save picker (through
+     * [BackupUiState.savePickerName]), so a refusal never leaves a file behind. The bytes
+     * checked here are the bytes [backUpTo] writes.
+     */
+    fun prepareBackUp() {
+        if (picking || !start(BackupWork.SAVING)) return
+        prepared = null
+        viewModelScope.launch {
+            val file = try {
+                val snapshot = backup.snapshot()
+                withContext(io) { BackupCodec.export(snapshot, clock(), zone(), exportedBy) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                finish(BackupOutcome.SaveFailed)
+                return@launch
+            }
+            when (file) {
+                is ExportResult.Refused -> finish(BackupOutcome.CantBackUp(file.problem))
+                is ExportResult.Ready -> {
+                    prepared = file
+                    picking = true
+                    _state.update { it.copy(work = null, savePickerName = suggestedFileName()) }
+                }
+            }
+        }
+    }
+
+    /** The page has opened the save picker asked for by [BackupUiState.savePickerName]. */
+    fun savePickerOpened() = _state.update { it.copy(savePickerName = null) }
+
+    /**
+     * The save picker answered. Writes the backup [prepareBackUp] checked; if Android closed
+     * the app while the picker was open, that's gone, so it's made and checked again here
+     * (and the picked file deleted if it's refused).
+     *
+     * If writing fails, the picked file (empty, or holding part of a backup) is deleted; if
+     * even that fails, the message says part of a backup may be left in it.
+     */
     override fun backUpTo(document: String?) {
         picking = false
+        val ready = prepared
+        prepared = null
         if (document == null || !start(BackupWork.SAVING)) return
         viewModelScope.launch {
             val outcome = try {
-                val snapshot = backup.snapshot()
+                val file = ready ?: withContext(io) { BackupCodec.export(backup.snapshot(), clock(), zone(), exportedBy) }
                 withContext(io) {
-                    when (val file = BackupCodec.export(snapshot, clock(), zone(), exportedBy)) {
-                        is ExportResult.Ready -> {
+                    when (file) {
+                        is ExportResult.Ready -> try {
                             documents.write(document, file.bytes)
                             BackupOutcome.Saved(file.summary.players, file.summary.games)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            if (deleteQuietly(document)) BackupOutcome.SaveFailed else BackupOutcome.SaveFailedFileLeft
                         }
-                        is ExportResult.Refused -> BackupOutcome.CantBackUp(file.problem)
+                        is ExportResult.Refused -> {
+                            deleteQuietly(document)
+                            BackupOutcome.CantBackUp(file.problem)
+                        }
                     }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
+                // The phone's data couldn't be read: nothing was written, so drop the empty file.
+                withContext(io) { deleteQuietly(document) }
                 BackupOutcome.SaveFailed
             }
             _state.update { it.copy(work = null, outcome = outcome) }
         }
+    }
+
+    /** Deletes [document], returning whether it's gone. Never throws. */
+    private fun deleteQuietly(document: String): Boolean = try {
+        documents.delete(document)
+    } catch (_: Exception) {
+        false
     }
 
     override fun restoreFrom(document: String?) {

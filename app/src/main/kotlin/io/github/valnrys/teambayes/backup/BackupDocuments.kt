@@ -1,8 +1,10 @@
 package io.github.valnrys.teambayes.backup
 
 import android.content.ContentResolver
+import android.provider.DocumentsContract
 import androidx.core.net.toUri
 import io.github.valnrys.teambayes.data.backup.readLimited
+import java.io.File
 import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.io.IOException
@@ -31,6 +33,13 @@ interface BackupDocuments {
      *   file can't be read.
      */
     fun read(document: String): ByteArray?
+
+    /**
+     * Deletes [document], after a write to it failed. Returns true if it's gone.
+     *
+     * @throws Exception of any kind if it can't be deleted; callers treat that as false.
+     */
+    fun delete(document: String): Boolean
 }
 
 /**
@@ -63,6 +72,13 @@ class ContentResolverDocuments(private val resolver: ContentResolver) : BackupDo
                 }
             }
         }
+    }
+
+    override fun delete(document: String): Boolean {
+        val uri = document.toUri()
+        // A file:// address (the instrumented tests) isn't a document the picker made.
+        if (uri.scheme == ContentResolver.SCHEME_FILE) return uri.path?.let { File(it).delete() } ?: false
+        return DocumentsContract.deleteDocument(resolver, uri)
     }
 
     override fun read(document: String): ByteArray? {
