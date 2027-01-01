@@ -1231,7 +1231,7 @@ internal fun Selection.toCode(): String = when (this) {
 ```
 The strings are exactly the ones already stored, so no migration was needed. `CodeStringsTest` pins the text of every code (selection, source, team, winner in the
 database and in the backup file, and the two game statuses) and reads back the ones whose
-reader isn't private (selection, source, winner), and says what a failure means: fix the code, not
+reader isn't private (selection, source, the database's winner), and says what a failure means: fix the code, not
 the test, because changing a stored string needs a migration and a file version. The rule
 that falls out: **a name in the code is not a storage format.** Saved screen state (which
 tab, which step) still uses names as text, because it only has to survive a rotation or Android

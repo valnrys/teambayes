@@ -113,7 +113,10 @@ key ever being near the public repo.
 
 **What signing is.** Android refuses to install an update unless it is signed by the
 same key as the app already on the phone. A key lives in a **keystore** (a `.jks` file)
-with an **alias** (the key's name inside it) and two passwords.
+with an **alias** (the key's name inside it) and passwords. The JDK's `keytool` makes a
+PKCS12 keystore that doesn't ask for a separate key password, so the build's two
+password properties (`storePassword`, `keyPassword`) normally hold the same password
+(release.md, step 1).
 
 **Which key, and what Play changes.** A build the owner installs straight onto a phone
 (sideloaded) is signed with whatever key built it, so if that key is lost or leaked,
@@ -121,11 +124,15 @@ updates over that install stop working, or someone else could sign one. Google P
 works differently ([docs/release.md](../release.md), steps 2 and 8): with **Play App Signing** (the
 default, and what the guide tells the owner to keep) Google holds the key that signs
 what phones actually install. The owner holds only an **upload key**: the key that
-proves an upload to Play Console came from the owner. Lose it and Play Console has a
-reset, slower than it sounds. Leak it and someone could upload a build as the owner, so
-it is still the most sensitive thing in the project, and the guide has the owner back it
-up before first use. The same reasoning is why a sideloaded build and a Play build can't
-replace each other (section 9).
+proves an upload to Play Console came from the owner. **Losing** it means a reset
+through Play Console, slower than it sounds, which is why the guide has the owner back
+it up before first use. **Leaking** it is less dire than leaking a sideload key: on its
+own it can't publish anything (an upload also needs the owner's Play Console account),
+and it can't update phones that installed from Play, because those check Google's key.
+But it can sign an update to any copy installed directly from a build signed with it,
+and it would have to be replaced through the same reset. So it is still the most
+sensitive file in the project. The same reasoning is why a sideloaded build and a Play
+build can't replace each other (section 9).
 
 ### Where the details go
 
@@ -224,11 +231,12 @@ rule** tells R8 "leave this alone". The surprise here is that the app needs none
   ([`proguard-rules.pro:3-13`](../../app/proguard-rules.pro#L3-L13)). The app uses only the JSON *tree* API, with no
   `@Serializable` classes, so nothing is looked up by name.
 - [`proguard-rules.pro:27-31`](../../app/proguard-rules.pro#L27-L31) The only two lines that do anything are about crash
-  reports. One keeps line numbers in stack traces; the other
-  (`-renamesourcefileattribute SourceFile`) replaces the real file names with the text
-  "SourceFile", so the shipped app doesn't carry them. The **mapping file** R8 writes
-  turns a shrunk stack trace back into readable names; the release guide has the owner
-  keep a copy of it for every version, and the bundle carries one for Play Console.
+  reports. The first (`-keepattributes SourceFile,LineNumberTable`) keeps line numbers
+  and the source-file attribute in stack traces; the second (`-renamesourcefileattribute
+  SourceFile`) replaces the real file name in that attribute with the text "SourceFile",
+  so the shipped app doesn't carry it. The **mapping file** R8 writes turns a shrunk
+  stack trace back into readable names; the release guide has the owner keep a copy of
+  it for every version, and the bundle carries one for Play Console.
 - "Adding rules the build doesn't need would only make the APK bigger"
   ([`proguard-rules.pro:24`](../../app/proguard-rules.pro#L24)).
 
@@ -308,7 +316,7 @@ test a *copy*:
 - [`build.gradle.kts:33-43`](../../engine/build.gradle.kts#L33-L43) A `Sync` task, `copyAppVersionForTest`, copies just
   `AppVersion.kt` into the engine's build folder, and only that copy is a test source
   root. The build file's comment says the copy exists so the test reaches that very file
-  "without making one folder a source root of two modules"; [decisions.md](../decisions.md#versions-come-from-one-string-and-outputs-carry-it-in-their-names) adds why:
+  "without making one folder a source root of two modules"; [decisions.md](../decisions.md#version-names-are-strict-and-the-check-is-tested) adds why:
   IDEs drop such a folder from one of the modules.
 - [`AppVersionTest.kt:15-57`](../../engine/src/test/kotlin/buildlogic/AppVersionTest.kt#L15-L57) `AppVersionTest` (4 tests) checks known names
   ([`AppVersionTest.kt:17`](../../engine/src/test/kotlin/buildlogic/AppVersionTest.kt#L17)), that a later version always gets a higher code over a grid
