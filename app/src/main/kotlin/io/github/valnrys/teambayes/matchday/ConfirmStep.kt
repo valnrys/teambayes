@@ -64,19 +64,17 @@ internal fun ConfirmStep(state: MatchDayUiState, actions: MatchDayActions, conte
                     stringResource(R.string.back),
                     onClick = actions::back,
                     enabled = !state.saving,
-                    modifier = Modifier.weight(1f),
                 )
                 if (state.saving) {
-                    PrimaryButton(stringResource(R.string.saving), onClick = {}, enabled = false, modifier = Modifier.weight(1f))
+                    PrimaryButton(stringResource(R.string.saving), onClick = {}, enabled = false)
                 } else if (warning == null) {
-                    PrimaryButton(stringResource(R.string.confirm), onClick = actions::confirm, modifier = Modifier.weight(1f))
+                    PrimaryButton(stringResource(R.string.confirm), onClick = actions::confirm)
                 } else {
                     PrimaryButton(
                         text = stringResource(R.string.teams_uneven, warning.bigger, warning.smaller),
                         onClick = actions::confirm,
                         containerColor = MaterialTheme.teamBayesColors.amber,
                         contentColor = MaterialTheme.colorScheme.onTertiary,
-                        modifier = Modifier.weight(1f),
                     )
                 }
             }

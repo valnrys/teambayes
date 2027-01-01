@@ -21,6 +21,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.valnrys.teambayes.AppContainer
 import io.github.valnrys.teambayes.R
+import io.github.valnrys.teambayes.ui.NoticeEffect
 import io.github.valnrys.teambayes.data.Team
 import io.github.valnrys.teambayes.engine.Side
 import io.github.valnrys.teambayes.ui.theme.teamBayesColors
@@ -61,7 +62,7 @@ interface MatchDayActions {
     fun setTypedScore(team: Team, text: String)
     fun finalise()
     fun startAnotherMatchDay()
-    fun noticeShown()
+    fun noticeShown(id: Long)
     fun back()
 }
 
@@ -94,7 +95,7 @@ object NoActions : MatchDayActions {
     override fun setTypedScore(team: Team, text: String) = Unit
     override fun finalise() = Unit
     override fun startAnotherMatchDay() = Unit
-    override fun noticeShown() = Unit
+    override fun noticeShown(id: Long) = Unit
     override fun back() = Unit
 }
 
@@ -144,14 +145,8 @@ fun MatchDayScreen(
     BackHandler(enabled = state.step != Step.ROSTER, onBack = actions::back)
 
     val snackbarHostState = remember { SnackbarHostState() }
-    val notice = state.notice?.let { stringResource(it) }
-    // Runs whenever a new notice arrives: show it, then tell the ViewModel it's been shown.
-    LaunchedEffect(notice) {
-        if (notice != null) {
-            snackbarHostState.showSnackbar(notice)
-            actions.noticeShown()
-        }
-    }
+    // Shows each new notice once, even if the organiser switches tab while it's up.
+    NoticeEffect(state.notice, snackbarHostState, actions::noticeShown)
 
     // The app draws edge to edge. safeDrawing covers the status and navigation bars, the
     // camera cutout and the keyboard, so content and text fields stay clear of all four.

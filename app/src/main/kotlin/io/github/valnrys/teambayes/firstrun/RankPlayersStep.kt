@@ -113,13 +113,11 @@ internal fun RankPlayersStep(
                     text = stringResource(R.string.back),
                     onClick = actions::back,
                     enabled = !state.busy,
-                    modifier = Modifier.weight(1f),
                 )
                 PrimaryButton(
                     text = stringResource(if (state.busy) R.string.saving else R.string.first_run_save),
                     onClick = { actions.save() },
                     enabled = !state.busy,
-                    modifier = Modifier.weight(1f),
                 )
             }
         },

@@ -10,7 +10,10 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.valnrys.teambayes.AppContainer
 import io.github.valnrys.teambayes.R
+import io.github.valnrys.teambayes.ui.Notice
+import io.github.valnrys.teambayes.ui.NoticeEffect
 import io.github.valnrys.teambayes.data.DuplicateNameException
+import io.github.valnrys.teambayes.data.FinalGame
 import io.github.valnrys.teambayes.data.GameRepository
 import io.github.valnrys.teambayes.data.PendingGame
 import io.github.valnrys.teambayes.data.PendingGameExistsException
@@ -19,6 +22,7 @@ import io.github.valnrys.teambayes.data.RatedPlayer
 import io.github.valnrys.teambayes.data.RatingsRepository
 import io.github.valnrys.teambayes.data.Score
 import io.github.valnrys.teambayes.data.Selection
+import io.github.valnrys.teambayes.data.keepWatching
 import io.github.valnrys.teambayes.data.Team
 import io.github.valnrys.teambayes.data.normaliseName
 import io.github.valnrys.teambayes.engine.BalanceResult
@@ -40,6 +44,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.first
@@ -241,7 +246,7 @@ data class MatchDayUiState(
     val recording: Recording? = null,
     val finished: FinishedGame? = null,
     val discardPrompt: DiscardAction? = null,
-    @param:StringRes val notice: Int? = null,
+    val notice: Notice? = null,
 ) {
     /** Each player's name, by id, inactive players included. */
     val namesById: Map<String, String> by lazy { otherNames + players.associate { it.id to it.name } }
@@ -399,6 +404,9 @@ class MatchDayViewModel(
                 inactiveNames = roster.filterNot { it.stored.active }.associate { it.stored.id to it.stored.name }
                 (roster.filter { it.stored.active }.map { it.toPlayer() } + awaitingStorage.values)
                     .sortedBy { it.name.lowercase() }
+            }.keepWatching { _, failedTries ->
+                // Storage is watched again after a pause; say so once per run of failures.
+                if (failedTries == 0L) _state.update { it.copy(notice = Notice(R.string.notice_load_failed)) }
             }.collect { players ->
                 // A ticked player was deactivated or deleted on another tab: a run for them is out of date.
                 val current = _state.value
@@ -409,7 +417,7 @@ class MatchDayViewModel(
             }
         }
         viewModelScope.launch {
-            gameRepository.pendingGame.collect { pending ->
+            gameRepository.pendingGame.keepWatching { _, _ -> }.collect { pending ->
                 _state.update {
                     it.copy(
                         pendingGame = pending,
@@ -417,6 +425,10 @@ class MatchDayViewModel(
                     )
                 }
             }
+        }
+        // The game on the done step can be edited or deleted on the History tab.
+        viewModelScope.launch {
+            gameRepository.finalGames.keepWatching { _, _ -> }.collectLatest(::refreshFinished)
         }
         // Mirror the state into the saved-state bundle. Only once loaded, so the empty
         // placeholder never overwrites a match day waiting to be restored.
@@ -472,7 +484,6 @@ class MatchDayViewModel(
     }
 
     private fun today(): LocalDate = LocalDate.now(clock)
-
 
     /** A record or done step read back from storage after process death. */
     private sealed interface ResultStep {
@@ -613,7 +624,7 @@ class MatchDayViewModel(
             } catch (e: CancellationException) {
                 throw e // The screen went away; not a failure to report.
             } catch (e: Exception) {
-                _state.update { it.copy(placing = null, notice = R.string.notice_player_save_failed) }
+                _state.update { it.copy(placing = null, notice = Notice(R.string.notice_player_save_failed)) }
             }
         }
     }
@@ -781,7 +792,7 @@ class MatchDayViewModel(
             }
             _state.update {
                 if (failure != null || gameId == null) {
-                    it.copy(saving = false, notice = failure)
+                    it.copy(saving = false, notice = failure?.let(::Notice))
                 } else {
                     it.copy(
                         step = Step.RECORD,
@@ -801,8 +812,11 @@ class MatchDayViewModel(
         }
     }
 
-    /** The snackbar has shown [MatchDayUiState.notice], so it can be cleared. */
-    override fun noticeShown() = _state.update { it.copy(notice = null) }
+    /**
+     * The snackbar has shown notice [id] (or was closed before it finished: see
+     * [NoticeEffect]), so it can be cleared. A newer notice is left alone.
+     */
+    override fun noticeShown(id: Long) = _state.update { if (it.notice?.id == id) it.copy(notice = null) else it }
 
     /**
      * "← Back", or the phone's back gesture: one step back.
@@ -907,7 +921,7 @@ class MatchDayViewModel(
             }
             _state.update {
                 if (failed) {
-                    it.copy(discardingGame = false, notice = R.string.notice_discard_failed)
+                    it.copy(discardingGame = false, notice = Notice(R.string.notice_discard_failed))
                 } else {
                     // Clear the game here too, not only when storage's flow says so, so the
                     // card can't flash back in between.
@@ -992,7 +1006,7 @@ class MatchDayViewModel(
                     val stored = pending?.takeIf { it.id == recording.gameId }?.toRecording()
                     if (stored == null || !stored.matches(recording) || !stored.canFinalise) {
                         showStored(pending, keepFinalising = false)
-                        _state.update { it.copy(notice = R.string.notice_record_save_failed) }
+                        _state.update { it.copy(notice = Notice(R.string.notice_record_save_failed)) }
                         null
                     } else {
                         gameRepository.finalise(stored.result.winner, stored.result.scoreA, stored.result.scoreB)
@@ -1002,7 +1016,7 @@ class MatchDayViewModel(
                 throw e
             } catch (e: Exception) {
                 updateRecording { it.copy(finalising = false) }
-                _state.update { it.copy(notice = R.string.notice_finalise_failed) }
+                _state.update { it.copy(notice = Notice(R.string.notice_finalise_failed)) }
                 return@launch
             }
             if (gameId == null) return@launch
@@ -1025,25 +1039,60 @@ class MatchDayViewModel(
     }
 
     /**
+     * Keeps the done step true to storage while it shows. The History tab can edit the
+     * game just finished (its score, winner or line-ups) or an earlier one (which moves
+     * this game's Skill changes too), or delete it. So whenever the final games change,
+     * the result and the movement are read again. If the game has been deleted, there's
+     * nothing left to show: match day starts afresh, with a notice saying why.
+     */
+    private suspend fun refreshFinished(games: List<FinalGame>) {
+        val shown = _state.value.takeIf { it.step == Step.DONE }?.finished ?: return
+        val game = games.firstOrNull { it.id == shown.gameId }
+        if (game == null) {
+            _state.update {
+                if (it.step != Step.DONE || it.finished?.gameId != shown.gameId) it
+                else it.freshRoster().copy(notice = Notice(R.string.notice_finished_game_deleted))
+            }
+            return
+        }
+        val changes = try {
+            ratingsRepository.ratingChange(game.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return // Gone meanwhile, most likely; the next change of games settles it.
+        }
+        _state.update {
+            if (it.step != Step.DONE || it.finished?.gameId != game.id) {
+                it // The organiser has moved on meanwhile.
+            } else {
+                val result = MatchResult(game.scoreA, game.scoreB, game.outcome)
+                it.copy(finished = FinishedGame(game.id, result, movementsFrom(changes, it.namesById)))
+            }
+        }
+    }
+
+    /**
      * "Start another match day": back to an empty roster, ticks cleared, as in the
      * original web version.
      */
-    override fun startAnotherMatchDay() = _state.update {
-        it.copy(
-            step = Step.ROSTER,
-            selectedIds = emptySet(),
-            splits = emptyList(),
-            selectedSplit = 0,
-            locks = emptyMap(),
-            workingCopy = null,
-            liveMeter = null,
-            chosen = null,
-            recording = null,
-            finished = null,
-            problem = null,
-            playDate = today(),
-        )
-    }
+    override fun startAnotherMatchDay() = _state.update { it.freshRoster() }
+
+    /** An empty roster, ticks cleared, today's date: where a new match day starts. */
+    private fun MatchDayUiState.freshRoster() = copy(
+        step = Step.ROSTER,
+        selectedIds = emptySet(),
+        splits = emptyList(),
+        selectedSplit = 0,
+        locks = emptyMap(),
+        workingCopy = null,
+        liveMeter = null,
+        chosen = null,
+        recording = null,
+        finished = null,
+        problem = null,
+        playDate = today(),
+    )
 
     private fun updateRecording(transform: (Recording) -> Recording) = _state.update {
         it.copy(recording = it.recording?.let(transform))
@@ -1066,7 +1115,7 @@ class MatchDayViewModel(
                     throw e
                 } catch (e: Exception) {
                     resyncNeeded = true
-                    _state.update { it.copy(notice = R.string.notice_record_save_failed) }
+                    _state.update { it.copy(notice = Notice(R.string.notice_record_save_failed)) }
                 } finally {
                     queuedWrites--
                 }
@@ -1267,6 +1316,6 @@ internal fun MatchDayUiState.withoutMissingPlayers(known: Set<String>): MatchDay
         chosen = null,
         problem = null,
         discardPrompt = null,
-        notice = R.string.notice_teams_cleared,
+        notice = Notice(R.string.notice_teams_cleared),
     )
 }

@@ -37,8 +37,8 @@ internal const val MOVEMENT_LIST_TAG = "movement-list"
 
 /**
  * The game is in: who won, the score, and how it moved each player's Skill, biggest rise
- * first. As in the original web version, with **View full Rankings →** and **Start
- * another match day** pinned below, in the original's order.
+ * first. As in the original web version, with **View full Rankings →** (at the end of
+ * the list) and **Start another match day** (pinned below it).
  *
  * @param onViewRankings opens the Rankings tab; this step stays as it is meanwhile.
  */
@@ -73,14 +73,21 @@ internal fun DoneStep(
                 if (finished.movements.isEmpty()) {
                     item(key = "none") { HintText(stringResource(R.string.no_movement)) }
                 }
+                // At the end of the list, not pinned: the list gets a button's height more
+                // room, and the link marks where it ends (ten rows cut off at the footer
+                // looked clipped rather than scrollable).
+                item(key = "rankings") {
+                    GhostButton(
+                        stringResource(R.string.view_full_rankings),
+                        onClick = onViewRankings,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                    )
+                }
             }
         },
         footer = {
-            GhostButton(
-                stringResource(R.string.view_full_rankings),
-                onClick = onViewRankings,
-                modifier = Modifier.fillMaxWidth(),
-            )
             PrimaryButton(
                 stringResource(R.string.start_another),
                 onClick = actions::startAnotherMatchDay,

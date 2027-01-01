@@ -54,7 +54,7 @@ class AppStartTest {
         names.forEach { name ->
             composeRule.onNodeWithTag(ROSTER_LIST_TAG).performScrollToNode(hasText(name))
         }
-        composeRule.onNodeWithText("Generate teams (0) →").assertExists()
+        composeRule.onNodeWithText("Generate (0) →").assertExists()
         // After first run, the tabs appear, on Match day.
         Tab.entries.forEach { composeRule.onNodeWithTag(tabTag(it)).assertExists() }
         composeRule.onNodeWithTag(tabTag(Tab.MATCH_DAY)).assertIsSelected()

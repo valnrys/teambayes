@@ -115,7 +115,6 @@ internal fun RosterStep(state: MatchDayUiState, actions: MatchDayActions, conten
                     text = stringResource(R.string.make_teams_manually),
                     onClick = actions::makeTeamsManually,
                     enabled = state.canMakeTeams,
-                    modifier = Modifier.weight(1f),
                 )
                 PrimaryButton(
                     text = if (state.generating) {
@@ -125,7 +124,6 @@ internal fun RosterStep(state: MatchDayUiState, actions: MatchDayActions, conten
                     },
                     onClick = actions::generate,
                     enabled = state.canMakeTeams && !state.generating,
-                    modifier = Modifier.weight(1f),
                 )
             }
         },
@@ -161,8 +159,8 @@ private fun PendingGameCard(playedOn: LocalDate?, actions: MatchDayActions) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             ButtonRow {
-                GhostButton(stringResource(R.string.discard), onClick = actions::discardUnfinished, modifier = Modifier.weight(1f))
-                PrimaryButton(stringResource(R.string.resume), onClick = actions::resumeUnfinished, modifier = Modifier.weight(1f))
+                GhostButton(stringResource(R.string.discard), onClick = actions::discardUnfinished)
+                PrimaryButton(stringResource(R.string.resume), onClick = actions::resumeUnfinished)
             }
         }
     }

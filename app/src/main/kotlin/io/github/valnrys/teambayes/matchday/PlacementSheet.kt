@@ -27,6 +27,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -105,6 +107,14 @@ internal fun PlacementSheet(
         // While saving, the sheet stays open: closing it would look like a cancel that isn't one.
         confirmValueChange = { it != SheetValue.Hidden || !saving },
     )
+    // The sheet opens from a name field, whose keyboard would otherwise stay up and cover
+    // Cancel and Save. Clearing focus too stops the field asking for it back.
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(Unit) {
+        focusManager.clearFocus()
+        keyboard?.hide()
+    }
     ModalBottomSheet(
         onDismissRequest = onCancel,
         sheetState = sheetState,
@@ -133,13 +143,11 @@ internal fun PlacementSheet(
                         text = stringResource(R.string.cancel),
                         onClick = onCancel,
                         enabled = !placing.saving,
-                        modifier = Modifier.weight(1f),
                     )
                     PrimaryButton(
                         text = stringResource(if (placing.saving) R.string.saving else R.string.save),
                         onClick = onSave,
                         enabled = !placing.saving,
-                        modifier = Modifier.weight(1f),
                     )
                 }
             }

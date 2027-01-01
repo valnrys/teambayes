@@ -111,7 +111,7 @@ class MatchDayScreenTest {
     private fun generateAndMoveOneChip() {
         showScreen()
         tickFour()
-        tap("Generate teams (4) →")
+        tap("Generate (4) →")
         waitForText("Option 1")
         composeRule.onNodeWithText("Pick a split").assertExists()
 
@@ -156,7 +156,7 @@ class MatchDayScreenTest {
     fun manualBoard_continuesOnceThePoolIsEmpty_thenConfirms() {
         showScreen()
         tickFour()
-        tap("Make teams manually")
+        tap("Pick manually")
         composeRule.onNodeWithText("Continue →").assertIsNotEnabled()
 
         // Two to the Bibs (one tap each), two to the Non-bibs (two taps each).
@@ -185,7 +185,7 @@ class MatchDayScreenTest {
     fun unevenTeams_warnOnTheButtonButStillConfirm() {
         showScreen()
         tickFour()
-        tap("Make teams manually")
+        tap("Pick manually")
 
         // Three Bibs, one Non-bib: 3 v 1.
         four.take(3).forEach { tapChip("$it, Pool") }
@@ -229,7 +229,7 @@ class MatchDayScreenTest {
     fun wholeMatchDay_generateConfirmRecordAGoalFinaliseAndSeeTheMovement() {
         showScreen()
         tickFour()
-        tap("Generate teams (4) →")
+        tap("Generate (4) →")
         waitForText("Option 1")
         tap("Continue →")
         tap("Confirm ✓")
@@ -254,6 +254,7 @@ class MatchDayScreenTest {
         composeRule.onAllNodes(hasContentDescription("Skill down", substring = true)).onFirst().assertExists()
 
         // The link is the shell's to follow; the done step just reports the tap and stays.
+        composeRule.onNodeWithTag(MOVEMENT_LIST_TAG).performScrollToNode(hasText("View full Rankings →"))
         tap("View full Rankings →")
         composeRule.runOnIdle { org.junit.Assert.assertEquals(1, rankingsTaps) }
         composeRule.onNodeWithText("Rating movement", ignoreCase = true).assertExists()

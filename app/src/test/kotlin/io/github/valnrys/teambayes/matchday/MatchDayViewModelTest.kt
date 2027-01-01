@@ -8,6 +8,7 @@ import io.github.valnrys.teambayes.data.Team
 import io.github.valnrys.teambayes.data.Score
 import io.github.valnrys.teambayes.data.PendingGame
 import io.github.valnrys.teambayes.data.RatingsRepository
+import io.github.valnrys.teambayes.data.toEdit
 import io.github.valnrys.teambayes.data.Selection
 import io.github.valnrys.teambayes.data.StoredPlayer
 import io.github.valnrys.teambayes.engine.EngineConfig
@@ -725,7 +726,7 @@ class MatchDayViewModelTest {
 
         vm.confirm()
 
-        assertEquals(R.string.notice_pending_game_exists, vm.now.notice)
+        assertEquals(R.string.notice_pending_game_exists, vm.now.notice?.message)
         assertEquals(Step.CONFIRM, vm.now.step)
         assertEquals(chosen, vm.now.chosen)
         assertFalse(vm.now.saving)
@@ -1097,6 +1098,58 @@ class MatchDayViewModelTest {
     }
 
     @Test
+    fun done_followsAnEditOfTheGameMadeOnHistory() = runTest(mainDispatcher) {
+        val vm = recording()
+        vm.changeGoals(nonBib, +1)
+        vm.finalise()
+        val gameId = vm.now.finished!!.gameId
+        val before = vm.now.finished!!.movements.associate { it.playerId to it.change }
+
+        // History turns the 0–1 into a 2–1 win for the Bibs.
+        val stored = gameRepository.finalGames.value.single { it.id == gameId }
+        val teamA = stored.teamA.mapIndexed { i, p -> p.copy(goals = if (i == 0) 2 else 0) }
+        gameRepository.updateFinalGame(stored.toEdit().copy(teamA = teamA, scoreA = 2, scoreB = 1, outcome = Outcome.A_WINS))
+
+        assertEquals(Step.DONE, vm.now.step)
+        assertEquals(MatchResult(2, 1, Outcome.A_WINS), vm.now.finished!!.result)
+        val after = vm.now.finished!!.movements.associate { it.playerId to it.change }
+        assertTrue("The Bibs went down before the edit", before.getValue(bib) < 0)
+        assertTrue("…and up after it", after.getValue(bib) > 0)
+    }
+
+    @Test
+    fun done_goesBackToTheRosterWithANoticeIfTheGameIsDeleted() = runTest(mainDispatcher) {
+        val vm = recording()
+        vm.changeGoals(nonBib, +1)
+        vm.finalise()
+        val gameId = vm.now.finished!!.gameId
+
+        gameRepository.deleteFinalGame(gameId)
+
+        assertEquals(Step.ROSTER, vm.now.step)
+        assertNull(vm.now.finished)
+        assertTrue(vm.now.selectedIds.isEmpty())
+        assertEquals(R.string.notice_finished_game_deleted, vm.now.notice?.message)
+    }
+
+    @Test
+    fun notice_sameMessageTwiceIsTwoNoticesAndOnlyTheShownOneIsCleared() = runTest(mainDispatcher) {
+        gameRepository.failFinalise = true
+        val vm = recording()
+        vm.changeGoals(bib, +1)
+        vm.finalise()
+        val first = vm.now.notice!!
+        vm.finalise()
+        val second = vm.now.notice!!
+        assertEquals(first.message, second.message)
+        assertTrue(first != second)
+        vm.noticeShown(first.id)
+        assertEquals(second, vm.now.notice)
+        vm.noticeShown(second.id)
+        assertNull(vm.now.notice)
+    }
+
+    @Test
     fun finalise_thatFailsStaysOnRecordWithAMessage() = runTest(mainDispatcher) {
         gameRepository.failFinalise = true
         val vm = recording()
@@ -1104,7 +1157,7 @@ class MatchDayViewModelTest {
         vm.finalise()
         assertEquals(Step.RECORD, vm.now.step)
         assertFalse(vm.now.recording!!.finalising)
-        assertEquals(R.string.notice_finalise_failed, vm.now.notice)
+        assertEquals(R.string.notice_finalise_failed, vm.now.notice?.message)
     }
 
     @Test
@@ -1272,7 +1325,7 @@ class MatchDayViewModelTest {
         vm.changeGoals(bib, +1)
 
         assertEquals("The screen shows what's stored", 1, vm.now.recording!!.goals[bib])
-        assertEquals(R.string.notice_record_save_failed, vm.now.notice)
+        assertEquals(R.string.notice_record_save_failed, vm.now.notice?.message)
     }
 
     @Test
@@ -1346,7 +1399,7 @@ class MatchDayViewModelTest {
 
         assertNotNull(gameRepository.pendingNow)
         assertTrue(vm.now.showPendingCard)
-        assertEquals(R.string.notice_discard_failed, vm.now.notice)
+        assertEquals(R.string.notice_discard_failed, vm.now.notice?.message)
     }
 
     @Test
@@ -1394,7 +1447,7 @@ class MatchDayViewModelTest {
         gate.complete(Unit)
 
         assertTrue("2–1 isn't what's stored", gameRepository.finalised.isEmpty())
-        assertEquals(R.string.notice_record_save_failed, vm.now.notice)
+        assertEquals(R.string.notice_record_save_failed, vm.now.notice?.message)
         val recording = vm.now.recording!!
         assertFalse(recording.finalising)
         assertEquals(MatchResult(1, 1, Outcome.DRAW), recording.result) // what storage holds
@@ -1484,7 +1537,7 @@ class MatchDayViewModelTest {
         gate.complete(Unit)
 
         assertTrue("The stored goals aren't what was on screen", gameRepository.finalised.isEmpty())
-        assertEquals(R.string.notice_record_save_failed, vm.now.notice)
+        assertEquals(R.string.notice_record_save_failed, vm.now.notice?.message)
         assertNull(vm.now.recording!!.goals[otherBib]?.takeIf { it > 0 })
 
         gameRepository.writeGate = null
@@ -1521,7 +1574,7 @@ class MatchDayViewModelTest {
         assertTrue(vm.now.splits.isEmpty())
         assertNull(vm.now.workingCopy)
         assertEquals(4, vm.now.selectedIds.size)
-        assertEquals(R.string.notice_teams_cleared, vm.now.notice)
+        assertEquals(R.string.notice_teams_cleared, vm.now.notice?.message)
     }
 
     @Test

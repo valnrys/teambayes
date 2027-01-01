@@ -29,8 +29,9 @@
     <string name="new_player">+ New player</string>
     <string name="add">Add</string>
     <string name="player_already_exists">Player \'%1$s\' already exists</string>
-    <string name="make_teams_manually">Make teams manually</string>
-    <string name="generate_teams">Generate teams (%1$d) →</string>
+    <!-- Kept short so it fits half the width of a narrow phone beside "Generate (n) →". -->
+    <string name="make_teams_manually">Pick manually</string>
+    <string name="generate_teams">Generate (%1$d) →</string>
     <string name="generating">Generating…</string>
 
     <!-- "Where do they fit?" sheet, for a player added on match day -->
@@ -134,6 +135,8 @@
     <string name="start_another">Start another match day</string>
     <string name="notice_pending_game_exists">There\'s already an unfinished match day</string>
     <string name="notice_game_save_failed">Couldn\'t save the game. Please try again.</string>
+    <string name="notice_finished_game_deleted">The game you just finished was deleted, so match day has started again.</string>
+    <string name="notice_load_failed">Couldn\'t load the players. Trying again…</string>
     <string name="notice_teams_cleared">A player in these teams is no longer active, so the teams were cleared.</string>
 
     <!-- Reasons the balancer can refuse -->
