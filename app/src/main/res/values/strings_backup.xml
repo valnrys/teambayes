@@ -43,7 +43,7 @@
 
     <!-- Outcomes. %1$s is a number of players ("12 players"), %2$s a number of games. -->
     <string name="backup_saved">Saved %1$s and %2$s.</string>
-    <!-- %1$s is why, as the restore refusal says it: "Game 13 (14 May 2026) is dated after this backup was saved." -->
+    <!-- %1$s is why, as the restore refusal says it: "Game 13 (14 May 2026) has a date that can't be read." -->
     <string name="backup_cant_back_up">Couldn\'t back up: a restore would refuse the file. %1$s No file was made, and nothing on this phone was changed.</string>
     <string name="backup_save_failed">Couldn\'t save the backup file. Nothing on this phone was changed. Try again, or choose another place to save it.</string>
     <string name="backup_save_failed_file_left">Couldn\'t save the backup file, and the file you chose may hold part of one. Delete it, then try again. Nothing on this phone was changed.</string>
@@ -109,7 +109,7 @@
     <string name="backup_problem_game_score">%1$s has a score that isn\'t two numbers from 0 to 99.</string>
     <string name="backup_problem_game_winner">%1$s doesn\'t say who won.</string>
     <string name="backup_problem_game_selection">%1$s has an unknown way of picking teams.</string>
-    <string name="backup_problem_game_future">%1$s is dated after the backup was saved.</string>
+    <string name="backup_problem_game_future">%1$s carries a time later than when the backup was saved. A phone\'s clock was probably wrong.</string>
     <string name="backup_problem_game_bad_date">%1$s has a date that can\'t be read.</string>
     <string name="backup_problem_game_field">%1$s is damaged (%2$s).</string>
     <string name="backup_problem_game_damaged">%1$s is damaged.</string>
