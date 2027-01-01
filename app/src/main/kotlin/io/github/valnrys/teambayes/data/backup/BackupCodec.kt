@@ -68,20 +68,34 @@ object BackupCodec {
      * is only ever handed over if this app will restore it. If it wouldn't, nothing is
      * handed over and [ExportResult.Refused] says why, in the words a restore would use.
      *
-     * The repository can hold things a backup can't: a name over 60 characters or with a
-     * control character (no screen can type one, but the repository doesn't refuse it), a
-     * player with more than 99 goals, more players or games than a file allows, or a time
-     * more than a day after [exportedAt] (a phone whose clock was put back after the game
-     * was saved). These are refused here rather than written into a file that won't restore.
+     * **Dates never stop the app's own export.** The file is stamped with the later of
+     * [exportedAt] (the phone's clock) and the latest time in [snapshot]. So a phone whose
+     * clock was put back after a game was saved, or that restored a file from a phone whose
+     * clock ran fast, still makes a file it (and any phone) will restore: the reader allows
+     * times up to a day past the file's own `exportedAt`.
+     *
+     * The repository can still hold things a backup can't: a name over 60 characters or
+     * with a control character (no screen can type one, but the repository doesn't refuse
+     * it), a player with more than 99 goals, or more players or games than a file allows.
+     * These are refused here rather than written into a file that won't restore.
      *
      * @throws IllegalArgumentException as [encode] does.
      */
     fun export(snapshot: Snapshot, exportedAt: Instant, zone: ZoneId, exportedBy: String): ExportResult {
-        val bytes = encode(snapshot, exportedAt, zone, exportedBy).toByteArray(Charsets.UTF_8)
-        return when (val check = decodeBytes(bytes, exportedAt)) {
+        val stamp = maxOf(exportedAt, latestTime(snapshot))
+        val bytes = encode(snapshot, stamp, zone, exportedBy).toByteArray(Charsets.UTF_8)
+        return when (val check = decodeBytes(bytes, stamp)) {
             is DecodeResult.Ok -> ExportResult.Ready(bytes, check.summary)
             is DecodeResult.Invalid -> ExportResult.Refused(check.problem)
         }
+    }
+
+    /** The latest time anywhere in [snapshot], or the start of 1970 if it has none. */
+    private fun latestTime(snapshot: Snapshot): Instant {
+        var latest = 0L
+        snapshot.players.forEach { latest = maxOf(latest, it.createdAt) }
+        snapshot.games.forEach { latest = maxOf(latest, it.playedAt, it.createdAt) }
+        return Instant.ofEpochMilli(latest)
     }
 
     /**

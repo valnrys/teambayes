@@ -46,8 +46,11 @@ class BackupExportTest {
                 is ExportResult.Refused -> {
                     refused++
                     // The reason is exactly what a restore of that file would have said.
-                    val text = BackupCodec.encode(snapshot, exportedAt, LONDON, "TeamBayes export test")
-                    assertEquals("seed $seed", DecodeResult.Invalid(result.problem), BackupCodec.decode(text, exportedAt))
+                    // Export stamps the file with the latest time in it, if that's later than the clock.
+                    val stamp = maxOf(exportedAt, Instant.ofEpochMilli(latestTime(snapshot)))
+                    val text = BackupCodec.encode(snapshot, stamp, LONDON, "TeamBayes export test")
+                    assertEquals("seed $seed", DecodeResult.Invalid(result.problem), BackupCodec.decode(text, stamp))
+                    assertTrue("seed $seed: dates never stop an export", (result.problem as? BackupProblem.BadGame)?.reason != GameReason.FUTURE_DATE)
                 }
             }
         }
@@ -77,19 +80,48 @@ class BackupExportTest {
     }
 
     @Test
-    fun `a clock put back by more than a day after a game was saved is refused by export, with the game`() {
+    fun `a clock put back after a game was saved still exports, stamped with the game's time`() {
         val game = SAMPLE.games.last()
-        val result = BackupCodec.export(SAMPLE, Instant.ofEpochMilli(game.createdAt - 2 * 24 * 60 * 60 * 1000), LONDON, "x")
-        assertEquals(ExportResult.Refused(BackupProblem.BadGame(2, Instant.ofEpochMilli(game.playedAt), GameReason.FUTURE_DATE)), result)
+        val clock = Instant.ofEpochMilli(game.createdAt - 2 * 24 * 60 * 60 * 1000)
+        val result = BackupCodec.export(SAMPLE, clock, LONDON, "x")
+        if (result !is ExportResult.Ready) throw AssertionError("$result")
+        assertEquals(Instant.ofEpochMilli(SAMPLE.games.maxOf { maxOf(it.createdAt, it.playedAt) }), result.summary.exportedAt)
+        val decoded = BackupCodec.decodeBytes(result.bytes, clock)
+        if (decoded !is DecodeResult.Ok) throw AssertionError("$decoded")
+        assertEquals(canonical(SAMPLE), decoded.snapshot)
     }
+
+    @Test
+    fun `a backup from a fast-clock phone, restored on a right-clock phone, backs up and restores again`() {
+        repeat(100) { seed ->
+            val random = Random(seed)
+            // Phone 1's clock runs anywhere from a week to ten years fast.
+            val fast = NOW.toEpochMilli() + random.nextLong(7L * 24 * 60 * 60 * 1000, 10 * year)
+            val made = holdable(random, fast, withinAppRules = true)
+            val file = BackupCodec.export(made, Instant.ofEpochMilli(fast), LONDON, "phone 1") as ExportResult.Ready
+            // Phone 2, with the right time, restores it (the reader allows the file's own future).
+            val restored = (BackupCodec.decodeBytes(file.bytes, NOW) as DecodeResult.Ok).snapshot
+            // Then backs up what it now holds, and that file restores, on phone 2 and elsewhere.
+            val again = BackupCodec.export(restored, NOW, LONDON, "phone 2")
+            if (again !is ExportResult.Ready) throw AssertionError("seed $seed: $again")
+            for (now in listOf(NOW, NOW.minusMillis(5 * year))) {
+                val decoded = BackupCodec.decodeBytes(again.bytes, now)
+                if (decoded !is DecodeResult.Ok) throw AssertionError("seed $seed at $now: $decoded")
+                assertEquals("seed $seed", restored, decoded.snapshot)
+            }
+        }
+    }
+
+    private fun latestTime(snapshot: Snapshot): Long =
+        (snapshot.players.map { it.createdAt } + snapshot.games.flatMap { listOf(it.playedAt, it.createdAt) }).maxOrNull() ?: 0L
 
     /**
      * A snapshot the repository could hold, made with a phone clock reading [clockMs]. The
      * repository checks less than a backup does: a name is tidied and unique ignoring case,
      * a starting mu is finite, and that's all. So, unless [withinAppRules], some of these
      * break a backup's rules: a long name or one with a control character, a mu outside 0
-     * to 50, over 99 goals, over 64 players in a game, or a game saved after the clock was
-     * put back. With [withinAppRules], only what the app's own screens can make: the clock
+     * to 50, over 99 goals, or over 64 players in a game. Some games are saved after the
+     * clock was put back, which export must still accept. With [withinAppRules], only what the app's own screens can make: the clock
      * is wrong but never goes backwards, and games can be dated as far back as 1900.
      */
     private fun holdable(random: Random, clockMs: Long, withinAppRules: Boolean = false): Snapshot {
