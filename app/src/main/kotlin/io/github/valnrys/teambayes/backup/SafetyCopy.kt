@@ -35,7 +35,15 @@ import kotlinx.coroutines.withContext
  * @param dir the folder to keep it in; made on the first [save].
  * @param io where the file work runs; tests pass their own dispatcher.
  */
-class SafetyCopy(private val dir: File, private val io: CoroutineDispatcher = Dispatchers.IO) {
+open class SafetyCopy(private val dir: File, private val io: CoroutineDispatcher = Dispatchers.IO) {
+
+    /**
+     * Whether a copy is kept, and when it was written if that can be told.
+     *
+     * @property savedAt `null` when the file's time can't be read or is at or before the
+     *   start of 1970 (a phone whose clock was that far wrong): the copy is still kept.
+     */
+    data class Status(val kept: Boolean, val savedAt: Instant?)
 
     /** Held by every user of the copy around each check-then-act on it. Not re-entrant. */
     val lock = Mutex()
@@ -69,11 +77,27 @@ class SafetyCopy(private val dir: File, private val io: CoroutineDispatcher = Di
         if (file.isFile) file.readText(Charsets.UTF_8) else null
     }
 
-    /** True if a copy is kept. Touches the disk: call it off the main thread. */
-    fun exists(): Boolean = file.exists()
+    /**
+     * The one answer to "is a copy kept?", used both to block a restore and to show the
+     * offer, so the two can never disagree. If the disk can't say, a copy counts as kept
+     * (with no time): the offer then shows, so the organiser can still undo or let it go.
+     * Touches the disk: call it off the main thread, holding [lock].
+     */
+    open fun status(): Status = try {
+        if (!file.exists()) {
+            Status(kept = false, savedAt = null)
+        } else {
+            Status(kept = true, savedAt = file.lastModified().takeIf { it > 0 }?.let(Instant::ofEpochMilli))
+        }
+    } catch (_: Exception) {
+        Status(kept = true, savedAt = null)
+    }
 
-    /** When the stored copy was written, or `null` if there is none. Touches the disk: call it off the main thread. */
-    fun savedAt(): Instant? = file.takeIf { it.isFile }?.lastModified()?.takeIf { it > 0 }?.let(Instant::ofEpochMilli)
+    /** True if a copy is kept: [status]'s answer. */
+    fun exists(): Boolean = status().kept
+
+    /** When the stored copy was written, if that can be told: [status]'s answer. */
+    fun savedAt(): Instant? = status().savedAt
 
     /** Removes the copy (and any leftover temporary file). Having none is fine. */
     suspend fun delete(): Unit = withContext(io) {

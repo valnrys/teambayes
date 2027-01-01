@@ -62,6 +62,13 @@ class SafetyCopyTest {
         assertFalse(copy().exists())
     }
 
+    @Test fun aCopyStampedAtOrBefore1970_isStillKept_withNoTime() = runTest(dispatcher) {
+        copy().save("from a phone whose clock said 1970")
+        File(dir, "before-restore.json").setLastModified(0)
+        assertEquals(SafetyCopy.Status(kept = true, savedAt = null), copy().status())
+        assertTrue(copy().exists())
+    }
+
     @Test fun aLeftoverTemporaryFile_fromACrash_isNotACopy_andIsWrittenOver() = runTest(dispatcher) {
         dir.mkdirs()
         File(dir, "before-restore.json.tmp").writeText("half a fi")

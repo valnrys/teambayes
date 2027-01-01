@@ -28,7 +28,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.sync.withLock
 import org.junit.After
@@ -494,8 +496,9 @@ class BackupViewModelTest {
         assertNull(safetyCopyText())
     }
 
-    @Test fun aFailedRestore_neverRemovesAnExistingCopy() {
-        // Whatever goes wrong with a second restore, the first one's copy stays.
+    @Test fun aRestoreConfirmedWhileACopyIsKept_neverReachesTheStepsThatCouldFail() {
+        // The question was asked before the copy existed; by the yes, one is kept. Whatever
+        // would have gone wrong next, the yes stops first, and the copy is untouched.
         listOf<() -> Unit>(
             { backup.failReplace = true },
             { backup.pendingGameBlocks = true },
@@ -503,13 +506,19 @@ class BackupViewModelTest {
         ).forEach { breakIt ->
             phoneHolds(onPhone)
             safetyDir.deleteRecursively()
-            val vm = viewModel()
-            vm.restore()
+            val asking = viewModel()
+            documents.files["content://another"] = fileOf(another)
+            asking.restoreFrom("content://another")
+            assertNotNull(asking.state.value.restoreQuestion)
+            viewModel().restore() // another screen's restore keeps a copy meanwhile
             val firstCopy = assertNotNullText(safetyCopyText())
+            val readsBefore = backup.snapshotCalls
             breakIt()
-            vm.restore(another)
+            asking.confirmRestore()
+            assertEquals(BackupOutcome.UndoFirst, asking.state.value.outcome)
+            assertEquals("Stopped before reading the phone", readsBefore, backup.snapshotCalls)
             assertEquals(firstCopy, safetyCopyText())
-            assertNotNull(vm.state.value.undoSince)
+            assertTrue(asking.state.value.copyKept)
         }
     }
 
@@ -524,16 +533,119 @@ class BackupViewModelTest {
         assertEquals(inFile.players.toSet(), copy.snapshot.players.toSet())
     }
 
-    @Test fun keepRestored_thenAQuickUndo_doesNothing() {
+    @Test fun keepRestored_twice_deletesOnce_andTheOfferGoes() {
         val vm = viewModel()
         vm.restore()
         vm.keepRestored()
         vm.keepRestored() // a second tap
-        vm.askUndo()
-        assertNull(vm.state.value.undoQuestion)
-        assertNull(vm.state.value.outcome.takeIf { it == BackupOutcome.UndoCopyUnreadable })
         assertNull(safetyCopyText())
+        assertFalse(vm.state.value.copyKept)
+        assertNull(vm.state.value.outcome)
         assertEquals(inFile.players.toSet(), players.storedNow().toSet())
+    }
+
+    // --- One answer to "is a copy kept?" ---
+
+    @Test fun aCopyWithNoReadableTime_stillShowsTheOffer_andCanBeKept() = kotlinx.coroutines.test.runTest(dispatcher) {
+        safety().save(String((BackupCodec.export(another, NOW, LONDON, "TeamBayes test") as ExportResult.Ready).bytes))
+        // Written by a phone whose clock said 1970 (or earlier).
+        assertTrue(File(safetyDir, SafetyCopy.FILE_NAME).setLastModified(0))
+        val vm = viewModel()
+        assertTrue("The offer shows", vm.state.value.copyKept)
+        assertNull(vm.state.value.undoSince)
+        vm.restore()
+        assertEquals(BackupOutcome.UndoFirst, vm.state.value.outcome)
+        vm.askUndo()
+        assertEquals(2, vm.state.value.undoQuestion!!.players)
+        vm.cancelUndo()
+        vm.keepRestored()
+        assertFalse(vm.state.value.copyKept)
+        vm.restore()
+        assertEquals(BackupOutcome.Restored(3, 2), vm.state.value.outcome)
+    }
+
+    @Test fun aCopyWhoseStateCantBeRead_countsAsKept_forTheOfferAndTheBlockAlike() {
+        // What SafetyCopy.status answers when the disk won't say.
+        val unsure = object : SafetyCopy(safetyDir, dispatcher) {
+            override fun status() = Status(kept = true, savedAt = null)
+        }
+        val vm = BackupViewModel(backup, games, unsure, documents, { NOW }, { LONDON }, "TeamBayes test", dispatcher)
+        assertTrue(vm.state.value.copyKept)
+        vm.restore()
+        assertEquals(BackupOutcome.UndoFirst, vm.state.value.outcome)
+        assertTrue("Undo first, with the offer on screen", vm.state.value.copyKept)
+    }
+
+    // --- Interleaved: each coroutine runs only when the test lets it ---
+
+    /** A ViewModel whose coroutines wait in line on [scheduler], as the real ones can. */
+    private fun interleaved(scheduler: kotlinx.coroutines.test.TestCoroutineScheduler): Pair<BackupViewModel, SafetyCopy> {
+        // A main dispatcher and a separate io one, as in the app, so every switch to io is a
+        // point where another coroutine can run.
+        val main = kotlinx.coroutines.test.StandardTestDispatcher(scheduler, "main")
+        val io = kotlinx.coroutines.test.StandardTestDispatcher(scheduler, "io")
+        Dispatchers.setMain(main)
+        val copy = SafetyCopy(safetyDir, io)
+        return BackupViewModel(backup, games, copy, documents, { NOW }, { LONDON }, "TeamBayes test", io) to copy
+    }
+
+    /** The page's offer is what's on disk, and "undo first" never shows without it. */
+    private fun assertOfferIsTheTruth(vm: BackupViewModel) {
+        val onDisk = File(safetyDir, SafetyCopy.FILE_NAME).exists()
+        assertEquals("offer vs disk", onDisk, vm.state.value.copyKept)
+        if (vm.state.value.outcome == BackupOutcome.UndoFirst) assertTrue(vm.state.value.copyKept)
+        assertFalse(vm.state.value.outcome == BackupOutcome.UndoCopyUnreadable)
+    }
+
+    @Test fun interleaved_theStartUpForget_andARestoreTappedAtOnce() = kotlinx.coroutines.test.runTest {
+        // A leftover copy identical to the phone (the restore never happened).
+        safetyDir.mkdirs()
+        File(safetyDir, SafetyCopy.FILE_NAME).writeBytes((BackupCodec.export(phoneNow(), NOW, LONDON, "TeamBayes test") as ExportResult.Ready).bytes)
+        // The forget is held while it reads the phone, with the copy still on disk.
+        val reading = CompletableDeferred<Unit>()
+        backup.gate = reading
+        val (vm, _) = interleaved(testScheduler)
+        documents.files["content://another"] = fileOf(another)
+        vm.restoreFrom("content://another") // tapped while the forget is held
+        advanceUntilIdle()
+        reading.complete(Unit)
+        advanceUntilIdle()
+        assertOfferIsTheTruth(vm)
+        assertNotNull("The leftover was forgotten, so the restore is asked", vm.state.value.restoreQuestion)
+    }
+
+    @Test fun interleaved_keepRestored_withUndoAndRestoreTappedAtOnce() = kotlinx.coroutines.test.runTest {
+        val (vm, _) = interleaved(testScheduler)
+        documents.files["content://picked"] = fileOf(inFile)
+        vm.restoreFrom("content://picked")
+        advanceUntilIdle()
+        vm.confirmRestore()
+        advanceUntilIdle()
+        assertOfferIsTheTruth(vm)
+        assertTrue(vm.state.value.copyKept)
+
+        documents.files["content://another"] = fileOf(another)
+        vm.keepRestored()
+        vm.askUndo()
+        vm.restoreFrom("content://another")
+        vm.confirmRestore()
+        assertOfferIsTheTruth(vm)
+        runCurrent()
+        assertOfferIsTheTruth(vm)
+        advanceUntilIdle()
+        assertOfferIsTheTruth(vm)
+        assertNull(vm.state.value.undoQuestion)
+        assertFalse(vm.state.value.copyKept)
+
+        // And a restore afterwards keeps a new copy, and the offer shows it.
+        vm.restoreFrom("content://another")
+        advanceUntilIdle()
+        vm.confirmRestore()
+        vm.keepRestored() // too soon: the restore is running
+        advanceUntilIdle()
+        assertOfferIsTheTruth(vm)
+        assertTrue(vm.state.value.copyKept)
+        assertEquals(BackupOutcome.Restored(2, 1), vm.state.value.outcome)
     }
 
     @Test fun keepRestored_whileBusy_isIgnored() {

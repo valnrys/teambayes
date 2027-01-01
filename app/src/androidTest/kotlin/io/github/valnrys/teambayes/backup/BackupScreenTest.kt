@@ -125,7 +125,7 @@ class BackupScreenTest {
 
     @Test
     fun afterARestore_theUndoOfferShows_andAsksBeforeUndoing() {
-        state = BackupUiState(outcome = BackupOutcome.Restored(17, 26), undoSince = Instant.parse("2027-01-01T18:30:00Z"))
+        state = BackupUiState(outcome = BackupOutcome.Restored(17, 26), copyKept = true, undoSince = Instant.parse("2027-01-01T18:30:00Z"))
         show()
         composeRule.onNodeWithText("Restored 17 players and 26 games.").assertIsDisplayed()
         substring("A backup was restored on").assertIsDisplayed()
@@ -177,7 +177,7 @@ class BackupScreenTest {
 
     @Test
     fun whileAnUndoIsOnOffer_restoreIsOff_andSaysWhy_butBackUpIsOn() {
-        state = BackupUiState(undoSince = Instant.parse("2027-01-01T18:30:00Z"))
+        state = BackupUiState(copyKept = true, undoSince = Instant.parse("2027-01-01T18:30:00Z"))
         show()
         composeRule.onNodeWithText("Undo the last restore or choose Keep restored data before restoring again.").assertExists()
         composeRule.onNodeWithText("Restore from a file").assertIsNotEnabled()
@@ -186,7 +186,7 @@ class BackupScreenTest {
 
     @Test
     fun onFirstRun_aLeftoverCopy_isOffered_soItCanBeDecided() {
-        state = BackupUiState(undoSince = Instant.parse("2027-01-01T18:30:00Z"))
+        state = BackupUiState(copyKept = true, undoSince = Instant.parse("2027-01-01T18:30:00Z"))
         show(firstRun = true)
         composeRule.onNodeWithText("Keep restored data").performClick()
         composeRule.onNodeWithText("Restore from a file").assertIsNotEnabled()
@@ -195,7 +195,7 @@ class BackupScreenTest {
 
     @Test
     fun whileBusy_theButtonsAreOff_andTheWorkIsSaid() {
-        state = BackupUiState(work = BackupWork.RESTORING, undoSince = Instant.parse("2027-01-01T18:30:00Z"))
+        state = BackupUiState(work = BackupWork.RESTORING, copyKept = true, undoSince = Instant.parse("2027-01-01T18:30:00Z"))
         show()
         composeRule.onNodeWithText("Restoring…").assertIsDisplayed()
         composeRule.onNodeWithText("Back up to a file").assertIsNotEnabled()

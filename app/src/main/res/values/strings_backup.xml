@@ -29,6 +29,7 @@
     <string name="backup_work_saving">Saving the backup…</string>
     <string name="backup_work_reading">Reading the file…</string>
     <string name="backup_work_restoring">Restoring…</string>
+    <string name="backup_work_keeping">Keeping the restored data…</string>
     <string name="backup_work_undoing">Putting your earlier data back…</string>
 
     <!-- Counts, used inside sentences -->
@@ -82,6 +83,7 @@
 
     <!-- Undo -->
     <string name="backup_undo_offer">A backup was restored on %1$s. What was on this phone before is kept, so you can put it back.</string>
+    <string name="backup_undo_offer_no_date">A backup was restored earlier. What was on this phone before is kept, so you can put it back.</string>
     <string name="backup_undo_button">Undo restore</string>
     <string name="backup_keep_button">Keep restored data</string>
     <string name="backup_undo_title">Undo the restore?</string>

@@ -213,7 +213,7 @@ private fun PageContent(
 
         // Shown on first run too, should a copy somehow be kept there: the organiser has to
         // be able to decide about it, since it blocks restoring.
-        state.undoSince?.let { UndoOffer(it, idle, actions, zone) }
+        if (state.copyKept) UndoOffer(state.undoSince, idle, actions, zone)
         if (!firstRun) {
             Body(stringResource(R.string.backup_explainer))
 
@@ -234,7 +234,7 @@ private fun PageContent(
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
-        val undoOnOffer = state.undoSince != null
+        val undoOnOffer = state.copyKept
         if (undoOnOffer) {
             Text(
                 text = stringResource(R.string.backup_undo_first),
@@ -268,6 +268,7 @@ private fun Progress(work: BackupWork) {
                     BackupWork.READING -> R.string.backup_work_reading
                     BackupWork.RESTORING -> R.string.backup_work_restoring
                     BackupWork.UNDOING -> R.string.backup_work_undoing
+                    BackupWork.KEEPING -> R.string.backup_work_keeping
                 },
             ),
             style = MaterialTheme.typography.bodyMedium,
@@ -297,11 +298,12 @@ private fun OutcomeLine(outcome: BackupOutcome, zone: ZoneId) {
 
 /** "A backup was restored on …", with Undo restore and Keep restored data. */
 @Composable
-private fun UndoOffer(since: Instant, enabled: Boolean, actions: BackupActions, zone: ZoneId) {
+private fun UndoOffer(since: Instant?, enabled: Boolean, actions: BackupActions, zone: ZoneId) {
     Surface(shape = TeamBayesShapes.card, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                stringResource(R.string.backup_undo_offer, since.asDayAndTime(zone)),
+                // Without a readable time (a clock at or before 1970, say) it still offers both.
+                if (since != null) stringResource(R.string.backup_undo_offer, since.asDayAndTime(zone)) else stringResource(R.string.backup_undo_offer_no_date),
                 style = MaterialTheme.typography.bodyMedium,
             )
             ButtonRow {
@@ -407,6 +409,7 @@ private fun BackupScreenPreview() {
         BackupScreen(
             state = BackupUiState(
                 outcome = BackupOutcome.Saved(12, 34),
+                copyKept = true,
                 undoSince = Instant.parse("2027-01-01T18:30:00Z"),
             ),
             actions = NoBackupActions(),
