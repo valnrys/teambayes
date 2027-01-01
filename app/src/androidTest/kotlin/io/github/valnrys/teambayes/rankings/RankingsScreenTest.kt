@@ -67,6 +67,11 @@ class RankingsScreenTest {
     @Test
     fun emptyStateExplainsHowToGetRanked() {
         show()
+        // Storage answers on its own thread, which the test's idle check doesn't wait for,
+        // and until then the screen is loading and rightly shows no empty message.
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithTag(RANKINGS_EMPTY_TAG).fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithText("No ranked players yet", substring = true).assertIsDisplayed()
     }
 
