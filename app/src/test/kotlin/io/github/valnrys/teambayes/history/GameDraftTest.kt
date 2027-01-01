@@ -378,13 +378,21 @@ class GameDraftTest {
         val exportedAt = java.time.Instant.parse("2027-01-01T12:00:00Z")
         val tried = mutableSetOf<String>()
         var saves = 0
+        // What can be typed in a score box: blank (which counts as 0), the ends of the range,
+        // too many digits, and things that aren't digits at all.
+        val typings: List<(kotlin.random.Random) -> String> = listOf(
+            { "" }, { "0" }, { "99" }, { "100" }, { "7a" }, { "-3" }, { " " }, { "\u0663" },
+            { it.nextInt(0, 100).toString() }, { it.nextInt(0, 6).toString() },
+        )
         repeat(3000) { seed ->
             val random = kotlin.random.Random(seed)
             val split = random.nextInt(1, people.size)
             val goals = people.associateWith { if (random.nextInt(3) == 0) random.nextInt(0, 4) else 0 }
             val teamA = people.take(split)
             val teamB = people.drop(split)
-            val score = if (random.nextBoolean()) null else Score(random.nextInt(0, 6), random.nextInt(0, 6))
+            // Mostly small scores, sometimes anything up to 99.
+            fun side() = if (random.nextInt(4) == 0) random.nextInt(0, 100) else random.nextInt(0, 6)
+            val score = if (random.nextBoolean()) null else Score(side(), side())
             val game = FinalGame(
                 id = "g1",
                 playedAt = LocalDate.of(2026, 11, 14).toPlayedAt(zone),
@@ -399,18 +407,21 @@ class GameDraftTest {
             var d = game.toDraft(zone)
             repeat(random.nextInt(0, 12)) {
                 val who = people.random(random)
-                d = when (random.nextInt(10)) {
-                    0 -> d.withGoalChange(who, if (random.nextBoolean()) 1 else -1).also { tried += "goal" }
-                    1 -> d.adjustToggled().also { tried += "adjust" }
-                    2 -> d.withTypedScore(Team.entries.random(random), random.nextInt(0, 6).toString()).also { tried += "typed" }
-                    3 -> d.withUnrecordedWinner(Outcome.entries.random(random)).also { tried += "winner" }
-                    4 -> d.scoreAdded().also { tried += "added" }
-                    5 -> (if (game.score == null) d.scoreRemoved() else d).also { tried += "removed" }
-                    6 -> d.moved(who).also { tried += "moved" }
-                    7 -> d.removed(who).also { tried += "out" }
-                    8 -> d.added(who, Team.entries.random(random)).also { tried += "in" }
-                    else -> d
+                val (kind, next) = when (random.nextInt(9)) {
+                    0 -> "goal" to d.withGoalChange(who, if (random.nextBoolean()) 1 else -1)
+                    1 -> "adjust" to d.adjustToggled()
+                    2 -> "typed" to d.withTypedScore(Team.entries.random(random), typings.random(random)(random))
+                    3 -> "winner" to d.withUnrecordedWinner(Outcome.entries.random(random))
+                    4 -> "added" to d.scoreAdded()
+                    // The screen offers this only for a game stored with no score.
+                    5 -> "removed" to (if (game.score == null) d.scoreRemoved() else d)
+                    6 -> "moved" to d.moved(who)
+                    7 -> "out" to d.removed(who)
+                    else -> "in" to d.added(who, Team.entries.random(random))
                 }
+                // Counted only when it changed the draft, so "every kind tried" means something.
+                if (next != d) tried += kind
+                d = next
             }
             // Only a draft with no problem can be saved (an empty side, or an untouched 0-0).
             if (d.problem(today) != null) return@repeat
