@@ -322,8 +322,10 @@ private fun GameCard(game: HistoryGame, onOpenPlayer: (String) -> Unit, onEdit: 
                 Badge(game.outcome.badgeText(), badgeColor)
             }
             ScoreLine(game)
-            // Two columns need about 260 dp of card each at the default text size. Below that
-            // (a narrow phone, or big text) they stack, as the record step's goal lists do.
+            // Side by side needs the card's inside to be at least SideBySideMinWidth wide for
+            // both columns together, scaled up with the text size: the width is divided by the
+            // font scale before comparing. Narrower (a narrow phone, or big text) and they
+            // stack, as the record step's goal lists do.
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 val fontScale = LocalDensity.current.fontScale
                 if (maxWidth / fontScale >= SideBySideMinWidth) {
