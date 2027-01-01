@@ -15,3 +15,11 @@ captures/
 *.apk
 *.aab
 *.hprof
+
+# Real web-version dumps and real backups hold real names: never commit them.
+# The invented test data under tools/webimport/testdata/ is the only exception.
+web-dump*.json
+web-import*.json
+teambayes-backup-*.json
+/tools/webimport/out/
+!/tools/webimport/testdata/web-dump-invented.json

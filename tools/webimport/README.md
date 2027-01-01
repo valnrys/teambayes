@@ -12,8 +12,18 @@ and touches no database.
 
 ## 1. Export the three tables
 
-Run this once. Replace the placeholder with the connection string from your
-database dashboard. Don't paste the real string anywhere that gets committed.
+Run this once, in a terminal on your laptop. It reads from the web version's
+database and writes one file. It changes nothing in the database.
+
+First put the database's connection string (from your database provider's
+dashboard) in a variable for this terminal session only. Type it at the prompt
+rather than saving it in a file, and never put it in the repo:
+
+```sh
+read -rs WEB_DATABASE_URL && export WEB_DATABASE_URL   # paste it, press Enter; nothing is shown
+```
+
+Then run:
 
 ```sh
 mkdir -p ~/teambayes-private
@@ -25,9 +35,15 @@ psql "$WEB_DATABASE_URL" -At -c "
   )" > ~/teambayes-private/web-dump.json
 ```
 
+Quick check that it worked: the file should start with `{"social_players"` and
+be a few kilobytes at least. An empty file or an error message means the query
+or the connection failed; fix that before going on.
+
 **Keep the dump in `~/teambayes-private/`, never inside the repo.** It has real
 names. The converter refuses any input or output path inside a git repository,
-so a slip can't end up in a commit.
+and `.gitignore` blocks `web-dump*.json`, `web-import*.json` and
+`teambayes-backup-*.json` as a second net, so a slip can't end up in a commit.
+The same goes for the two files the converter writes: keep them there too.
 
 ## 2. Convert
 
@@ -73,44 +89,72 @@ The converter prints to the terminal (stderr):
   the web version's Rankings page. Played-game counts will be your web counts
   minus the skipped games.
 
-## 4. Restore on the phone
+## 4. Before you restore on the phone
 
-**Try it on an emulator first.** Copy `teambayes-backup.json` onto the device,
-then **Players → Back up & restore → Restore**, pick the file and confirm. It
-replaces everything on that device, and keeps a safety copy so it can be undone.
-On the emulator, check Rankings against `reference-tallies.json` (games, W-D-L,
-goals, last five), then do the same on your real phone.
+Check these first. Restoring **replaces everything** on the phone it is done on.
+
+1. **Counts.** The players and games in the summary should equal the web
+   version's, minus the games listed as skipped. If a skip surprises you, stop
+   and look at that game on the web version.
+2. **The table.** Pick three or four players, including one who has left, and
+   compare their games / won / drawn / lost / goals with the web version's
+   Rankings page.
+3. **Dates.** Look at the first and last game dates. Each game is noon on its
+   day, so a game can't land on the wrong day, but a wrong `--zone` shifts the
+   clock time.
+4. **Try it on an emulator (or a spare phone) first**, not your real phone.
+
+Then restore: copy `teambayes-backup.json` onto the device, open
+**Players → Back up & restore → Restore**, pick the file and confirm. The phone
+checks the whole file before changing anything; if it refuses, it says why and
+nothing changes. A game waiting to be finished on the phone blocks a restore, so
+finish or discard it first. The phone keeps a safety copy of what was there, so
+you can undo.
+
+After restoring, open Rankings and compare games, W-D-L, goals and last five
+with `reference-tallies.json`. They should match exactly. Then do the same on
+your real phone.
 
 ## What will and won't match
 
 - **Will match exactly:** games played, wins, draws, losses, goals, and recent form.
-- **Won't match: Skill numbers.** They'll read **lower than on the web version,
-  roughly 40 to 80 points**, and a few close players may swap places. The phone uses
-  a slightly different rating model. Don't use Skill to check the import.
+- **Won't match: Skill numbers.** The phone rates players with a different model
+  (everyone imported starts at the same value, 25), so its Skill numbers will not
+  equal the web version's, and close players may swap places. Don't use Skill to
+  check the import.
 - Imported games are marked as imported. Their scores (and who picked the teams)
   weren't recorded on the web, so the phone shows "Score not recorded" for them.
   The winner is kept. Missing goals count as 0.
 
 ## Developing this
 
-Tests use an invented dump in `testdata/` (made-up names only):
+Tests use an invented dump in `testdata/` (made-up names only, about 30 games and
+14 players, shaped like the real data: mostly games with no score or goals, a few
+with them, draws, uneven teams, a player who left, a player who appears once, two
+games on one day, a late joiner, and every kind of row the converter skips):
 
 ```sh
 python3 -I -m unittest discover -s tools/webimport
 ```
 
-To regenerate the expected files after an intended change:
+To regenerate the expected files after an intended change, from the repo root:
 
 ```sh
 python3 -I tools/webimport/convert.py tools/webimport/testdata/web-dump-invented.json \
-  tools/webimport/testdata/expected-backup.json --zone Europe/London --test --exported-at 2027-01-01T18:30:05.120Z
+  tools/webimport/testdata/expected-backup.json --zone Europe/London --test \
+  --exported-at 2027-01-01T18:30:05.120Z
+mv tools/webimport/testdata/reference-tallies.json tools/webimport/testdata/expected-reference-tallies.json
+cp tools/webimport/testdata/expected-backup.json tools/webimport/testdata/expected-reference-tallies.json \
+  app/src/test/resources/backup/
+tools/fixtures/.venv/bin/python tools/fixtures/generate_webimport.py
 ```
 
-(`--test` lets the tool read and write under `tools/webimport/testdata/` only.
-Write to `testdata/expected-backup.json` and rename the `reference-tallies.json`
-beside it to `expected-reference-tallies.json`.)
+(`--test` lets the tool read and write under `tools/webimport/testdata/` only.)
+The last line needs the environment in `tools/fixtures/README.md`. It writes the
+openskill reference ratings to `app/src/test/resources/fixtures/webimport-replay.json`.
 
-The phone's reference ratings for the same invented games come from
-`tools/fixtures/generate_webimport.py` (needs the environment described in
-`tools/fixtures/README.md`; it writes
-`app/src/test/resources/fixtures/webimport-replay.json`).
+The phone side of the contract is `WebImportContractTest` (run with
+`./gradlew test`): it reads the copy of the converter's output, replays it and
+compares every player with the openskill file (to 1e-9) and the tallies (exactly).
+A Python test fails if the copies under `app/src/test/resources/backup/` ever differ
+from `testdata/`.
