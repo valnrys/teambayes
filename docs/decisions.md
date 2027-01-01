@@ -490,3 +490,42 @@ tab (or an earlier game is, which moves this game's Skill changes), the result a
 movement are worked out again. If it's deleted, match day goes back to an empty roster
 with a notice saying why, rather than showing a game that no longer exists.
 
+If the Skill changes can't be worked out, the up-to-date result still shows at once.
+The movement already on screen stays only if it was worked out from exactly the game just
+read: the same players on the same sides, the same score and winner, the same day.
+Anything else shows "not available" rather than a movement that may be wrong (a player
+moved from winners to losers would still show a rise). The done step then tries again
+by itself, with the same growing pause as other reads (1s, doubling, at most 30s), and
+waits inside the refresh, so a newer edit, a delete or leaving the done step cancels
+the wait at once. One gap is accepted: an edit to an *earlier* game changes this game's
+movement without changing this game, so a kept movement can be out of date until a
+retry works. Catching it would mean comparing every earlier game, for a rare case.
+
+## The keyboard resizes the screen, and fields focus only from a tap
+*2027-01-01*
+
+The activity uses `adjustResize`. Without it the system slid the whole window up to
+show the focused field, which pushed the Players list and the player page under the
+status bar and left Cancel and Add hidden below the field. Now the keyboard is an inset
+like the status bar, and screens make room for it. The Players and History lists take
+all their insets as padding outside the list, so the keyboard shrinks the list instead
+of covering it.
+
+A field never focuses itself. Tapping "+ New player" or a row's pencil makes a one-off
+request, held in memory and deliberately not saved, so coming back to the tab, rotating
+or scrolling the field back into view doesn't pop the keyboard. Leaving the list drops
+focus. Asking for one field first lets go of the other, so typing can't keep going into
+the new-player name after a rename starts.
+
+`keepInViewWhileFocused` treats a field and its buttons as one group. It scrolls the
+group into view when focus arrives, and again while focused when the keyboard or the
+group grows (a "name taken" message). It does nothing when either shrinks: closing the
+keyboard leaves the field focused, and someone who has scrolled up shouldn't be pulled
+back down.
+
+## Lint runs with `check`
+*2027-01-01*
+
+`./gradlew check` includes `:app:lint`, which fails the build on any error, including
+NewApi for code newer than minSdk 26. Run it (or `:app:lintDebug`) before asking for a
+review: `LocalDate.EPOCH`, which needs API 34, once got as far as review without it.
