@@ -442,7 +442,7 @@ class BackupViewModelTest {
         val copy = BackupCodec.decode(assertNotNullText(safetyCopyText()), NOW) as DecodeResult.Ok
         assertEquals(onPhone.players.toSet(), copy.snapshot.players.toSet())
         assertEquals(onPhone.games, copy.snapshot.games)
-        assertNotNull(vm.state.value.undoSince)
+        assertUndoOffered(vm)
     }
 
     @Test fun restore_theCopyIsWrittenBeforeTheReplace() {
@@ -517,7 +517,7 @@ class BackupViewModelTest {
         vm.restore(another) // refused again, and couldn't have replaced anyway
         backup.failReplace = false
         assertEquals(BackupOutcome.UndoFirst, vm.state.value.outcome)
-        assertNotNull(vm.state.value.undoSince)
+        assertUndoOffered(vm)
 
         vm.askUndo()
         vm.confirmUndo()
@@ -725,7 +725,7 @@ class BackupViewModelTest {
         // The app is opened again in the same process.
         val next = viewModel()
         assertTrue(next.state.value.copyKept)
-        assertNotNull(next.state.value.undoSince)
+        assertUndoOffered(next)
         assertEquals(SafetyCopy.Kind.UNDO, next.state.value.copyKind)
         next.askUndo()
         assertEquals(onPhone.players.size, next.state.value.undoQuestion!!.players)
@@ -923,6 +923,13 @@ class BackupViewModelTest {
 
     // --- An interrupted restore or undo is worked out from fingerprints ---
 
+    /** [vm] offers to undo a restore: a copy is kept, it's an undo, and its time is known. */
+    private fun assertUndoOffered(vm: BackupViewModel) {
+        assertTrue(vm.state.value.copyKept)
+        assertEquals(SafetyCopy.Kind.UNDO, vm.state.value.copyKind)
+        assertNotNull(vm.state.value.undoSince)
+    }
+
     private fun fingerprintNow(): String = assertNotNullText(BackupCodec.fingerprint(phoneNow()))
 
     /** Restores [inFile] fully, so an UNDO copy of [onPhone] is kept; then "Android closes the app". */
@@ -1110,15 +1117,16 @@ class BackupViewModelTest {
     }
 
     @Test fun aCopyWhoseStateCantBeRead_countsAsKept_forTheOfferAndTheBlockAlike() {
-        // What SafetyCopy.status answers when the disk won't say.
+        // Exactly what SafetyCopy.status answers when the disk won't say.
         val unsure = object : SafetyCopy(safetyDir, dispatcher) {
-            override fun status() = Status(kept = true, savedAt = null)
+            override fun status() = Status(kept = true, savedAt = null, kind = Kind.UNSURE)
         }
         val vm = BackupViewModel(backup, games, unsure, documents, { NOW }, { LONDON }, "TeamBayes test", dispatcher).also { it.pageOpened() }
         assertTrue(vm.state.value.copyKept)
+        assertEquals(SafetyCopy.Kind.UNSURE, vm.state.value.copyKind)
         vm.restore()
-        assertEquals(BackupOutcome.UndoFirst, vm.state.value.outcome)
-        assertTrue("Undo first, with the offer on screen", vm.state.value.copyKept)
+        assertEquals(BackupOutcome.RemoveCopyFirst, vm.state.value.outcome)
+        assertTrue("Remove first, with the offer on screen", vm.state.value.copyKept)
     }
 
     // --- Interleaved: each coroutine runs only when the test lets it ---
@@ -1508,8 +1516,9 @@ class BackupViewModelTest {
 
     @Test fun aCopyThatDiffersFromThePhone_isKeptAndOffered() = kotlinx.coroutines.test.runTest(dispatcher) {
         safety().save(String((BackupCodec.export(another, NOW, LONDON, "TeamBayes test") as ExportResult.Ready).bytes))
+        safety().markUndo() // its restore went through
         val vm = viewModel()
-        assertNotNull(vm.state.value.undoSince)
+        assertUndoOffered(vm)
         assertNotNull(safetyCopyText())
     }
 
@@ -1518,7 +1527,7 @@ class BackupViewModelTest {
         safetyDir.mkdirs()
         File(safetyDir, SafetyCopy.FILE_NAME).writeText("old")
         val vm = viewModel()
-        assertNotNull(vm.state.value.undoSince)
+        assertUndoOffered(vm)
         vm.restore()
         assertEquals(BackupOutcome.UndoFirst, vm.state.value.outcome)
         vm.keepRestored()
@@ -1592,7 +1601,7 @@ class BackupViewModelTest {
         replacing.complete(Unit)
         assertEquals(BackupOutcome.Restored(3, 2), first.state.value.outcome)
         assertNotNull(safetyCopyText())
-        assertNotNull(second.state.value.undoSince)
+        assertUndoOffered(second)
     }
 
     @Test fun restore_no_changesNothing() {
@@ -1739,7 +1748,7 @@ class BackupViewModelTest {
         viewModel().restore()
         // A new ViewModel, as after process death, finds the copy on disk.
         val later = viewModel()
-        assertNotNull(later.state.value.undoSince)
+        assertUndoOffered(later)
         later.askUndo()
         later.confirmUndo()
         assertEquals(BackupOutcome.Undone(2, 1), later.state.value.outcome)
@@ -1753,7 +1762,7 @@ class BackupViewModelTest {
         assertNull(vm.state.value.undoQuestion)
         vm.confirmUndo()
         assertEquals(1, backup.replaced.size)
-        assertNotNull(vm.state.value.undoSince)
+        assertUndoOffered(vm)
     }
 
     @Test fun keepRestored_deletesTheCopy_andTheOffer() {
@@ -1853,7 +1862,7 @@ class BackupViewModelTest {
         vm.restore()
         vm.pageClosed()
         assertNull(vm.state.value.outcome)
-        assertNotNull(vm.state.value.undoSince)
+        assertUndoOffered(vm)
     }
 
     private fun assertNotNullText(text: String?): String {

@@ -80,7 +80,7 @@ class SafetyCopyTest {
         copy().save("from a phone whose clock said 1970")
         copy().markUndo()
         File(dir, "before-restore.json").setLastModified(0)
-        assertEquals(SafetyCopy.Status(kept = true, savedAt = null), copy().status())
+        assertEquals(SafetyCopy.Status(kept = true, savedAt = null, kind = SafetyCopy.Kind.UNDO), copy().status())
         assertTrue(copy().status().kept)
     }
 

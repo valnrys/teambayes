@@ -57,8 +57,10 @@ open class SafetyCopy(private val dir: File, private val io: CoroutineDispatcher
      *
      * @property savedAt `null` when the file's time can't be read or is at or before the
      *   start of 1970 (a phone whose clock was that far wrong): the copy is still kept.
+     * @property kind what the copy can be used for. Always given (no default), so nothing
+     *   can be an undo by leaving it out; with no copy kept it means nothing.
      */
-    data class Status(val kept: Boolean, val savedAt: Instant?, val kind: Kind = Kind.UNDO)
+    data class Status(val kept: Boolean, val savedAt: Instant?, val kind: Kind)
 
     /** What a kept copy is for. */
     enum class Kind {
@@ -213,7 +215,7 @@ open class SafetyCopy(private val dir: File, private val io: CoroutineDispatcher
      */
     open fun status(): Status = try {
         if (!file.exists()) {
-            Status(kept = false, savedAt = null)
+            Status(kept = false, savedAt = null, kind = Kind.UNDO)
         } else {
             Status(kept = true, savedAt = file.lastModified().takeIf { it > 0 }?.let(Instant::ofEpochMilli), kind = kind())
         }
