@@ -395,6 +395,11 @@ syntax and a back stack we don't need; it earns its place if deep links or scree
 several levels deep arrive. The bar hides while the keyboard is open, like match day's
 footers, so typing never squeezes a screen.
 
+Inside the Players tab the same holds one level down: the list, a player's page and the
+Back up & restore page each keep their remembered state while another shows, so coming
+back to the list finds it where it was left. (Added with milestone 50; before that the
+list went back to the top.)
+
 A player's page opened from Rankings or History has a back button named for where it
 goes ("← Rankings"), not "← Players". Tapping the Players tab while it shows closes any
 player's page and shows the list, as tapping the current tab does in most apps; it also
@@ -601,6 +606,13 @@ none. Phone backups are off for the app (`allowBackup="false"`), so a file saved
 way is the only copy outside the phone, which the page says. The suggested name is
 `teambayes-backup-YYYY-MM-DD.json`.
 
+Back up makes and checks the file before the picker opens, because the picker creates
+the file as soon as the organiser taps Save. A backup that wouldn't restore therefore
+never leaves an empty file behind, and the bytes checked are the bytes written. If
+writing then fails, the app deletes the picked file; if it can't, it says part of a
+backup may be left there. The Back up & restore page replaces the Players list on its tab,
+and the list keeps its scroll position while it's away (see below).
+
 ## History edits games with no score; keptWinner stays for the rest
 *2027-01-01*
 
@@ -677,8 +689,8 @@ could save a backup it would refuse. Now:
 - "In the future" means more than a day after the later of the file's own `exportedAt`
   and the restoring phone's clock. A file from a phone whose clock ran ahead restores on
   one whose clock is right, and the other way round.
-- Back up reads its own file back before saving it. If the app would refuse the file,
-  nothing is written and the page says why, in the words a restore would use. That
+- Back up reads its own file back before the file picker opens. If the app would refuse
+  the file, no file is made and the page says why, in the words a restore would use. That
   covers what the repository can hold but a backup can't: a name no screen can type, more
   than 99 goals, more than 64 in a game, or a clock put back by more than a day after a
   game was saved. The safety copy before a restore is checked the same way.
