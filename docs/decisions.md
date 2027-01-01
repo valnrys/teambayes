@@ -880,6 +880,18 @@ ahead) or is refused with its reason, never for a date. Another restores backups
 fast-clock phones on a right-clock one, then backs up and restores again. The converter
 dropped its 2000 floor too, so its rules stay the phone's.
 
+## A backup that leaves out an unfinished game says so
+*2027-01-01*
+
+A backup file holds only finished games. So when "Back up to a file" succeeds while a game
+is unfinished on Match day, the success line adds: "The unfinished match day isn't in the
+file: finish it and back up again to include that game." The outcome carries a flag, read
+from the repository in the existing back-up path on the io thread after the write; backing
+up still takes no copy lock and touches no page state. It matters most before uninstalling
+the app (for instance to switch to a Play build), where the unfinished game would
+otherwise be lost silently; docs/release.md's warning box says to finish or discard it
+first.
+
 ## Backup names follow the repository's rule, which is stricter than the database's
 *2027-01-01*
 
@@ -907,12 +919,18 @@ refuses to run if the repo's own `gradle.properties` or `local.properties` holds
 With no key, everything still configures, and debug builds and tests are unaffected.
 `assembleRelease` then makes an unsigned APK, named `...-release-unsigned.apk` so it can't
 be mistaken for an installable one; it is useful for checking size. With one to three of
-the four set, the build stops when it configures and names the missing ones, so a typo can't
-quietly give an unsigned APK. A leading `~/` in `storeFile` is expanded, a missing file or
-a space at the end of a value is refused, and the error never prints the path (it holds the
+the four set, any release packaging stops as soon as Gradle has planned its tasks and names the
+missing ones, so a typo can't quietly give an unsigned APK. A leading `~/` in `storeFile` is
+expanded, a missing file or a space at the end of a value is refused, and the error never prints the path (it holds the
 local user name and ends up in shared logs). `bundleRelease` stops as soon as Gradle has
 planned its tasks, before compiling, because an unsigned bundle is useless to Google Play
 and failing early beats failing at upload.
+
+These signing checks run only when a release is going to be packaged, so a half-edited user
+file or an unplugged drive never blocks tests, the debug build or opening the project in the
+IDE. The one check that always runs is that no `gradle.properties` (root or any module) or
+`local.properties` in the project has a real `teambayes.signing.` line; a comment naming the
+properties is fine, and the error names the file relative to the repo root.
 
 ## Releases are shrunk with R8, and the app needs no keep rules of its own
 *2027-01-01*
@@ -988,12 +1006,17 @@ the others, rather than as an enum object.
 ## Version names are strict, and the check is tested
 *2027-01-01*
 
-`AppVersion` (in `buildSrc`, compiled into the engine module's tests too) turns
+`AppVersion` (in `buildSrc`) turns
 `major.minor.patch` into `versionCode`. It accepts exactly three plain numbers (no leading
 zeros, signs or extra parts), minor and patch 0 to 99, major up to 209,999 (so the code
 stays under Play's 2,100,000,000), and a code of at least 1. So two names never give one
 code and a later version never a lower one. `AppVersionTest` covers ordering, the
-rejected forms and the limits, and runs with `./gradlew test`.
+rejected forms and the limits, and runs with `./gradlew test`. To test the very file the
+build uses without making one folder a source root of two modules (which IDEs drop from one
+of them, and which would break the engine's test compile if `buildSrc` ever used a Gradle
+API), a `Sync` task in the engine module copies just `AppVersion.kt` into the engine's build
+folder and only that copy is a test source root. An included build would also work but is
+heavier. Breaking the function (letting code 0 through) makes the test fail.
 
 ## `check` runs every permission guard
 *2027-01-01*

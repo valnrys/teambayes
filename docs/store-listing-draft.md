@@ -46,7 +46,7 @@ TeamBayes asks for no permissions you have to grant: no internet, contacts, loca
 
 - **Category:** Sports (or Tools).
 - **Contact email:** <yours>. Shown publicly.
-- **Privacy policy URL:** <where you publish docs/privacy-policy-draft.md>.
+- **Privacy policy URL:** <where you publish the final docs/privacy-policy.md (made from the draft, see docs/release.md)>.
 - **Tags / keywords:** five-a-side, football, teams, team picker, ratings.
 
 ## Art you still need to make (the repo has none of it)

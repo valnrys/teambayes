@@ -22,7 +22,7 @@ You need the Android SDK with platform 37 (`compileSdk 37`), either through Andr
 ./gradlew :app:installDebug    # installs it on a connected phone or emulator
 ```
 
-**Careful with your real phone.** A build you install this way is signed differently from the one Google Play will deliver, and Android won't install one over the other: you have to uninstall first, which **deletes every player and game on that phone**. Before switching between a self-installed build and a Play build, use Players → Back up & restore → Back up to a file, copy the file off the phone, and restore it afterwards. [docs/release.md](docs/release.md) has the details.
+**Careful with your real phone.** A build you install this way is signed differently from the one Google Play will deliver, and Android won't install one over the other: you have to uninstall first, which **deletes every player and game on that phone**. Before switching between a self-installed build and a Play build, first finish or discard any unfinished game on Match day (a backup file holds only finished games), then use Players → Back up & restore → Back up to a file, copy the file off the phone, and restore it afterwards. [docs/release.md](docs/release.md) has the details.
 
 TeamBayes is offline by design. Every app build (debug and release) checks the final merged manifest with `verifyAllowedPermissions` and fails if the app asks for any permission that isn't on a short allowlist. INTERNET is not on it. The instrumented-test APK's manifest is checked too, against its own allowlist (just `REORDER_TASKS`, which the Espresso test library asks for).
 
