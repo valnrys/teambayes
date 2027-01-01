@@ -544,6 +544,119 @@ class BackupViewModelTest {
         assertEquals(inFile.players.toSet(), players.storedNow().toSet())
     }
 
+    // --- A question never outlives the page, and is never acted on once untrue ---
+
+    @Test fun leavingThePageWhileAFileIsRead_leavesNoQuestionForNextTime() {
+        val reading = CompletableDeferred<Unit>()
+        backup.gate = reading // held while it reads the phone, after the file decoded
+        val vm = viewModel()
+        documents.files["content://picked"] = fileOf(inFile)
+        vm.restoreFrom("content://picked")
+        assertEquals(BackupWork.READING, vm.state.value.work)
+        vm.pageClosed()
+        assertNull("Free to start again", vm.state.value.work)
+        // Players are added (first run, another tab), then the page is opened again.
+        players.replaceAllStored(onPhone.players + person("p-wilhelmina", created = 2))
+        reading.complete(Unit)
+        backup.gate = null
+        assertNull("No question from before the page was left", vm.state.value.restoreQuestion)
+        assertNull(vm.state.value.refusal)
+        assertEquals(onPhone.players.size + 1, players.storedNow().size)
+    }
+
+    @Test fun leavingThePage_dropsAnOpenRestoreQuestion_andTheYesThatWentWithIt() {
+        val vm = viewModel()
+        documents.files["content://picked"] = fileOf(inFile)
+        vm.restoreFrom("content://picked")
+        assertNotNull(vm.state.value.restoreQuestion)
+        vm.pageClosed()
+        assertNull(vm.state.value.restoreQuestion)
+        vm.confirmRestore() // a late tap: nothing to say yes to
+        assertTrue(backup.replaced.isEmpty())
+        assertNull(safetyCopyText())
+    }
+
+    @Test fun leavingThePage_dropsAnOpenUndoQuestion_andARefusal() {
+        val vm = viewModel()
+        vm.restore()
+        vm.askUndo()
+        assertNotNull(vm.state.value.undoQuestion)
+        vm.pageClosed()
+        assertNull(vm.state.value.undoQuestion)
+        vm.confirmUndo()
+        assertEquals(inFile.players.toSet(), players.storedNow().toSet())
+        assertTrue("The offer stays", vm.state.value.copyKept)
+
+        documents.files["content://junk"] = "not a backup".toByteArray()
+        vm.keepRestored()
+        vm.restoreFrom("content://junk")
+        assertNotNull(vm.state.value.refusal)
+        vm.pageClosed()
+        assertNull(vm.state.value.refusal)
+    }
+
+    @Test fun aRestoreQuestionWhoseCountsWentStale_isAskedAgain_notActedOn() {
+        val vm = viewModel()
+        documents.files["content://picked"] = fileOf(inFile)
+        vm.restoreFrom("content://picked")
+        assertEquals(2, vm.state.value.restoreQuestion!!.phonePlayers)
+        // Another tab adds a player while the question is open.
+        players.replaceAllStored(onPhone.players + person("p-wilhelmina", created = 2))
+        vm.confirmRestore()
+        assertTrue("Nothing replaced", backup.replaced.isEmpty())
+        assertNull(safetyCopyText())
+        val again = assertNotNullQuestion(vm.state.value.restoreQuestion)
+        assertEquals(3, again.phonePlayers)
+        assertEquals(1, again.phoneGames)
+        assertNull(vm.state.value.work)
+        vm.confirmRestore()
+        assertEquals(BackupOutcome.Restored(3, 2), vm.state.value.outcome)
+    }
+
+    @Test fun aRestoreQuestionForAnEmptyPhone_isAskedAgainOnceItHoldsPlayers() {
+        phoneHolds(Snapshot(emptyList(), emptyList()))
+        val vm = viewModel()
+        documents.files["content://picked"] = fileOf(inFile)
+        vm.restoreFrom("content://picked")
+        assertEquals(0, vm.state.value.restoreQuestion!!.phonePlayers)
+        players.replaceAllStored(listOf(person("p-wilhelmina")))
+        vm.confirmRestore()
+        assertTrue(backup.replaced.isEmpty())
+        assertEquals(1, vm.state.value.restoreQuestion!!.phonePlayers)
+    }
+
+    @Test fun anUndoQuestionWhoseCopyChanged_isAskedAgain_notActedOn() {
+        val asking = viewModel()
+        asking.restore() // copy holds onPhone: 2 players, 1 game
+        asking.askUndo()
+        assertEquals(2, asking.state.value.undoQuestion!!.players)
+        // Meanwhile another screen keeps the restored data and restores something else,
+        // so the copy now holds inFile: 3 players, 2 games.
+        val other = viewModel()
+        other.keepRestored()
+        other.restore(another)
+        asking.confirmUndo()
+        assertEquals("Nothing put back", another.players.toSet(), players.storedNow().toSet())
+        assertEquals(3, asking.state.value.undoQuestion!!.players)
+        assertNull(asking.state.value.work)
+        asking.confirmUndo()
+        assertEquals(BackupOutcome.Undone(3, 2), asking.state.value.outcome)
+        assertEquals(inFile.players.toSet(), players.storedNow().toSet())
+    }
+
+    @Test fun anUndoQuestionWhoseCopyWentAway_putsNothingBack() {
+        val asking = viewModel()
+        asking.restore()
+        asking.askUndo()
+        viewModel().keepRestored()
+        asking.confirmUndo()
+        assertEquals(BackupOutcome.UndoCopyUnreadable, asking.state.value.outcome)
+        assertEquals(inFile.players.toSet(), players.storedNow().toSet())
+        assertFalse(asking.state.value.copyKept)
+    }
+
+    private fun assertNotNullQuestion(q: RestoreQuestion?): RestoreQuestion { assertNotNull(q); return q!! }
+
     // --- One answer to "is a copy kept?" ---
 
     @Test fun aCopyWithNoReadableTime_stillShowsTheOffer_andCanBeKept() = kotlinx.coroutines.test.runTest(dispatcher) {

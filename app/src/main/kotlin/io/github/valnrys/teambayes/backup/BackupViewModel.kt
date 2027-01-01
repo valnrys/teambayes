@@ -281,6 +281,9 @@ class BackupViewModel(
     /** [prepareBackUp]'s work while it runs; cancelled if the page is left. */
     private var preparing: Job? = null
 
+    /** [restoreFrom]'s or [askUndo]'s reading while it runs; cancelled if the page is left. */
+    private var reading: Job? = null
+
     init {
         viewModelScope.launch {
             withCopy { withContext(io) { safety.forgetIfNothingToUndo(backup, clock()) } }
@@ -400,7 +403,7 @@ class BackupViewModel(
     override fun restoreFrom(document: String?) {
         picking = false
         if (document == null || !start(BackupWork.READING)) return
-        viewModelScope.launch {
+        reading = viewModelScope.launch {
             // Decided under the lock, and the offer published with it, so the page never
             // says "undo first" without the offer showing.
             val blocked = withCopy {
@@ -464,6 +467,17 @@ class BackupViewModel(
                     if (copyKept()) return@withCopy BackupOutcome.UndoFirst
                     if (pendingGameNow()) throw PendingGameBlocksRestoreException()
                     val current = backup.snapshot()
+                    // The question said what would be replaced. If that's no longer true
+                    // (players added on another tab, say), ask again with the true numbers.
+                    if (question != null && (current.players.size != question.phonePlayers || current.games.size != question.phoneGames)) {
+                        val noCopy = if (current.players.isEmpty()) null else (withContext(io) { exportNow(current) } as? ExportResult.Refused)?.problem
+                        toRestore = snapshot
+                        yesMeansWithoutCopy = noCopy != null
+                        _state.update {
+                            it.copy(restoreQuestion = question.copy(phonePlayers = current.players.size, phoneGames = current.games.size, noCopy = noCopy))
+                        }
+                        return@withCopy null
+                    }
                     val madeCopy = try {
                         keepSafetyCopy(current, withoutCopy)
                     } catch (e: CopyNotPossibleException) {
@@ -512,7 +526,7 @@ class BackupViewModel(
 
     override fun askUndo() {
         if (!_state.value.copyKept || !start(BackupWork.READING)) return
-        viewModelScope.launch {
+        reading = viewModelScope.launch {
             withCopy {
                 val decoded = readCopy()
                 if (decoded == null) {
@@ -548,6 +562,15 @@ class BackupViewModel(
         viewModelScope.launch {
             val outcome = withCopy {
                 try {
+                    // The question said what the copy holds. Read it again: if it's gone or
+                    // holds something else now, don't put back what the question described.
+                    val copy = readCopy() ?: return@withCopy BackupOutcome.UndoCopyUnreadable
+                    if (!sameData(copy.snapshot, snapshot)) {
+                        toPutBack = copy.snapshot
+                        val savedAt = withContext(io) { safety.status().savedAt }
+                        _state.update { it.copy(undoQuestion = UndoQuestion(copy.summary.players, copy.summary.games, savedAt)) }
+                        return@withCopy null
+                    }
                     if (pendingGameNow()) throw PendingGameBlocksRestoreException()
                     // The copy is deleted only once this has committed; if it throws, the
                     // copy and the offer stay.
@@ -564,7 +587,7 @@ class BackupViewModel(
                     BackupOutcome.UndoFailed
                 }
             }
-            finish(outcome)
+            if (outcome == null) _state.update { it.copy(work = null) } else finish(outcome)
         }
     }
 
@@ -595,14 +618,27 @@ class BackupViewModel(
     override fun pageClosed() {
         picking = false
         prepared = null
-        val wasPreparing = preparing?.isActive == true
+        // A backup being got ready, a file being read, or the copy being read for an undo:
+        // stopped. A restore, undo or keep already under way finishes (its work is quick and
+        // it's what the organiser said yes to).
+        val wasReading = preparing?.isActive == true || reading?.isActive == true
         preparing?.cancel()
         preparing = null
+        reading?.cancel()
+        reading = null
+        // No question or dialog outlives the page: by the next visit what it said may be
+        // untrue (players added on another tab, or after first run).
+        toRestore = null
+        yesMeansWithoutCopy = false
+        toPutBack = null
         _state.update {
             it.copy(
                 outcome = null,
                 savePickerName = null,
-                work = if (wasPreparing) null else it.work,
+                restoreQuestion = null,
+                refusal = null,
+                undoQuestion = null,
+                work = if (wasReading) null else it.work,
             )
         }
     }
