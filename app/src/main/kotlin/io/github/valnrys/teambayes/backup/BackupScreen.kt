@@ -215,8 +215,8 @@ private fun PageContent(
 
         // Shown on first run too, should a copy somehow be kept there: the organiser has to
         // be able to decide about it, since it blocks restoring.
-        if (state.copyFromFailedRestore && state.copyKept) {
-            LeftCopyOffer(idle, actions)
+        if (state.copyKept && state.copyKind != SafetyCopy.Kind.UNDO) {
+            LeftCopyOffer(state.copyKind, idle, actions)
         } else if (state.copyKept) {
             UndoOffer(state.undoSince, idle, actions, zone)
         }
@@ -243,7 +243,7 @@ private fun PageContent(
         val undoOnOffer = state.copyKept
         if (undoOnOffer) {
             Text(
-                text = stringResource(if (state.copyFromFailedRestore) R.string.backup_remove_copy_first else R.string.backup_undo_first),
+                text = stringResource(if (state.copyKind != SafetyCopy.Kind.UNDO) R.string.backup_remove_copy_first else R.string.backup_undo_first),
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -275,6 +275,7 @@ private fun Progress(work: BackupWork) {
                     BackupWork.RESTORING -> R.string.backup_work_restoring
                     BackupWork.UNDOING -> R.string.backup_work_undoing
                     BackupWork.KEEPING -> R.string.backup_work_keeping
+                    BackupWork.REMOVING -> R.string.backup_work_removing
                 },
             ),
             style = MaterialTheme.typography.bodyMedium,
@@ -325,10 +326,20 @@ private fun UndoOffer(since: Instant?, enabled: Boolean, actions: BackupActions,
  * nothing to undo: offer only to remove the copy (which "Keep restored data" does).
  */
 @Composable
-private fun LeftCopyOffer(enabled: Boolean, actions: BackupActions) {
+private fun LeftCopyOffer(kind: SafetyCopy.Kind, enabled: Boolean, actions: BackupActions) {
     Surface(shape = TeamBayesShapes.card, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource(R.string.backup_left_copy_offer), style = MaterialTheme.typography.bodyMedium)
+            Text(
+                stringResource(
+                    when (kind) {
+                        SafetyCopy.Kind.NOT_RESTORED -> R.string.backup_left_copy_offer
+                        SafetyCopy.Kind.PUT_BACK -> R.string.backup_left_copy_offer_put_back
+                        // True whichever it is: this app can't vouch for it, so it's never put back.
+                        SafetyCopy.Kind.UNSURE, SafetyCopy.Kind.UNDO -> R.string.backup_left_copy_offer_unsure
+                    },
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+            )
             ButtonRow {
                 PrimaryButton(stringResource(R.string.backup_remove_copy_button), onClick = actions::keepRestored, enabled = enabled)
             }

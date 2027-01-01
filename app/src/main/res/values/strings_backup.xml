@@ -30,6 +30,7 @@
     <string name="backup_work_reading">Reading the file…</string>
     <string name="backup_work_restoring">Restoring…</string>
     <string name="backup_work_keeping">Keeping the restored data…</string>
+    <string name="backup_work_removing">Removing the copy…</string>
     <string name="backup_work_undoing">Putting your earlier data back…</string>
 
     <!-- Counts, used inside sentences -->
@@ -58,7 +59,10 @@
     <string name="backup_left_copy_offer">A restore didn\'t go ahead, and the copy of this phone\'s data made before it couldn\'t be removed. Remove it before restoring again.</string>
     <string name="backup_keep_failed">Couldn\'t remove the kept copy. Try again.</string>
     <string name="backup_remove_copy_button">Remove the copy</string>
-    <string name="backup_remove_copy_first">Remove the copy left by the failed restore before restoring again.</string>
+    <string name="backup_remove_copy_first">Remove the kept copy before restoring again.</string>
+    <string name="backup_left_copy_offer_put_back">The last restore was undone, but the copy it put back couldn\'t be removed. Remove it before restoring again.</string>
+    <string name="backup_left_copy_offer_unsure">A copy of this phone\'s data from an earlier restore is kept. This app can\'t tell whether putting it back would be right, so it only offers to remove it.</string>
+    <string name="backup_undone_copy_left">Put back %1$s and %2$s from before the restore, but the copy couldn\'t be removed afterwards. Remove it below.</string>
     <string name="backup_safety_copy_failed">Couldn\'t keep a copy of what\'s on this phone, so the backup wasn\'t restored. Nothing on this phone was changed.</string>
     <string name="backup_pending_game">There\'s an unfinished game on Match day. Finish or discard it there first. Nothing on this phone was changed.</string>
     <string name="backup_undone">Put back %1$s and %2$s from before the restore.</string>

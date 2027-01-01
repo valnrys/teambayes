@@ -726,7 +726,7 @@ class BackupViewModelTest {
         val next = viewModel()
         assertTrue(next.state.value.copyKept)
         assertNotNull(next.state.value.undoSince)
-        assertFalse(next.state.value.copyFromFailedRestore)
+        assertEquals(SafetyCopy.Kind.UNDO, next.state.value.copyKind)
         next.askUndo()
         assertEquals(onPhone.players.size, next.state.value.undoQuestion!!.players)
     }
@@ -789,17 +789,174 @@ class BackupViewModelTest {
         assertEquals(R.string.backup_restore_failed_copy_left, (BackupOutcome.RestoreFailedCopyLeft.sentence { "" } as Words.Text).id)
         assertEquals(onPhone.players.toSet(), players.storedNow().toSet())
         assertTrue(vm.state.value.copyKept)
-        assertTrue("Not offered as an undo: nothing was restored", vm.state.value.copyFromFailedRestore)
+        assertEquals("Not offered as an undo: nothing was restored", SafetyCopy.Kind.NOT_RESTORED, vm.state.value.copyKind)
 
         vm.keepRestored() // "Remove the copy": still stuck
         assertTrue(vm.state.value.copyKept)
-        assertTrue(vm.state.value.copyFromFailedRestore)
+        assertEquals(SafetyCopy.Kind.NOT_RESTORED, vm.state.value.copyKind)
 
         copy.stuck = false
         vm.keepRestored()
         assertFalse(vm.state.value.copyKept)
-        assertFalse(vm.state.value.copyFromFailedRestore)
         assertNull(safetyCopyText())
+    }
+
+    // --- What a kept copy is for survives the app closing ---
+
+    /** The note beside the copy's folder. */
+    private val note get() = File(safetyDir.absoluteFile.parentFile, safetyDir.name + SafetyCopy.NOTE_SUFFIX)
+
+    /** As after Android closes the app: a new copy object over the same folder, and a new page. */
+    private fun afterProcessDeath(): BackupViewModel {
+        sharedSafety = SafetyCopy(safetyDir, dispatcher)
+        return viewModel()
+    }
+
+    /** Runs [body] with the copy's folder refusing to let files go (or be added). */
+    private fun <T> folderStuck(body: () -> T): T {
+        try {
+            return body()
+        } finally {
+            safetyDir.setWritable(true)
+            temp.root.setWritable(true)
+        }
+    }
+
+    /** A repository whose replace first runs [before], then fails or goes ahead. */
+    private fun replacing(fail: Boolean, before: () -> Unit) = object : BackupRepository by backup {
+        override suspend fun replaceAll(snapshot: Snapshot) {
+            before()
+            if (fail) error("Write failed") else backup.replaceAll(snapshot)
+        }
+    }
+
+    private fun assertRemoveOnly(vm: BackupViewModel, kind: SafetyCopy.Kind) {
+        assertTrue(vm.state.value.copyKept)
+        assertEquals(kind, vm.state.value.copyKind)
+        vm.askUndo()
+        assertNull("Never offered as an undo", vm.state.value.undoQuestion)
+        assertNull(vm.state.value.work)
+    }
+
+    @Test fun aFailedRestoresStuckCopy_staysRemoveOnly_afterTheAppIsClosed_andAGameIsFinished() = folderStuck {
+        val vm = BackupViewModel(replacing(fail = true) { safetyDir.setWritable(false) }, games, safety(), documents, { NOW }, { LONDON }, "TeamBayes test", dispatcher).also { it.pageOpened() }
+        vm.restore()
+        assertEquals(BackupOutcome.RestoreFailedCopyLeft, vm.state.value.outcome)
+        assertRemoveOnly(vm, SafetyCopy.Kind.NOT_RESTORED)
+
+        val next = afterProcessDeath() // its start-up check can't remove it either
+        assertRemoveOnly(next, SafetyCopy.Kind.NOT_RESTORED)
+        games.replaceAllFinals(onPhone.games + game("g-new", listOf("p-bramwell"), listOf("p-ottoline"), day = 3))
+        assertRemoveOnly(afterProcessDeath(), SafetyCopy.Kind.NOT_RESTORED)
+
+        safetyDir.setWritable(true)
+        val last = afterProcessDeath()
+        last.keepRestored() // "Remove the copy"
+        assertFalse(last.state.value.copyKept)
+        assertFalse(note.exists())
+    }
+
+    @Test fun anUndosStuckCopy_saysItWasPutBack_andStaysRemoveOnly_afterTheAppIsClosed() = folderStuck {
+        val vm = viewModel()
+        vm.restore()
+        vm.askUndo()
+        safetyDir.setWritable(false)
+        vm.confirmUndo()
+        assertEquals(BackupOutcome.UndoneCopyLeft(2, 1), vm.state.value.outcome)
+        assertTrue(BackupOutcome.UndoneCopyLeft(2, 1).isProblem)
+        assertEquals(R.string.backup_undone_copy_left, (BackupOutcome.UndoneCopyLeft(2, 1).sentence { "" } as Words.Text).id)
+        assertEquals(onPhone.players.toSet(), players.storedNow().toSet())
+        assertRemoveOnly(vm, SafetyCopy.Kind.PUT_BACK)
+
+        games.replaceAllFinals(onPhone.games + game("g-new", listOf("p-bramwell"), listOf("p-ottoline"), day = 3))
+        assertRemoveOnly(afterProcessDeath(), SafetyCopy.Kind.PUT_BACK)
+    }
+
+    @Test fun aNoteThatCantBeWritten_stopsTheRestore_beforeAnythingChanges() {
+        note.mkdirs()
+        File(note, "in-the-way").writeText("x") // a folder where the note goes: it can't be written
+        val vm = viewModel()
+        vm.restore()
+        assertEquals(BackupOutcome.SafetyCopyFailed, vm.state.value.outcome)
+        assertTrue(backup.replaced.isEmpty())
+        assertNull(safetyCopyText())
+        assertFalse(vm.state.value.copyKept)
+    }
+
+    @Test fun aNoteThatCantBeCleared_afterTheRestore_leavesACopyThatsNeverPutBack() = folderStuck {
+        // The note's folder stops letting files go just as the restore replaces everything.
+        val vm = BackupViewModel(replacing(fail = false) { temp.root.setWritable(false) }, games, safety(), documents, { NOW }, { LONDON }, "TeamBayes test", dispatcher).also { it.pageOpened() }
+        vm.restore()
+        assertEquals(BackupOutcome.Restored(3, 2), vm.state.value.outcome)
+        assertRemoveOnly(vm, SafetyCopy.Kind.UNSURE)
+        assertRemoveOnly(afterProcessDeath(), SafetyCopy.Kind.UNSURE)
+    }
+
+    @Test fun aNoteWithNoCopy_meansNothing_andTheNextRestoreIsAnUndoAsUsual() {
+        note.writeText("not-restored")
+        val vm = viewModel()
+        assertFalse(vm.state.value.copyKept)
+        vm.restore()
+        assertEquals(BackupOutcome.Restored(3, 2), vm.state.value.outcome)
+        assertEquals(SafetyCopy.Kind.UNDO, vm.state.value.copyKind)
+        vm.askUndo()
+        assertNotNull(vm.state.value.undoQuestion)
+    }
+
+    @Test fun stoppedMidRestore_theCopyIsForgottenIfNothingChanged_andNeverPutBackIfSomethingDid() {
+        // Stopped after the copy was written, before the replace: the copy equals the phone.
+        val exported = String((BackupCodec.export(onPhone, NOW, LONDON, "TeamBayes test") as ExportResult.Ready).bytes)
+        kotlinx.coroutines.test.runTest(dispatcher) { safety().save(exported) }
+        assertTrue(note.exists())
+        assertFalse(afterProcessDeath().state.value.copyKept)
+        assertFalse(note.exists())
+
+        // Stopped after the replace committed, before the copy was marked an undo.
+        kotlinx.coroutines.test.runTest(dispatcher) { safety().save(exported) }
+        players.replaceAllStored(inFile.players)
+        games.replaceAllFinals(inFile.games)
+        assertRemoveOnly(afterProcessDeath(), SafetyCopy.Kind.UNSURE)
+    }
+
+    @Test fun aCopyFromBeforeTheNote_isAnUndo() {
+        safetyDir.mkdirs()
+        File(safetyDir, SafetyCopy.FILE_NAME).writeBytes(fileOf(another))
+        val vm = viewModel()
+        assertEquals(SafetyCopy.Kind.UNDO, vm.state.value.copyKind)
+        vm.askUndo()
+        assertNotNull(vm.state.value.undoQuestion)
+    }
+
+    @Test fun anUnreadableNote_neverPutsBack() {
+        val vm = viewModel()
+        vm.restore()
+        vm.askUndo()
+        assertNotNull(vm.state.value.undoQuestion)
+        note.mkdirs() // the note can't be read now
+        vm.confirmUndo()
+        assertEquals("Nothing put back", inFile.players.toSet(), players.storedNow().toSet())
+        assertRemoveOnly(vm, SafetyCopy.Kind.UNSURE)
+    }
+
+    @Test fun removingACopyThatIsntAnUndo_saysRemoving_notKeeping() {
+        listOf("not-restored" to BackupWork.REMOVING, null to BackupWork.KEEPING).forEach { (noteText, expected) ->
+            safetyDir.mkdirs()
+            File(safetyDir, SafetyCopy.FILE_NAME).writeBytes(fileOf(another))
+            if (noteText != null) note.writeText(noteText) else note.delete()
+            val deleting = CompletableDeferred<Unit>()
+            val slow = object : SafetyCopy(safetyDir, dispatcher) {
+                override suspend fun delete() {
+                    deleting.await()
+                    super.delete()
+                }
+            }
+            val vm = BackupViewModel(backup, games, slow, documents, { NOW }, { LONDON }, "TeamBayes test", dispatcher)
+            vm.keepRestored()
+            assertEquals(expected, vm.state.value.work)
+            deleting.complete(Unit)
+            assertNull(vm.state.value.work)
+            assertFalse(vm.state.value.copyKept)
+        }
     }
 
     @Test fun aFailedRestoreWhoseCopyIsRemoved_saysOnlyThatItFailed() {
@@ -808,13 +965,13 @@ class BackupViewModelTest {
         vm.restore()
         assertEquals(BackupOutcome.RestoreFailed, vm.state.value.outcome)
         assertFalse(vm.state.value.copyKept)
-        assertFalse(vm.state.value.copyFromFailedRestore)
     }
 
     // --- One answer to "is a copy kept?" ---
 
     @Test fun aCopyWithNoReadableTime_stillShowsTheOffer_andCanBeKept() = kotlinx.coroutines.test.runTest(dispatcher) {
         safety().save(String((BackupCodec.export(another, NOW, LONDON, "TeamBayes test") as ExportResult.Ready).bytes))
+        safety().markUndo() // its restore went ahead
         // Written by a phone whose clock said 1970 (or earlier).
         assertTrue(File(safetyDir, SafetyCopy.FILE_NAME).setLastModified(0))
         val vm = viewModel()
@@ -929,7 +1086,7 @@ class BackupViewModelTest {
         // A copy written by another SafetyCopy over the same folder, as a process before
         // this one would have: nothing tells this page, so its offer still says none.
         kotlinx.coroutines.test.runTest(dispatcher) {
-            SafetyCopy(safetyDir, dispatcher).apply { save(String(fileOf(another))) }
+            SafetyCopy(safetyDir, dispatcher).apply { save(String(fileOf(another))); markUndo() }
         }
         assertFalse("The page hasn't heard", vm.state.value.copyKept)
         documents.files["content://another"] = fileOf(another)
@@ -1102,7 +1259,8 @@ class BackupViewModelTest {
         vm.askUndo()
         stuck.stuck = true // the undo's own delete fails
         vm.confirmUndo()
-        assertEquals(BackupOutcome.Undone(2, 1), vm.state.value.outcome)
+        assertEquals(BackupOutcome.UndoneCopyLeft(2, 1), vm.state.value.outcome)
+        assertEquals("Remove only: it has been put back", SafetyCopy.Kind.PUT_BACK, vm.state.value.copyKind)
         assertNotNull("Left behind, equal to the phone", safetyCopyText())
         stuck.stuck = false
         vm.pageClosed()
@@ -1125,18 +1283,6 @@ class BackupViewModelTest {
         assertEquals(BackupOutcome.Undone(2, 1), vm.state.value.outcome)
         assertNull(safetyCopyText())
         assertFalse(vm.state.value.copyKept)
-    }
-
-    @Test fun aPhoneWhoseDataCantBeExported_isAskedReplaceAnyway_andCanStillRestore() {
-        phoneHolds(onPhone.copy(players = onPhone.players.map { if (it.id == "p-bramwell") it.copy(startingMu = Double.NaN) else it }))
-        val vm = viewModel()
-        documents.files["content://picked"] = fileOf(inFile)
-        vm.restoreFrom("content://picked")
-        assertNull(vm.state.value.work)
-        assertEquals(BackupProblem.BadPlayer(2, "startingMu"), vm.state.value.restoreQuestion!!.noCopy)
-        vm.confirmRestore()
-        assertEquals(BackupOutcome.Restored(3, 2), vm.state.value.outcome)
-        assertFalse("No copy, so no undo", vm.state.value.copyKept)
     }
 
     @Test fun rotation_isNotANewVisit() {
@@ -1171,6 +1317,17 @@ class BackupViewModelTest {
         assertEquals("Still shown, as on first run it moves the app on", BackupOutcome.Restored(3, 2), vm.state.value.outcome)
     }
 
+    @Test fun aPhoneWhoseDataCantBeExported_isAskedReplaceAnyway_andCanStillRestore() {
+        phoneHolds(onPhone.copy(players = onPhone.players.map { if (it.id == "p-bramwell") it.copy(startingMu = Double.NaN) else it }))
+        val vm = viewModel()
+        documents.files["content://picked"] = fileOf(inFile)
+        vm.restoreFrom("content://picked")
+        assertNull(vm.state.value.work)
+        assertEquals(BackupProblem.BadPlayer(2, "startingMu"), vm.state.value.restoreQuestion!!.noCopy)
+        vm.confirmRestore()
+        assertEquals(BackupOutcome.Restored(3, 2), vm.state.value.outcome)
+        assertFalse("No copy, so no undo", vm.state.value.copyKept)
+    }
 
     // --- Keep that fails says so ---
 

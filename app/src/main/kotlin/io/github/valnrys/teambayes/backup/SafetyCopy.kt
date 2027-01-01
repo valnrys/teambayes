@@ -33,6 +33,16 @@ import kotlinx.coroutines.withContext
  * quietly overwrite the only copy of the data from before the first. Only [delete] removes
  * one, and the callers delete only after the organiser decided, or a copy they just made.
  *
+ * **Whether it is an undo is kept on disk too.** A copy is an undo only once its restore
+ * has replaced the phone's data. Beside the copy's folder (not in it: a folder that
+ * refuses to let a file go may refuse new ones as well) a small note says when it is not,
+ * or may not be: written as a restore starts ([save]), cleared once its replace commits
+ * ([markUndo]), changed when a failed restore or a finished undo can't remove the copy
+ * ([markNotRestored], [markPutBack]). [status] reads it with the copy, so after Android
+ * closes the app a new screen still knows. When in doubt (a note that can't be read, or
+ * one left by work that never said how it ended), the copy counts as [Kind.UNSURE]: it can
+ * be removed, never put back.
+ *
  * **One per process.** [AppContainer][io.github.valnrys.teambayes.AppContainer] holds the
  * app's only instance, and everything that reads, writes or deletes the copy holds [lock]
  * while it does, so two screens' ViewModels (or the start-up check) can't interleave.
@@ -48,7 +58,22 @@ open class SafetyCopy(private val dir: File, private val io: CoroutineDispatcher
      * @property savedAt `null` when the file's time can't be read or is at or before the
      *   start of 1970 (a phone whose clock was that far wrong): the copy is still kept.
      */
-    data class Status(val kept: Boolean, val savedAt: Instant?)
+    data class Status(val kept: Boolean, val savedAt: Instant?, val kind: Kind = Kind.UNDO)
+
+    /** What a kept copy is for. */
+    enum class Kind {
+        /** What was on the phone before a restore that went ahead: it can be put back. */
+        UNDO,
+
+        /** Made by a restore that then failed: it equals what was, and is, on the phone. Remove only. */
+        NOT_RESTORED,
+
+        /** Its undo has already put it back. Remove only. */
+        PUT_BACK,
+
+        /** This app can't tell which of those it is. Remove only. */
+        UNSURE,
+    }
 
     /** Held by every user of the copy around each check-then-act on it. Not re-entrant. */
     val lock = Mutex()
@@ -64,16 +89,76 @@ open class SafetyCopy(private val dir: File, private val io: CoroutineDispatcher
     private val file get() = File(dir, FILE_NAME)
     private val temp get() = File(dir, "$FILE_NAME.tmp")
 
+    /** The note saying the copy isn't (or may not be) an undo. Beside [dir], not in it. */
+    private val note get() = File(dir.absoluteFile.parentFile, "${dir.name}$NOTE_SUFFIX")
+
+    private fun writeNote(text: String) {
+        val tmp = File(note.path + ".tmp")
+        FileOutputStream(tmp).use { out ->
+            out.write(text.toByteArray(Charsets.UTF_8))
+            out.fd.sync()
+        }
+        if (!tmp.renameTo(note)) {
+            tmp.delete()
+            throw IOException("Couldn't write the safety copy's note")
+        }
+    }
+
     /**
-     * Stores [json] as the copy. Returns only once it's safely on disk.
+     * Marks the copy an undo: its restore has replaced the phone's data. If the note can't
+     * be cleared, the copy stays [Kind.UNSURE] (so it can't be put back), which is the safe
+     * way to be wrong. Never throws, apart from cancellation.
+     */
+    suspend fun markUndo(): Unit = withContext(io) {
+        try {
+            if (!note.delete() && note.exists()) throw IOException("note stays")
+        } catch (_: Exception) {
+            // Stays unsure.
+        }
+        _changes.update { it + 1 }
+    }
+
+    /** The copy's restore failed and the copy couldn't be removed. Never throws; left unsure if it can't be noted. */
+    suspend fun markNotRestored(): Unit = noteQuietly(NOTE_NOT_RESTORED)
+
+    /** The copy's undo has put it back, but the copy couldn't be removed. Never throws; left unsure if it can't be noted. */
+    suspend fun markPutBack(): Unit = noteQuietly(NOTE_PUT_BACK)
+
+    /**
+     * An undo is about to replace the phone's data with the copy. Until it ends the copy is
+     * [Kind.UNSURE], so if the app stops half-way nothing offers to put it back a second time.
      *
-     * @throws IOException if it couldn't be written, or if a copy already exists (which is
-     *   never touched).
+     * @throws IOException if the note can't be written: the undo must not start.
+     */
+    suspend fun markUndoing(): Unit = withContext(io) {
+        try {
+            writeNote(NOTE_UNDOING)
+        } finally {
+            _changes.update { it + 1 }
+        }
+    }
+
+    private suspend fun noteQuietly(text: String): Unit = withContext(io) {
+        try {
+            writeNote(text)
+        } catch (_: Exception) {
+            // The note already says "restoring" or "undoing", so the copy reads as unsure.
+        }
+        _changes.update { it + 1 }
+    }
+
+    /**
+     * Stores [json] as the copy, for a restore about to run. Returns only once it's safely on
+     * disk. Until [markUndo] the copy is [Kind.UNSURE]: the note saying so is written first.
+     *
+     * @throws IOException if it couldn't be written (or its note couldn't), or if a copy
+     *   already exists (which is never touched).
      */
     suspend fun save(json: String): Unit = withContext(io) {
         if (file.exists()) throw IOException("A safety copy is already kept")
         if (!dir.isDirectory && !dir.mkdirs()) throw IOException("Couldn't make the folder for the safety copy")
         try {
+            writeNote(NOTE_RESTORING)
             FileOutputStream(temp).use { out ->
                 out.write(json.toByteArray(Charsets.UTF_8))
                 out.fd.sync()
@@ -102,10 +187,25 @@ open class SafetyCopy(private val dir: File, private val io: CoroutineDispatcher
         if (!file.exists()) {
             Status(kept = false, savedAt = null)
         } else {
-            Status(kept = true, savedAt = file.lastModified().takeIf { it > 0 }?.let(Instant::ofEpochMilli))
+            Status(kept = true, savedAt = file.lastModified().takeIf { it > 0 }?.let(Instant::ofEpochMilli), kind = kind())
         }
     } catch (_: Exception) {
-        Status(kept = true, savedAt = null)
+        Status(kept = true, savedAt = null, kind = Kind.UNSURE)
+    }
+
+    /** What the note says the kept copy is; no note (as from versions before the note) means an undo. */
+    private fun kind(): Kind = try {
+        if (!note.exists()) {
+            Kind.UNDO
+        } else {
+            when (note.readText(Charsets.UTF_8)) {
+                NOTE_NOT_RESTORED -> Kind.NOT_RESTORED
+                NOTE_PUT_BACK -> Kind.PUT_BACK
+                else -> Kind.UNSURE
+            }
+        }
+    } catch (_: Exception) {
+        Kind.UNSURE
     }
 
     /**
@@ -117,6 +217,9 @@ open class SafetyCopy(private val dir: File, private val io: CoroutineDispatcher
         try {
             temp.delete()
             if (!file.delete() && file.exists()) throw IOException("Couldn't remove the safety copy")
+            // With no copy a note means nothing; one that stays is harmless and is
+            // rewritten by the next save.
+            note.delete()
         } finally {
             _changes.update { it + 1 }
         }
@@ -128,6 +231,14 @@ open class SafetyCopy(private val dir: File, private val io: CoroutineDispatcher
 
         /** The folder inside the app's `filesDir` that holds it. */
         const val DIR_NAME = "backup"
+
+        /** Added to the folder's name for the note beside it (`filesDir/backup-copy-note`). */
+        const val NOTE_SUFFIX = "-copy-note"
+
+        private const val NOTE_RESTORING = "restoring"
+        private const val NOTE_UNDOING = "undoing"
+        private const val NOTE_NOT_RESTORED = "not-restored"
+        private const val NOTE_PUT_BACK = "put-back"
     }
 }
 

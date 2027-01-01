@@ -114,6 +114,7 @@ class BackupWordsTest {
             BackupOutcome.CantBackUp::class.java to BackupOutcome.CantBackUp(BackupProblem.NoPlayers),
             BackupOutcome.Restored::class.java to BackupOutcome.Restored(17, 26),
             BackupOutcome.Undone::class.java to BackupOutcome.Undone(2, 1),
+            BackupOutcome.UndoneCopyLeft::class.java to BackupOutcome.UndoneCopyLeft(2, 1),
         )
         val all = BackupOutcome::class.java.permittedSubclasses.map { case ->
             samples[case] ?: (runCatching { case.getField("INSTANCE").get(null) }.getOrNull() as? BackupOutcome)

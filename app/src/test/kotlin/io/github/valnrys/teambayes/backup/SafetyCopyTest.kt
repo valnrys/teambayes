@@ -78,6 +78,7 @@ class SafetyCopyTest {
 
     @Test fun aCopyStampedAtOrBefore1970_isStillKept_withNoTime() = runTest(dispatcher) {
         copy().save("from a phone whose clock said 1970")
+        copy().markUndo()
         File(dir, "before-restore.json").setLastModified(0)
         assertEquals(SafetyCopy.Status(kept = true, savedAt = null), copy().status())
         assertTrue(copy().status().kept)
