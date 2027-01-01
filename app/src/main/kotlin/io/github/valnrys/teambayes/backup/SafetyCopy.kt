@@ -295,27 +295,35 @@ suspend fun SafetyCopy.forgetLeftover(backup: BackupRepository, now: Instant): B
  * Otherwise, if the note says a restore or undo was under way and wrote down a
  * fingerprint ([SafetyCopy.Interrupted]), it works out where that got to, and when it can
  * prove it, clears the note so the copy is an undo again:
- * - **An undo, and the phone's data still has the fingerprint taken just before it.** The
- *   undo never committed (had it committed, the phone would hold the copy's data, which
- *   differs, as the first check showed), and nothing has changed since. So the copy is
- *   still the way back. A game finished meanwhile changes the fingerprint, and then nothing
- *   is inferred. The phone can't come back to exactly that data after a committed undo
- *   except by a restore, which a kept copy blocks; and an edit exactly undone by hand gives
- *   the same data, so the conclusion still holds.
+ * - **An undo, and the phone's data still has the fingerprint taken just before it.** Almost
+ *   always the undo never committed (had it committed, the phone would hold the copy's
+ *   data, which differs, as the first check showed) and nothing has changed since, so the
+ *   copy is still the way back. A game finished meanwhile changes the fingerprint, and then
+ *   nothing is inferred. A restore can't bring the phone back to that data, since a kept
+ *   copy blocks it. Hand edits can: after a committed undo whose copy couldn't be removed,
+ *   someone could rename, add and delete until the phone holds exactly the restored data
+ *   again. Then the offered undo puts back the copy's data, re-adding what those edits
+ *   removed: a surprise, never a lost game.
  * - **A restore, and the phone's data has the fingerprint of the data being restored.**
- *   The restore committed: before it the phone held the copy's data, which differs. And
- *   nothing has changed since (or only changed and changed back, which is the same data).
- *   So the copy is what was there before it: an undo.
+ *   Almost always the restore committed (before it the phone held the copy's data, which
+ *   differs) and nothing has changed since, so the copy is what was there before it: an
+ *   undo. The same rare exception: if the restore didn't commit and its copy couldn't be
+ *   removed, hand edits could turn the phone's data into exactly the file's. The offered
+ *   undo then puts back the data from before those edits, which is what the copy holds:
+ *   again a surprise, never a lost game.
  *
  * Anything else stays as the note says ([SafetyCopy.Kind.UNSURE] for an unfinished one):
  * remove only. An old note with no fingerprint is never resolved.
  *
  * The caller must hold [SafetyCopy.lock] ([forgetLeftover] takes it). It reads and
  * fingerprints the whole database, so it runs only at the points where a leftover can have
- * appeared: as the process starts and each time the activity is made fresh (an
- * interrupted restore or undo always means the process died, so one of those runs before
- * any screen), on every visit to the Backup page, and at once when an undo or a failed
- * restore can't remove its copy. Never throws, apart from cancellation.
+ * appeared: it's started as the process starts and each time the activity is made fresh
+ * (usually how an interrupted restore or undo shows up, after the process died; nothing
+ * waits for it), on every visit to the Backup page, and at once when an undo or a failed
+ * restore can't remove its copy. A note that couldn't be cleared in a running app
+ * ([SafetyCopy.markUndo] failing) is worked out at the next page visit. Until then the
+ * copy reads as remove only, which can cost an undo, never a game. Never throws, apart
+ * from cancellation.
  *
  * @return true if a copy was deleted.
  */
