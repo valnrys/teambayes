@@ -605,13 +605,40 @@ phone before that restore, so:
   be written over. Back up stays available.
 - A failed restore deletes only the copy it made itself. An undo deletes the copy only
   after its replace has committed; a failed undo leaves the copy and the offer.
-- Everything that touches the copy takes one lock, and "Keep restored data" hides the
-  offer at once, so a quick Undo after it does nothing.
+- Only four things delete a copy: "Keep restored data"; an undo, once its replace has
+  committed; the restore that made it, if its own replace then fails; and the check below,
+  when the copy equals what's on the phone.
 - If Android closes the app between writing the copy and replacing (the replace is one
   transaction, so it either happened or it didn't), the copy equals what's on the phone.
-  It is forgotten the next time the page starts, rather than offering to undo a restore
-  that never happened.
+  It is forgotten when the app next starts (in the background, before a game can be
+  finished on top of it and make it look real) and again when the page starts, rather
+  than offering to undo a restore that never happened.
 - If a copy is somehow kept on first run, its offer shows there too, so it can be decided.
+
+**The offer on screen is always what's on disk.** One check answers "is a copy kept?",
+for blocking a restore and for showing Undo and Keep alike; if the disk can't say, the
+answer is yes. A copy with no readable time (a phone whose clock said 1970) still gets
+the offer, worded "A backup was restored earlier. What was on this phone before is kept,
+so you can put it back." The app holds one copy object with one lock, shared by every
+screen and the start-up check. Every read, write or delete of the copy happens inside
+that lock, and the page's offer is updated before the lock is let go, so no decision is
+taken on a read that another step could have made untrue. "Keep restored data" keeps the
+page busy ("Keeping the restored data…") until the copy is gone.
+
+**A question never outlives the page, or the truth.** Leaving the page (not rotating)
+stops a file or the copy being read and drops any open question or refusal, with the yes
+that went with it. At the yes, under the lock, a restore checks that the phone still
+holds the numbers of players and games its question described, and an undo checks that
+the copy still holds what its question described. If not, they ask again with the true
+numbers rather than act; an undo whose copy has gone puts nothing back. First run or
+another tab can add players while a question waits, and a yes to "replaces 2 players"
+must not replace 3 without a copy.
+
+**The restore question doesn't claim dates that haven't happened.** It says "It was
+saved on …" only when that time has passed by this phone's clock; otherwise "The file is
+dated …". When the file's latest game is more than a day after this phone's clock, it
+adds "Some games are dated after today. A phone's clock was probably wrong." The file
+still restores (see "The app can always restore its own backup").
 
 **If no copy can be kept, the organiser can still restore.** When what's on the phone
 can't be written as a backup at all (a row no backup can hold, such as more than 99
@@ -635,8 +662,11 @@ Back up makes and checks the file before the picker opens, because the picker cr
 the file as soon as the organiser taps Save. A backup that wouldn't restore therefore
 never leaves an empty file behind, and the bytes checked are the bytes written. If
 writing then fails after the file was opened (which empties it), the app deletes it; if
-it can't, it says part of a backup may be left there. A file that couldn't even be opened
-is left alone, since it may be an older backup the organiser chose to save over.
+it can't, it says part of a backup may be left there. A file this app never opened is
+left alone, since it may be an older backup the organiser chose to save over: one that
+couldn't be opened, and one picked after Android closed the app with the picker open
+when the fresh check then refuses the data or can't read it. Those say "If an empty file
+was left where you chose, delete it", and that nothing on the phone changed.
 Leaving the page any way (back, another tab, the Players tab tapped again) drops a backup
 still being checked, so the picker never opens later without a fresh tap. The Back up &
 restore page replaces the Players list on its tab, and the list keeps its scroll position
