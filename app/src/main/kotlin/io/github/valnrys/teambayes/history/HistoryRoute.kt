@@ -238,8 +238,8 @@ private fun GameList(
     LazyColumn(
         // Every inset is padding outside the list, not inside it: at the top so cards
         // scroll out of sight below the clock rather than behind it, at the sides for a
-        // camera cutout in landscape, and at the bottom so the keyboard shrinks the list
-        // and the focused field is kept in view above it.
+        // camera cutout in landscape, and at the bottom for the phone's navigation bar,
+        // the same way as the Players list.
         modifier = Modifier
             .padding(contentPadding)
             .testTag(HISTORY_LIST_TAG)

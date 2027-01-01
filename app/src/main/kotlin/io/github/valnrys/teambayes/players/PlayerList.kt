@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -46,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -453,18 +455,41 @@ private class RowFocus(val next: String?, val request: (String) -> Unit, val don
 }
 
 /**
- * While a field inside has focus, scrolls the whole of this (the field and its buttons)
- * into view, again each time the keyboard's height changes. A focused text field only
- * brings itself into view, which left Cancel and Add hidden behind the keyboard.
+ * Scrolls the whole of this (a field and its buttons) into view when a field inside
+ * gains focus, and again while it has focus whenever the keyboard grows (it opens over
+ * several frames) or this grows (a "name taken" message appears under the field). A
+ * focused text field only brings itself into view, which left Cancel and Add hidden
+ * behind the keyboard.
+ *
+ * Nothing happens when either shrinks: closing the keyboard leaves the field focused,
+ * and someone who has scrolled up the list shouldn't be pulled back down to it.
  */
 @OptIn(ExperimentalFoundationApi::class) // bringIntoViewRequester, on older Compose
 @Composable
 private fun Modifier.keepInViewWhileFocused(): Modifier {
     val requester = remember { BringIntoViewRequester() }
     var focused by remember { mutableStateOf(false) }
+    var height by remember { mutableIntStateOf(0) }
     val keyboardHeight = WindowInsets.ime.getBottom(LocalDensity.current)
-    LaunchedEffect(focused, keyboardHeight) {
-        if (focused) requester.bringIntoView()
+    val last = remember { KeptInView() }
+    LaunchedEffect(focused, keyboardHeight, height) {
+        val grew = shouldBringIntoView(last, focused, keyboardHeight, height)
+        last.focused = focused
+        last.keyboardHeight = keyboardHeight
+        last.height = height
+        if (grew) requester.bringIntoView()
     }
-    return bringIntoViewRequester(requester).onFocusChanged { focused = it.hasFocus }
+    return bringIntoViewRequester(requester)
+        .onFocusChanged { focused = it.hasFocus }
+        .onSizeChanged { height = it.height }
 }
+
+/**
+ * Whether [keepInViewWhileFocused] should scroll: focus just arrived, or, while focused,
+ * the keyboard or the group got taller. Never for shrinking.
+ */
+internal fun shouldBringIntoView(last: KeptInView, focused: Boolean, keyboardHeight: Int, height: Int): Boolean =
+    focused && (!last.focused || keyboardHeight > last.keyboardHeight || height > last.height)
+
+/** What [keepInViewWhileFocused] last saw, to tell growing from shrinking. Not state: changing it redraws nothing. */
+internal class KeptInView(var focused: Boolean = false, var keyboardHeight: Int = 0, var height: Int = 0)
