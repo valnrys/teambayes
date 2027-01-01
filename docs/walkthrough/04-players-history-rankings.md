@@ -802,7 +802,7 @@ annotations in the files, after milestone 5 is **599 app tests on the laptop**, 
 engine tests** (unchanged) and **130 on a phone or emulator**. The counts below are
 today's.
 
-- **`AppNavigationTest`** ([`AppNavigationTest.kt:11-136`](../../app/src/test/kotlin/io/github/valnrys/teambayes/AppNavigationTest.kt#L11-L136), 12 tests) pins the tab
+- **`AppNavigationTest`** ([`AppNavigationTest.kt:11-137`](../../app/src/test/kotlin/io/github/valnrys/teambayes/AppNavigationTest.kt#L11-L137), 12 tests) pins the tab
   rules: back from any tab but Match day goes to Match day
   ([`AppNavigationTest.kt:20`](../../app/src/test/kotlin/io/github/valnrys/teambayes/AppNavigationTest.kt#L20)); a player opened from Rankings returns to Rankings
   ([`AppNavigationTest.kt:31`](../../app/src/test/kotlin/io/github/valnrys/teambayes/AppNavigationTest.kt#L31)); choosing a tab by hand forgets the way back; tapping
@@ -814,10 +814,10 @@ today's.
   whatever order games arrive in, and keeps five; same-day games order by entry time
   ([`StandingsTest.kt:65`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/StandingsTest.kt#L65)); provisional until three games ([`StandingsTest.kt:72`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/StandingsTest.kt#L72));
   the last history point equals the current rating ([`StandingsTest.kt:116`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/StandingsTest.kt#L116)).
-- **`GameEditRulesTest`** ([`GameEditRulesTest.kt:9-69`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/GameEditRulesTest.kt#L9-L69), 7 tests): what makes a game
+- **`GameEditRulesTest`** ([`GameEditRulesTest.kt:9-70`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/GameEditRulesTest.kt#L9-L70), 7 tests): what makes a game
   `EDITED`, and what doesn't, and that an edit can add a missing score but never take a
   recorded one away.
-- **`RatingsSkewTest`** ([`RatingsSkewTest.kt:27-118`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/RatingsSkewTest.kt#L27-L118), 6 tests): the pair check, a
+- **`RatingsSkewTest`** ([`RatingsSkewTest.kt:27-119`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/RatingsSkewTest.kt#L27-L119), 6 tests): the pair check, a
   deleted player skipped rather than replayed, and `keepWatching`'s retry and reset,
   using virtual time so the waits cost nothing. **`PhoneClockTest`** (3 tests,
   [`PhoneClockTest.kt:18`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/PhoneClockTest.kt#L18)) changes the JVM's default zone and checks the clock follows

@@ -219,10 +219,11 @@ a year. The reader refuses a game dated more than a day after the file's own
 `exportedAt`. Stamping the file with the phone's clock alone would lock people out: a
 phone whose clock had been put back, or that had restored a file from a phone with a
 fast clock, would refuse to back up data it had just accepted. So the stamp is never
-earlier than the data. And because the safety copy is itself a backup, it couldn't keep
-a copy, so it couldn't restore anything else either. Now the stamp is never earlier than
-the data, so dates can't stop an export. The price is that a file's date can be later
-than the real time; it's the data's own latest time, which is the honest limit.
+earlier than the data, and dates can't stop an export. That matters beyond the file you
+save: the safety copy is itself a backup, so one that failed this way would leave the
+phone unable to keep a copy, and so unable to restore anything else. The price is that a
+file's date can be later than the real time; it's the data's own latest time, which is
+the honest limit.
 
 ---
 
@@ -483,12 +484,13 @@ file contents and names are never logged.
    organiser chose to save over. That covers a file that couldn't be opened, and the
    re-check after Android closed the app with the picker open. Those say "Couldn't save
    the backup file. If an empty file was left where you chose, delete it. Nothing on
-   this phone was changed." (`SaveNotOpened`). The re-check reads the phone's data
-   again, because the picker may have been open a long time. Only if that read *throws*
-   is it `SaveNotOpened`; if it works but a restore would now refuse the data, the
-   outcome is `CantBackUp` with `fileLeft = true`: "Couldn't back up: a restore would
-   refuse the file. …(the reason) If an empty file was left where you chose, delete it.
-   Nothing on this phone was changed."
+   this phone was changed." (`SaveNotOpened`). Normally the bytes prepared before the
+   picker opened are reused. Only if Android closed the app while the picker was open,
+   so the prepared file is gone, is the phone's data read and checked again. Only if
+   that read *throws* is it `SaveNotOpened`; if it works but a restore would now refuse
+   the data, the outcome is `CantBackUp` with `fileLeft = true`: "Couldn't back up: a
+   restore would refuse the file. …(the reason) If an empty file was left where you
+   chose, delete it. Nothing on this phone was changed."
 
 ### Restore
 
@@ -618,10 +620,10 @@ library.
   list: "Back up & restore", with "Save your players and games to a file, or put them
   back from one."
 - [`AppShell.kt:185-226`](../../app/src/main/kotlin/io/github/valnrys/teambayes/AppShell.kt#L185-L226) In `AppShell`, the Players tab shows either its list or this
-  page, each inside its own `SaveableStateProvider` slot (Compose keeps each slot's
-  remembered state while another is showing) ("players" and "backup"). The list's scroll
-  position is kept while the page is open, and so is the page's own remembered state
-  while you look at the list.
+  page, each inside its own `SaveableStateProvider` slot, "players" and "backup"
+  (Compose keeps each slot's remembered state while another is showing). The list's
+  scroll position is kept while the page is open, and so is the page's own remembered
+  state while you look at the list.
 - [`PlayersRoute.kt:137-150`](../../app/src/main/kotlin/io/github/valnrys/teambayes/players/PlayersRoute.kt#L137-L150) `PlayersRoute` does the same for the list and a player's
   page ("list" and "detail").
 - [`TeamBayesApp.kt:47-48`](../../app/src/main/kotlin/io/github/valnrys/teambayes/TeamBayesApp.kt#L47-L48) First run: a saved flag `restoring`. When set, `BackupRoute`
@@ -676,9 +678,9 @@ when there isn't one.
 - [`PlayerList.kt:258-262`](../../app/src/main/kotlin/io/github/valnrys/teambayes/players/PlayerList.kt#L258-L262) The rename field now keeps its own `TextFieldValue` so the
   cursor starts **at the end** of the name. Before, typing went in front.
 - [`Names.kt:21-31`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Names.kt#L21-L31) `cutName` cuts a typed name to 60 UTF-16 units (Kotlin's counting
-  unit for text, in which an emoji takes two) without splitting a character: an emoji
-  that would straddle the limit is left out whole, because half an emoji is a broken
-  name that a backup would refuse. The Add and Rename fields use it.
+  unit for text, in which an emoji like 🏆 takes two) without splitting a character: an
+  emoji that would straddle the limit is left out whole, because half an emoji is a
+  broken name that a backup would refuse. The Add and Rename fields use it.
 - The notice for a roster change now reads "A player in these teams was deactivated or
   removed, so the teams were cleared."
 
