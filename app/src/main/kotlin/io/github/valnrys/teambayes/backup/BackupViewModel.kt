@@ -262,7 +262,7 @@ class BackupViewModel(
 
     init {
         viewModelScope.launch {
-            safety.lock.withLock { forgetCopyIfNothingToUndo() }
+            safety.lock.withLock { withContext(io) { safety.forgetIfNothingToUndo(backup, clock()) } }
             refreshUndo()
         }
         viewModelScope.launch {
@@ -621,25 +621,6 @@ class BackupViewModel(
         true
     }
 
-    /**
-     * Deletes a kept copy that holds exactly what's on the phone now. That happens when
-     * Android closed the app after the copy was written but before the restore replaced
-     * anything (the replace is one transaction, so it either happened or it didn't), or
-     * after an undo whose own delete failed. Offering to "undo" a restore that changed
-     * nothing would be untrue. A copy that can't be read is left for the organiser.
-     */
-    private suspend fun forgetCopyIfNothingToUndo() {
-        try {
-            val text = withContext(io) { safety.read() } ?: return
-            val copy = withContext(io) { BackupCodec.decode(text, clock()) }
-            if (copy is DecodeResult.Ok && sameData(copy.snapshot, backup.snapshot())) safety.delete()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            // Leave it: the offer stays, and undoing puts back what's already here.
-        }
-    }
-
     /** A read failure counts as "no": [BackupRepository.replaceAll] checks again anyway. */
     private suspend fun pendingGameNow(): Boolean = try {
         games.pendingGame.first() != null
@@ -693,12 +674,6 @@ class BackupViewModel(
     private class CopyNotPossibleException(val problem: BackupProblem) : Exception()
 
     companion object {
-        /** True if [a] and [b] hold the same players and games, whatever order they're listed in. */
-        private fun sameData(a: Snapshot, b: Snapshot): Boolean {
-            fun Snapshot.games() = games.map { it.copy(teamA = it.teamA.sortedBy { p -> p.playerId }, teamB = it.teamB.sortedBy { p -> p.playerId }) }.toSet()
-            return a.players.toSet() == b.players.toSet() && a.games() == b.games()
-        }
-
         /** Builds the ViewModel from the app's [AppContainer]; [context] gives the file access and the app's folder. */
         fun factory(container: AppContainer, context: Context): ViewModelProvider.Factory {
             val app = context.applicationContext

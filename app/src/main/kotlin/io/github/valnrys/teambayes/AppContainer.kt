@@ -2,8 +2,10 @@ package io.github.valnrys.teambayes
 
 import android.content.Context
 import io.github.valnrys.teambayes.backup.SafetyCopy
+import io.github.valnrys.teambayes.backup.forgetIfNothingToUndo
 import io.github.valnrys.teambayes.data.BackupRepository
 import io.github.valnrys.teambayes.data.GameRepository
+import io.github.valnrys.teambayes.data.PhoneClock
 import io.github.valnrys.teambayes.data.PlayerRepository
 import io.github.valnrys.teambayes.data.RatingsRepository
 import io.github.valnrys.teambayes.data.RoomBackupRepository
@@ -11,6 +13,7 @@ import io.github.valnrys.teambayes.data.RoomGameRepository
 import io.github.valnrys.teambayes.data.RoomPlayerRepository
 import io.github.valnrys.teambayes.data.db.TeamBayesDatabase
 import java.io.File
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Holds the things the whole app shares: the database and the repositories on top of it.
@@ -36,4 +39,14 @@ class AppContainer(val database: TeamBayesDatabase, val safetyCopy: SafetyCopy) 
     val gameRepository: GameRepository = RoomGameRepository(database)
     val ratingsRepository = RatingsRepository(playerRepository, gameRepository)
     val backupRepository: BackupRepository = RoomBackupRepository(database)
+
+    /**
+     * Forgets a safety copy left by a restore that never happened (Android closed the app
+     * between writing the copy and replacing), before a game can be finished on top of the
+     * leftover data and make the copy look like a real "before". The app calls this once, as
+     * it starts, off the main thread. Failures are ignored: the Backup page checks again.
+     */
+    suspend fun forgetLeftoverSafetyCopy() {
+        safetyCopy.lock.withLock { safetyCopy.forgetIfNothingToUndo(backupRepository, PhoneClock.instant()) }
+    }
 }

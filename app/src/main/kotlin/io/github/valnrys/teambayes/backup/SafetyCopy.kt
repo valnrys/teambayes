@@ -1,9 +1,14 @@
 package io.github.valnrys.teambayes.backup
 
+import io.github.valnrys.teambayes.data.BackupRepository
+import io.github.valnrys.teambayes.data.Snapshot
+import io.github.valnrys.teambayes.data.backup.BackupCodec
+import io.github.valnrys.teambayes.data.backup.DecodeResult
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.time.Instant
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -83,4 +88,40 @@ class SafetyCopy(private val dir: File, private val io: CoroutineDispatcher = Di
         /** The folder inside the app's `filesDir` that holds it. */
         const val DIR_NAME = "backup"
     }
+}
+
+/**
+ * Deletes a kept copy that holds exactly what's on the phone now, so the app never offers
+ * to "undo" a restore that changed nothing. That happens when Android closed the app after
+ * the copy was written but before the restore replaced anything (the replace is one
+ * transaction, so it either happened or it didn't), or after an undo whose own delete
+ * failed. A copy that differs, or can't be read, is left for the organiser to decide.
+ *
+ * The caller must hold [SafetyCopy.lock]. Runs once when the app starts (before a game can
+ * be finished on the leftover data and make the two differ) and again when the Backup page
+ * starts. Never throws, apart from cancellation.
+ *
+ * @return true if a copy was deleted.
+ */
+suspend fun SafetyCopy.forgetIfNothingToUndo(backup: BackupRepository, now: Instant): Boolean {
+    return try {
+        val text = read() ?: return false
+        val copy = BackupCodec.decode(text, now)
+        if (copy is DecodeResult.Ok && sameData(copy.snapshot, backup.snapshot())) {
+            delete()
+            true
+        } else {
+            false
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        false // Leave it: the offer stays, and undoing puts back what's already here.
+    }
+}
+
+/** True if [a] and [b] hold the same players and games, whatever order they're listed in. */
+internal fun sameData(a: Snapshot, b: Snapshot): Boolean {
+    fun Snapshot.games() = games.map { it.copy(teamA = it.teamA.sortedBy { p -> p.playerId }, teamB = it.teamB.sortedBy { p -> p.playerId }) }.toSet()
+    return a.players.toSet() == b.players.toSet() && a.games() == b.games()
 }

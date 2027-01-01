@@ -30,6 +30,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.sync.withLock
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -554,6 +555,26 @@ class BackupViewModelTest {
         val vm = viewModel()
         assertNull(vm.state.value.undoSince)
         assertNull(safetyCopyText())
+    }
+
+    @Test fun theStartUpCheck_forgetsALeftoverCopy_beforeAGameCanMakeItLookReal() = kotlinx.coroutines.test.runTest(dispatcher) {
+        // The copy was written, then Android closed the app before replaceAll ran.
+        safety().save(String((BackupCodec.export(phoneNow(), NOW, LONDON, "TeamBayes test") as ExportResult.Ready).bytes))
+        // The app starts: AppContainer.forgetLeftoverSafetyCopy does exactly this.
+        safety().lock.withLock { assertTrue(safety().forgetIfNothingToUndo(backup, NOW)) }
+        // Then a game is finished on Match day, before the Backup page is ever opened.
+        games.replaceAllFinals(onPhone.games + game("g-new", listOf("p-bramwell"), listOf("p-ottoline"), day = 3))
+        val vm = viewModel()
+        assertNull("No undo for a restore that never happened", vm.state.value.undoSince)
+        assertNull(safetyCopyText())
+    }
+
+    @Test fun withoutTheStartUpCheck_aGameFinishedFirst_wouldLeaveAFalseOffer() = kotlinx.coroutines.test.runTest(dispatcher) {
+        // Why the check runs at start-up: the page's own check is too late once the data moved on.
+        safety().save(String((BackupCodec.export(phoneNow(), NOW, LONDON, "TeamBayes test") as ExportResult.Ready).bytes))
+        games.replaceAllFinals(onPhone.games + game("g-new", listOf("p-bramwell"), listOf("p-ottoline"), day = 3))
+        assertFalse(safety().lock.withLock { safety().forgetIfNothingToUndo(backup, NOW) })
+        assertNotNull(safetyCopyText())
     }
 
     @Test fun aCopyThatDiffersFromThePhone_isKeptAndOffered() = kotlinx.coroutines.test.runTest(dispatcher) {
