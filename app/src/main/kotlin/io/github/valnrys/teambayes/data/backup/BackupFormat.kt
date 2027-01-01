@@ -34,11 +34,21 @@ internal const val MAX_ID_LENGTH = 64
 internal const val MIN_STARTING_MU = 0.0
 internal const val MAX_STARTING_MU = 50.0
 
-/** No time in a backup may be earlier than this: 2000-01-01T00:00:00Z. */
-internal val EARLIEST_TIME: Instant = Instant.parse("2000-01-01T00:00:00Z")
-
-/** How far past "now" a time may be (a day, for phones with a slightly wrong clock or zone). */
+/**
+ * How far a time may be past the later of the file's `exportedAt` and the reading phone's
+ * "now": a day, for clocks and zones that are a little out. There is no earliest time: a
+ * phone whose clock was years out still stores what it stored, and must restore it.
+ */
 internal const val FUTURE_SLACK_MS = 24L * 60 * 60 * 1000
+
+/** What [BackupCodec.export] made. */
+sealed interface ExportResult {
+    /** A file to save, already read back as valid; [summary] is what a restore will see. */
+    class Ready(val bytes: ByteArray, val summary: BackupSummary) : ExportResult
+
+    /** The phone's data would make a file that can't be restored, for this reason. */
+    data class Refused(val problem: BackupProblem) : ExportResult
+}
 
 /** What [BackupCodec.decode] found. */
 sealed interface DecodeResult {
@@ -152,10 +162,10 @@ enum class GameReason {
     /** The selection isn't `generated`, `edited`, `manual` or `unknown`. */
     BAD_SELECTION,
 
-    /** A time more than a day in the future. */
+    /** A time more than a day after both the file's `exportedAt` and the reading phone's now. */
     FUTURE_DATE,
 
-    /** A time that can't be read, or before 2000. */
+    /** A time that can't be read. */
     BAD_DATE,
 
     /** Any other missing, wrong or unexpected key (see [BackupProblem.BadGame.field]). */

@@ -17,6 +17,7 @@ import io.github.valnrys.teambayes.data.backup.BackupCodec
 import io.github.valnrys.teambayes.data.backup.BackupProblem
 import io.github.valnrys.teambayes.data.backup.BackupSummary
 import io.github.valnrys.teambayes.data.backup.DecodeResult
+import io.github.valnrys.teambayes.data.backup.ExportResult
 import io.github.valnrys.teambayes.data.keepWatching
 import java.io.File
 import java.io.IOException
@@ -56,6 +57,12 @@ sealed interface BackupOutcome {
 
     /** Writing the backup file failed. Nothing on the phone changes when saving, whatever happens. */
     data object SaveFailed : BackupOutcome
+
+    /**
+     * The phone's data would make a file that can't be restored, for this reason, so
+     * nothing was written (the file the picker made is left empty).
+     */
+    data class CantBackUp(val problem: BackupProblem) : BackupOutcome
 
     /** The picked file couldn't be opened or read at all (the file picker's app refused, or it's gone). */
     data object ReadFailed : BackupOutcome
@@ -243,10 +250,14 @@ class BackupViewModel(
             val outcome = try {
                 val snapshot = backup.snapshot()
                 withContext(io) {
-                    val text = BackupCodec.encode(snapshot, clock(), zone(), exportedBy)
-                    documents.write(document, text.toByteArray(Charsets.UTF_8))
+                    when (val file = BackupCodec.export(snapshot, clock(), zone(), exportedBy)) {
+                        is ExportResult.Ready -> {
+                            documents.write(document, file.bytes)
+                            BackupOutcome.Saved(file.summary.players, file.summary.games)
+                        }
+                        is ExportResult.Refused -> BackupOutcome.CantBackUp(file.problem)
+                    }
                 }
-                BackupOutcome.Saved(snapshot.players.size, snapshot.games.size)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -460,10 +471,9 @@ class BackupViewModel(
                 safety.delete()
                 return false
             }
-            val text = withContext(io) { BackupCodec.encode(current, clock(), zone(), exportedBy) }
-            val check = withContext(io) { BackupCodec.decode(text, clock()) }
-            if (check !is DecodeResult.Ok) throw IOException("The phone's data doesn't read back as a backup")
-            safety.save(text)
+            val copy = withContext(io) { BackupCodec.export(current, clock(), zone(), exportedBy) }
+            if (copy !is ExportResult.Ready) throw IOException("The phone's data doesn't read back as a backup")
+            safety.save(copy.bytes.toString(Charsets.UTF_8))
             return true
         } catch (e: CancellationException) {
             throw e

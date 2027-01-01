@@ -107,14 +107,14 @@ class BackupWordsTest {
 
     @Test fun outcomes_successAndProblems() {
         val all = listOf(
-            BackupOutcome.Saved(12, 34), BackupOutcome.SaveFailed, BackupOutcome.ReadFailed, BackupOutcome.NoFilePicker,
+            BackupOutcome.Saved(12, 34), BackupOutcome.SaveFailed, BackupOutcome.CantBackUp(BackupProblem.NoPlayers), BackupOutcome.ReadFailed, BackupOutcome.NoFilePicker,
             BackupOutcome.Restored(17, 26), BackupOutcome.RestoreFailed, BackupOutcome.SafetyCopyFailed,
             BackupOutcome.PendingGame, BackupOutcome.Undone(2, 1), BackupOutcome.UndoFailed, BackupOutcome.UndoCopyUnreadable,
         )
-        assertEquals(all.size, all.map { it.sentence() }.toSet().size)
+        assertEquals(all.size, all.map { it.sentence(::day) }.toSet().size)
         assertEquals(
             Words.Text(R.string.backup_saved, listOf(Words.Count(R.plurals.backup_players, 12), Words.Count(R.plurals.backup_games, 34))),
-            BackupOutcome.Saved(12, 34).sentence(),
+            BackupOutcome.Saved(12, 34).sentence(::day),
         )
         assertEquals(setOf(BackupOutcome.Saved(12, 34), BackupOutcome.Restored(17, 26), BackupOutcome.Undone(2, 1)), all.filterNot { it.isProblem }.toSet())
     }

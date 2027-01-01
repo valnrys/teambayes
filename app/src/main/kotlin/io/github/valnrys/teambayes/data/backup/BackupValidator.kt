@@ -57,9 +57,14 @@ internal fun validateBackup(root: JsonElement, now: Instant): DecodeResult = try
     DecodeResult.Invalid(refused.problem)
 }
 
-private class BackupReader(now: Instant) {
-    private val latestMs: Long = now.toEpochMilli() + FUTURE_SLACK_MS
-    private val earliestMs: Long = EARLIEST_TIME.toEpochMilli()
+private class BackupReader(private val now: Instant) {
+    /**
+     * The latest time the file may hold: a day past the later of when the file says it was
+     * written and the reading phone's now. Measuring from the file's own `exportedAt` means
+     * a file from a phone whose clock ran ahead still restores on a phone whose clock
+     * doesn't, and the other way round. Set once `exportedAt` is read.
+     */
+    private var latestMs: Long = Long.MAX_VALUE
 
     fun read(root: JsonElement): DecodeResult {
         val top = root as? JsonObject ?: refuse(BackupProblem.NotABackup)
@@ -84,6 +89,7 @@ private class BackupReader(now: Instant) {
     private fun readVersion1(top: JsonObject): DecodeResult {
         exactKeys(top, TOP_KEYS) { refuse(BackupProblem.BadField(it)) }
         val exportedAt = timeMs(top.getValue("exportedAt")) ?: refuse(BackupProblem.BadField("exportedAt"))
+        latestMs = maxOf(exportedAt, now.toEpochMilli()) + FUTURE_SLACK_MS
         stringOf(top.getValue("exportedBy")) ?: refuse(BackupProblem.BadField("exportedBy"))
         val playerItems = top.getValue("players") as? JsonArray ?: refuse(BackupProblem.BadField("players"))
         val gameItems = top.getValue("games") as? JsonArray ?: refuse(BackupProblem.BadField("games"))
@@ -192,7 +198,7 @@ private class BackupReader(now: Instant) {
 
     private inline fun checkTime(ms: Long?, field: String, bad: (GameReason, String?, String?) -> Nothing): Long {
         val fieldName = field.takeIf { it != "playedAt" }
-        if (ms == null || ms < earliestMs) bad(GameReason.BAD_DATE, fieldName, null)
+        if (ms == null) bad(GameReason.BAD_DATE, fieldName, null)
         if (ms > latestMs) bad(GameReason.FUTURE_DATE, fieldName, null)
         return ms
     }
@@ -206,7 +212,7 @@ private class BackupReader(now: Instant) {
         return Score(a, b)
     }
 
-    private fun inRange(ms: Long): Boolean = ms in earliestMs..latestMs
+    private fun inRange(ms: Long): Boolean = ms <= latestMs
 }
 
 /** Refuses the first unknown key, then the first missing one, through [bad]. */

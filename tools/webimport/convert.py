@@ -39,7 +39,6 @@ MAX_PLAYERS_PER_GAME = 64
 MAX_GOALS = 99
 MIN_MU, MAX_MU = 0.0, 50.0
 DEFAULT_MU = 25.0
-EARLIEST = dt.datetime(2000, 1, 1, tzinfo=dt.timezone.utc)
 
 ID_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
 TIMESTAMP_RE = re.compile(
@@ -377,8 +376,8 @@ def convert(dump, zone_name, now, default_mu=DEFAULT_MU, mu_overrides=None):
 
 
 def _check_range(millis, latest, what):
-    if millis < millis_of(EARLIEST):
-        raise ConvertError(f"{what} is before 1 January 2000.")
+    # The phone's rule: nothing more than a day after the file's exportedAt (which is now).
+    # There is no earliest date, as on the phone.
     if millis > millis_of(latest):
         raise ConvertError(f"{what} is in the future.")
 

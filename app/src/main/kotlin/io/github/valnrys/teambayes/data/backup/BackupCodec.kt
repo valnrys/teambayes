@@ -41,8 +41,8 @@ object BackupCodec {
      * digits and `Z`. So [zone] is not used by version 1; it stays in the signature for a
      * later version that may want local dates.
      *
-     * The snapshot is written as given; [decode] is what checks the rules. A snapshot the
-     * repository stored always decodes, except times before 2000 from a wrong phone clock.
+     * The snapshot is written as given; [decode] is what checks the rules. To save a file
+     * the phone can be sure of restoring, use [export], which checks it too.
      *
      * @throws IllegalArgumentException if a player's starting mu isn't finite (JSON has no
      *   way to write it). The repository never stores one.
@@ -64,8 +64,29 @@ object BackupCodec {
     }
 
     /**
+     * [snapshot] as a backup file's bytes, read back through [decodeBytes] first, so a file
+     * is only ever handed over if this app will restore it. If it wouldn't, nothing is
+     * handed over and [ExportResult.Refused] says why, in the words a restore would use.
+     *
+     * The repository can hold things a backup can't: a name over 60 characters or with a
+     * control character (no screen can type one, but the repository doesn't refuse it), a
+     * player with more than 99 goals, more players or games than a file allows, or a time
+     * more than a day after [exportedAt] (a phone whose clock was put back after the game
+     * was saved). These are refused here rather than written into a file that won't restore.
+     *
+     * @throws IllegalArgumentException as [encode] does.
+     */
+    fun export(snapshot: Snapshot, exportedAt: Instant, zone: ZoneId, exportedBy: String): ExportResult {
+        val bytes = encode(snapshot, exportedAt, zone, exportedBy).toByteArray(Charsets.UTF_8)
+        return when (val check = decodeBytes(bytes, exportedAt)) {
+            is DecodeResult.Ok -> ExportResult.Ready(bytes, check.summary)
+            is DecodeResult.Invalid -> ExportResult.Refused(check.problem)
+        }
+    }
+
+    /**
      * Reads a backup file's [text], checking all of it, as of [now] (for the "not in the
-     * future" rule). Never throws: anything wrong gives [DecodeResult.Invalid] with the
+     * future" rule, which allows a day past the later of [now] and the file's `exportedAt`). Never throws: anything wrong gives [DecodeResult.Invalid] with the
      * first problem found. A valid file gives a [Snapshot] with names tidied as the
      * repository tidies them, players sorted by creation time then id, games in replay
      * order and each side by player id (the order the repository reads them in).

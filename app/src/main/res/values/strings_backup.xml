@@ -43,6 +43,8 @@
 
     <!-- Outcomes. %1$s is a number of players ("12 players"), %2$s a number of games. -->
     <string name="backup_saved">Saved %1$s and %2$s.</string>
+    <!-- %1$s is why, as the restore refusal says it: "Game 13 (14 May 2026) is dated after this backup was saved." -->
+    <string name="backup_cant_back_up">Couldn\'t back up: a restore would refuse the file. %1$s Nothing was saved, and nothing on this phone was changed.</string>
     <string name="backup_save_failed">Couldn\'t save the backup file. Nothing on this phone was changed. Try again, or choose another place to save it.</string>
     <string name="backup_read_failed">Couldn\'t open that file. Nothing on this phone was changed.</string>
     <string name="backup_no_file_picker">This phone has no file picker to open, so backups can\'t be saved or restored here.</string>
@@ -90,7 +92,7 @@
     <string name="backup_problem_duplicate_name">Two players are both called \'%1$s\'.</string>
     <string name="backup_problem_player_name">Player %1$d in the file has a blank name, or one longer than 60 characters.</string>
     <string name="backup_problem_player_mu">Player %1$d in the file has a starting skill outside 0 to 50.</string>
-    <string name="backup_problem_player_date">Player %1$d in the file has a date that\'s unreadable, before 2000 or in the future.</string>
+    <string name="backup_problem_player_date">Player %1$d in the file has a date that can\'t be read, or is after the backup was saved.</string>
     <string name="backup_problem_player_other">Player %1$d in the file is damaged (%2$s).</string>
     <string name="backup_problem_duplicate_id">Two players, or two games, in the file share the same id.</string>
     <!-- %1$s below is the game: "Game 13 (14 May 2026)", or "Game 13" if its date can't be read. -->
@@ -106,8 +108,8 @@
     <string name="backup_problem_game_score">%1$s has a score that isn\'t two numbers from 0 to 99.</string>
     <string name="backup_problem_game_winner">%1$s doesn\'t say who won.</string>
     <string name="backup_problem_game_selection">%1$s has an unknown way of picking teams.</string>
-    <string name="backup_problem_game_future">%1$s is dated in the future.</string>
-    <string name="backup_problem_game_bad_date">%1$s has a date that can\'t be read, or is before 2000.</string>
+    <string name="backup_problem_game_future">%1$s is dated after the backup was saved.</string>
+    <string name="backup_problem_game_bad_date">%1$s has a date that can\'t be read.</string>
     <string name="backup_problem_game_field">%1$s is damaged (%2$s).</string>
     <string name="backup_problem_game_damaged">%1$s is damaged.</string>
 </resources>

@@ -15,6 +15,7 @@ import io.github.valnrys.teambayes.engine.Outcome
 import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** One test (or a few) per rule the reader enforces, each changing one thing in a valid file. */
@@ -324,12 +325,16 @@ class BackupValidationTest {
     }
 
     @Test
-    fun `player createdAt must be a real time from 2000 to a day from now`() {
+    fun `player createdAt must be a real time no more than a day after the file was saved`() {
         val limit = NOW.plusMillis(FUTURE_SLACK_MS)
-        for (good in listOf("2000-01-01T00:00:00Z", "2000-01-01T00:00:00.000Z", utcMillis(limit.toEpochMilli()))) {
+        val goods = listOf(
+            "2000-01-01T00:00:00Z", "1999-12-31T23:59:59.999Z", "1970-01-01T00:00:00.000Z", "1900-01-01T12:00:00Z",
+            "0001-01-01T00:00:00Z", utcMillis(limit.toEpochMilli()),
+        )
+        for (good in goods) {
             assertOk(sampleWith { player(0)["createdAt"] = good })
         }
-        for (bad in listOf("1999-12-31T23:59:59.999Z", utcMillis(limit.toEpochMilli() + 1), "2026-11-17", "nope", "")) {
+        for (bad in listOf(utcMillis(limit.toEpochMilli() + 1), "2026-11-17", "nope", "")) {
             assertProblem(BadPlayer(1, "createdAt"), sampleWith { player(0)["createdAt"] = bad })
         }
     }
@@ -373,21 +378,42 @@ class BackupValidationTest {
     }
 
     @Test
-    fun `played times before 2000 or more than a day ahead are refused`() {
+    fun `played times more than a day after the file was saved are refused, and early ones aren't`() {
         val limit = NOW.plusMillis(FUTURE_SLACK_MS)
         assertOk(sampleWith { game(0)["playedAt"] = "2000-01-01T00:00:00Z" })
         assertOk(sampleWith { game(0)["playedAt"] = utcMillis(limit.toEpochMilli()) })
-        val early = Instant.parse("1999-12-31T23:59:59.999Z")
-        assertProblem(BadGame(1, early, GameReason.BAD_DATE), sampleWith { game(0)["playedAt"] = early.toString() })
+        // A phone whose clock said 1970, or a game dated 1900 in the date picker: stored, so restored.
+        assertOk(sampleWith { game(0)["playedAt"] = "1999-12-31T23:59:59.999Z" })
+        assertOk(sampleWith { game(0)["playedAt"] = "1900-01-01T12:00:00Z" })
         val late = limit.plusMillis(1)
         assertProblem(BadGame(1, late, GameReason.FUTURE_DATE), sampleWith { game(0)["playedAt"] = utcMillis(late.toEpochMilli()) })
+    }
+
+    @Test
+    fun `"the future" is measured from the later of the file's exportedAt and the reading phone's clock`() {
+        // Saved by a phone whose clock was five years ahead, read on one that's right.
+        val ahead = Instant.parse("2032-01-01T12:00:00Z")
+        val fromFastPhone = sampleWith {
+            this["exportedAt"] = utcMillis(ahead.toEpochMilli())
+            game(0)["playedAt"] = utcMillis(ahead.toEpochMilli())
+            game(0)["createdAt"] = utcMillis(ahead.toEpochMilli())
+            player(0)["createdAt"] = utcMillis(ahead.toEpochMilli())
+        }
+        assertTrue(BackupCodec.decode(fromFastPhone, NOW) is DecodeResult.Ok)
+        // Saved by a phone that's right, read on one whose clock is a year behind.
+        assertTrue(BackupCodec.decode(encodeSample(), NOW.minusSeconds(365L * 24 * 60 * 60)) is DecodeResult.Ok)
+        // Read on a phone whose clock is ahead: a game up to a day past that phone's now is fine.
+        val later = NOW.plusSeconds(3L * 24 * 60 * 60)
+        val text = sampleWith { game(0)["playedAt"] = utcMillis(later.toEpochMilli()) }
+        assertTrue(BackupCodec.decode(text, later) is DecodeResult.Ok)
+        assertTrue(BackupCodec.decode(text, NOW) is DecodeResult.Invalid)
     }
 
     @Test
     fun `a game's createdAt has the same rules`() {
         val late = utcMillis(NOW.toEpochMilli() + FUTURE_SLACK_MS + 1)
         assertProblem(game1(GameReason.FUTURE_DATE, field = "createdAt"), sampleWith { game(0)["createdAt"] = late })
-        assertProblem(game1(GameReason.BAD_DATE, field = "createdAt"), sampleWith { game(0)["createdAt"] = "1999-12-31T23:59:59Z" })
+        assertOk(sampleWith { game(0)["createdAt"] = "1999-12-31T23:59:59Z" })
         assertProblem(game1(GameReason.BAD_DATE, field = "createdAt"), sampleWith { game(0)["createdAt"] = null })
     }
 

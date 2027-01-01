@@ -597,16 +597,22 @@ class ErrorTest(Base):
         d["social_appearances"][0]["player_id"] = "x" * 64
         run_convert(d)
 
-    def test_dates_before_2000_and_in_the_future(self):
-        cases = [("social_games", "played_at", "1999-12-31", "before 1 January 2000"),
-                 ("social_games", "played_at", "2027-03-01", "in the future"),
+    def test_dates_in_the_future(self):
+        cases = [("social_games", "played_at", "2027-03-01", "in the future"),
                  ("social_games", "created_at", "2027-03-01T10:00:00+00:00", "in the future"),
-                 ("social_players", "joined_at", "1999-01-01T00:00:00+00:00", "before 1 January 2000"),
                  ("social_players", "joined_at", "2030-01-01T00:00:00+00:00", "in the future")]
         for table, key, value, phrase in cases:
             d = small_dump()
             d[table][0][key] = value
             self.assertIn(phrase, self.error_of(d))
+
+    def test_early_dates_are_allowed_as_on_the_phone(self):
+        d = small_dump()
+        d["social_games"][0]["played_at"] = "1999-12-31"
+        d["social_games"][0]["created_at"] = "1999-12-31T18:00:00+00:00"
+        d["social_players"][0]["joined_at"] = "1970-01-01T00:00:00+00:00"
+        backup, _ = run_convert(d)
+        self.assertTrue(any(g["playedAt"].startswith("1999-12-31") for g in backup["games"]))
 
     def test_tomorrow_is_allowed(self):
         d = small_dump()

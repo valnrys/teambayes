@@ -99,10 +99,15 @@ private fun BackupProblem.BadGame.gameSentence(day: (Instant) -> String): Words 
     }
 }
 
-/** The line saying how the last request ended. Every branch listed, no `else`. */
-fun BackupOutcome.sentence(): Words = when (this) {
+/**
+ * The line saying how the last request ended. Every branch listed, no `else`.
+ *
+ * @param day how to show a game's date, for a backup refused because of one game.
+ */
+fun BackupOutcome.sentence(day: (Instant) -> String): Words = when (this) {
     is BackupOutcome.Saved -> Words.Text(R.string.backup_saved, listOf(players(players), games(games)))
     BackupOutcome.SaveFailed -> Words.Text(R.string.backup_save_failed)
+    is BackupOutcome.CantBackUp -> Words.Text(R.string.backup_cant_back_up, listOf(problem.sentence(day)))
     BackupOutcome.ReadFailed -> Words.Text(R.string.backup_read_failed)
     BackupOutcome.NoFilePicker -> Words.Text(R.string.backup_no_file_picker)
     is BackupOutcome.Restored -> Words.Text(R.string.backup_restored, listOf(players(players), games(games)))
@@ -118,7 +123,7 @@ fun BackupOutcome.sentence(): Words = when (this) {
 val BackupOutcome.isProblem: Boolean
     get() = when (this) {
         is BackupOutcome.Saved, is BackupOutcome.Restored, is BackupOutcome.Undone -> false
-        BackupOutcome.SaveFailed, BackupOutcome.ReadFailed, BackupOutcome.NoFilePicker, BackupOutcome.RestoreFailed,
+        BackupOutcome.SaveFailed, is BackupOutcome.CantBackUp, BackupOutcome.ReadFailed, BackupOutcome.NoFilePicker, BackupOutcome.RestoreFailed,
         BackupOutcome.SafetyCopyFailed, BackupOutcome.PendingGame, BackupOutcome.UndoFailed,
         BackupOutcome.UndoCopyUnreadable,
         -> true

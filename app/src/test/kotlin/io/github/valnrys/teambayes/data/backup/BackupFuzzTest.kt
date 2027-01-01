@@ -39,7 +39,7 @@ class BackupFuzzTest {
                 when (result) {
                     is DecodeResult.Ok -> {
                         accepted++
-                        checkRules(result.snapshot)
+                        checkRules(result.snapshot, result.summary.exportedAt)
                         assertEquals(result.snapshot.players.size, result.summary.players)
                         assertEquals(result.snapshot.games.size, result.summary.games)
                     }
@@ -83,10 +83,9 @@ class BackupFuzzTest {
         Regex("\"(?:[^\"\\\\]|\\\\.)*\"|-?[0-9][0-9.eE+-]*|true|false|null").findAll(text).map { it.range }.toList()
 
     /** Every rule the reader promises, checked without the reader's own code. */
-    private fun checkRules(snapshot: Snapshot) {
+    private fun checkRules(snapshot: Snapshot, exportedAt: java.time.Instant) {
         val idRule = Regex("[A-Za-z0-9_-]{1,64}")
-        val earliest = EARLIEST_TIME.toEpochMilli()
-        val latest = NOW.toEpochMilli() + FUTURE_SLACK_MS
+        val latest = maxOf(NOW, exportedAt).toEpochMilli() + FUTURE_SLACK_MS
         val players = snapshot.players
         assertTrue(players.size in 1..2000)
         assertEquals(players.size, players.map { it.id }.toSet().size)
@@ -97,7 +96,7 @@ class BackupFuzzTest {
             assertEquals(normaliseName(p.name), p.name)
             assertTrue(p.name.isNotBlank() && p.name.length <= 60 && p.name.none { Character.isISOControl(it) })
             assertTrue(p.startingMu.isFinite() && p.startingMu >= 0.0 && p.startingMu <= 50.0)
-            assertTrue(p.createdAt in earliest..latest)
+            assertTrue(p.createdAt <= latest)
         }
         val known = players.map { it.id }.toSet()
         val games = snapshot.games
@@ -106,7 +105,7 @@ class BackupFuzzTest {
         assertEquals(games.sortedWith(replayOrder), games)
         for (g in games) {
             assertTrue(idRule.matches(g.id))
-            assertTrue(g.playedAt in earliest..latest && g.createdAt in earliest..latest)
+            assertTrue(g.playedAt <= latest && g.createdAt <= latest)
             assertTrue(g.teamA.isNotEmpty() && g.teamB.isNotEmpty() && g.teamA.size + g.teamB.size <= 64)
             val all = (g.teamA + g.teamB).map { it.playerId }
             assertEquals(all.size, all.toSet().size)

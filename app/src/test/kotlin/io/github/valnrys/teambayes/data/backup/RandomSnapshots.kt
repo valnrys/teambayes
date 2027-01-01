@@ -24,7 +24,8 @@ private const val ID_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwx
 /** Builds valid snapshots (every rule the reader checks holds) in a random order. */
 internal class RandomSnapshots(seed: Int) {
     private val random = Random(seed)
-    private val earliest = EARLIEST_TIME.toEpochMilli()
+    // No earliest time is checked; 1900 stands for a game dated far back in the date picker.
+    private val earliest = java.time.Instant.parse("1900-01-01T12:00:00Z").toEpochMilli()
     private val latest = NOW.toEpochMilli() + FUTURE_SLACK_MS
 
     fun snapshot(maxPlayers: Int = 30, maxGames: Int = 40): Snapshot {

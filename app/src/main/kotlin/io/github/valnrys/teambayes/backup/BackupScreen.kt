@@ -194,7 +194,7 @@ private fun PageContent(
         StepHeading(stringResource(if (firstRun) R.string.backup_first_run_title else R.string.backup_title))
 
         state.work?.let { Progress(it) }
-        state.outcome?.let { OutcomeLine(it) }
+        state.outcome?.let { OutcomeLine(it, zone) }
         if (firstRun && state.outcome is BackupOutcome.Restored) {
             PrimaryButton(stringResource(R.string.backup_continue), onClick = onBack, modifier = Modifier.fillMaxWidth())
         }
@@ -259,10 +259,10 @@ private fun Progress(work: BackupWork) {
  * left). A problem is in the error colour, but its words say it's a problem too.
  */
 @Composable
-private fun OutcomeLine(outcome: BackupOutcome) {
+private fun OutcomeLine(outcome: BackupOutcome, zone: ZoneId) {
     Surface(shape = TeamBayesShapes.card, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
         Text(
-            text = outcome.sentence().resolve(),
+            text = outcome.sentence { it.asDay(zone) }.resolve(),
             style = MaterialTheme.typography.bodyLarge,
             color = if (outcome.isProblem) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier

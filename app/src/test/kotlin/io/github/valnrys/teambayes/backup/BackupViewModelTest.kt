@@ -12,6 +12,7 @@ import io.github.valnrys.teambayes.data.StoredPlayer
 import io.github.valnrys.teambayes.data.backup.BackupCodec
 import io.github.valnrys.teambayes.data.backup.BackupProblem
 import io.github.valnrys.teambayes.data.backup.DecodeResult
+import io.github.valnrys.teambayes.data.backup.GameReason
 import io.github.valnrys.teambayes.engine.Outcome
 import io.github.valnrys.teambayes.fakes.InMemoryBackupRepository
 import io.github.valnrys.teambayes.fakes.InMemoryGameRepository
@@ -174,6 +175,20 @@ class BackupViewModelTest {
             assertNull(vm.state.value.work)
             assertEquals(onPhone.players.toSet(), players.storedNow().toSet())
         }
+    }
+
+    @Test fun backUp_dataThatWouldNotRestore_isRefusedWithTheReason_andWritesNothing() {
+        // A game saved, then the phone's clock put back by more than a day.
+        val game = onPhone.games.single()
+        phoneHolds(onPhone.copy(games = listOf(game.copy(createdAt = NOW.toEpochMilli() + 3 * 24 * 60 * 60 * 1000L))))
+        val vm = viewModel()
+        vm.backUpTo("content://out")
+        val outcome = vm.state.value.outcome
+        assertTrue("$outcome", outcome is BackupOutcome.CantBackUp)
+        assertEquals(GameReason.FUTURE_DATE, ((outcome as BackupOutcome.CantBackUp).problem as BackupProblem.BadGame).reason)
+        assertTrue(outcome.isProblem)
+        assertEquals(0, documents.writes)
+        assertNull(vm.state.value.work)
     }
 
     @Test fun backUp_aFailedRead_saysSo_andWritesNothing() {
