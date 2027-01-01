@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -41,6 +43,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -58,6 +61,7 @@ import io.github.valnrys.teambayes.matchday.Badge
 import io.github.valnrys.teambayes.matchday.GhostButton
 import io.github.valnrys.teambayes.matchday.HintText
 import io.github.valnrys.teambayes.matchday.MinTouchTarget
+import io.github.valnrys.teambayes.matchday.ProblemText
 import io.github.valnrys.teambayes.matchday.StepHeading
 import io.github.valnrys.teambayes.ui.theme.TeamBayesShapes
 import io.github.valnrys.teambayes.ui.theme.TeamBayesTheme
@@ -80,7 +84,12 @@ internal fun PlayerList(state: PlayersUiState, actions: PlayersActions, contentP
         // scroll out of sight below the clock rather than behind it.
         modifier = Modifier
             .fillMaxSize()
-            .padding(top = contentPadding.calculateTopPadding())
+            .padding(
+                top = contentPadding.calculateTopPadding(),
+                // The sides too: a camera cutout in landscape.
+                start = contentPadding.calculateStartPadding(LocalLayoutDirection.current),
+                end = contentPadding.calculateEndPadding(LocalLayoutDirection.current),
+            )
             .testTag(PLAYERS_LIST_TAG),
         contentPadding = PaddingValues(
             start = 16.dp,
@@ -108,7 +117,10 @@ internal fun PlayerList(state: PlayersUiState, actions: PlayersActions, contentP
         items(visible, key = { it.id }) { player ->
             PlayerRow(player, state, actions)
         }
-        if (visible.isEmpty()) {
+        // A failed read isn't "no players": say what's wrong instead, until a read works.
+        if (state.failed) {
+            item(key = "failed") { ProblemText(R.string.players_load_failed) }
+        } else if (visible.isEmpty()) {
             item(key = "empty") { HintText(stringResource(R.string.players_none_found)) }
         }
         item(key = "new-player") { NewPlayerSection(state, actions) }

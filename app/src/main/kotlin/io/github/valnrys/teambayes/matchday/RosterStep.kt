@@ -74,6 +74,8 @@ internal fun RosterStep(state: MatchDayUiState, actions: MatchDayActions, conten
                     item(key = "pending") { PendingGameCard(state.pendingGameDate, actions) }
                 }
                 item(key = "header") { RosterHeader(selectedCount = state.selectedIds.size) }
+                // The list below may be out of date while reading the players keeps failing.
+                if (state.failed) item(key = "failed") { ProblemText(R.string.notice_load_failed) }
                 item(key = "search") {
                     OutlinedTextField(
                         value = state.search,

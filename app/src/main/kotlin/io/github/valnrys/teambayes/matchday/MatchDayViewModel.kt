@@ -17,6 +17,7 @@ import io.github.valnrys.teambayes.data.FinalGame
 import io.github.valnrys.teambayes.data.GameRepository
 import io.github.valnrys.teambayes.data.PendingGame
 import io.github.valnrys.teambayes.data.PendingGameExistsException
+import io.github.valnrys.teambayes.data.PhoneClock
 import io.github.valnrys.teambayes.data.PlayerRepository
 import io.github.valnrys.teambayes.data.RatedPlayer
 import io.github.valnrys.teambayes.data.RatingsRepository
@@ -48,6 +49,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -216,6 +218,8 @@ data class FinishedGame(
  * @property finished the game on the done step.
  * @property discardPrompt set while the "Discard your edits?" dialog is open.
  * @property notice a one-off message for the snackbar; cleared once shown.
+ * @property failed the last read of the players (or, at start-up, of a restored game)
+ *   failed. Storage is read again after a pause; the next good read clears this.
  */
 data class MatchDayUiState(
     val players: List<Player>,
@@ -247,6 +251,7 @@ data class MatchDayUiState(
     val finished: FinishedGame? = null,
     val discardPrompt: DiscardAction? = null,
     val notice: Notice? = null,
+    val failed: Boolean = false,
 ) {
     /** Each player's name, by id, inactive players included. */
     val namesById: Map<String, String> by lazy { otherNames + players.associate { it.id to it.name } }
@@ -348,7 +353,7 @@ class MatchDayViewModel(
     private val ratingsRepository: RatingsRepository,
     private val savedStateHandle: SavedStateHandle,
     private val generateDispatcher: CoroutineDispatcher = Dispatchers.Default,
-    private val clock: Clock = Clock.systemDefaultZone(),
+    private val clock: Clock = PhoneClock,
 ) : ViewModel(), MatchDayActions {
 
     /** What process death left behind, applied once the players have loaded. */
@@ -395,7 +400,12 @@ class MatchDayViewModel(
         viewModelScope.launch {
             // A record or done step saved before process death needs its game read back
             // from storage first, so the screen comes back exactly as it was.
-            val resultStep = restored?.let { readResultStep(it) }
+            // Read under the same retry as the roster, so a storage error at start-up
+            // shows the problem and tries again rather than crashing the app.
+            val resultStep = flow { emit(restored?.let { readResultStep(it) }) }
+                .keepWatching { _, _ -> _state.update { it.copy(failed = true) } }
+                .first()
+            var firstLoad = true
             ratingsRepository.roster.map { roster ->
                 awaitingStorage.keys.removeAll(roster.map { it.stored.id }.toSet())
                 takenNames = (roster.map { it.stored.name } + awaitingStorage.values.map { it.name })
@@ -404,9 +414,9 @@ class MatchDayViewModel(
                 inactiveNames = roster.filterNot { it.stored.active }.associate { it.stored.id to it.stored.name }
                 (roster.filter { it.stored.active }.map { it.toPlayer() } + awaitingStorage.values)
                     .sortedBy { it.name.lowercase() }
-            }.keepWatching { _, failedTries ->
-                // Storage is watched again after a pause; say so once per run of failures.
-                if (failedTries == 0L) _state.update { it.copy(notice = Notice(R.string.notice_load_failed)) }
+            }.keepWatching { _, _ ->
+                // Shown until a read works; storage is watched again after a pause.
+                _state.update { it.copy(failed = true) }
             }.collect { players ->
                 // A ticked player was deactivated or deleted on another tab: a run for them is out of date.
                 val current = _state.value
@@ -414,6 +424,9 @@ class MatchDayViewModel(
                     cancelGenerating()
                 }
                 showPlayers(players, resultStep)
+                // A restored done step was read a moment ago; the game may have changed since.
+                if (firstLoad && resultStep is ResultStep.Done) reconcileFinished()
+                firstLoad = false
             }
         }
         viewModelScope.launch {
@@ -450,6 +463,7 @@ class MatchDayViewModel(
             val base = restored?.restore(players) ?: MatchDayUiState(players = players, playDate = current.playDate)
             // Things that arrived while loading, which a restored state doesn't know about.
             val loaded = base.copy(
+                failed = false,
                 today = current.today,
                 otherNames = inactiveNames,
                 pendingGame = current.pendingGame,
@@ -475,6 +489,7 @@ class MatchDayViewModel(
             fun meterOrNull(a: List<String>, b: List<String>) =
                 if (ratings.keys.containsAll(a + b)) meterFor(ratings, a, b) else null
             cleaned.copy(
+                failed = false,
                 players = players,
                 otherNames = inactiveNames,
                 splits = cleaned.splits.map { it.copy(meter = meterOrNull(it.teamA, it.teamB) ?: it.meter) },
@@ -1035,6 +1050,9 @@ class MatchDayViewModel(
                     finished = FinishedGame(gameId, shown, movementsFrom(changes, it.namesById)),
                 )
             }
+            // History may have edited or deleted the game while the movement was worked
+            // out; the watcher below ignores changes until the done step shows.
+            reconcileFinished()
         }
     }
 
@@ -1060,7 +1078,8 @@ class MatchDayViewModel(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            return // Gone meanwhile, most likely; the next change of games settles it.
+            // The result is still right; the screen says the movement isn't available.
+            emptyMap()
         }
         _state.update {
             if (it.step != Step.DONE || it.finished?.gameId != game.id) {
@@ -1069,6 +1088,25 @@ class MatchDayViewModel(
                 val result = MatchResult(game.scoreA, game.scoreB, game.outcome)
                 it.copy(finished = FinishedGame(game.id, result, movementsFrom(changes, it.namesById)))
             }
+        }
+    }
+
+    /**
+     * Brings the done step up to date with storage as it is now. Called whenever the done
+     * step is entered: the game may have been edited or deleted on History just before,
+     * when [refreshFinished] was still ignoring changes. A failed read is left to the
+     * watcher, which tries again.
+     */
+    private fun reconcileFinished() {
+        viewModelScope.launch {
+            val games = try {
+                gameRepository.finalGames.first()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return@launch
+            }
+            refreshFinished(games)
         }
     }
 

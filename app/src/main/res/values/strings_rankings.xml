@@ -5,7 +5,7 @@
          words shared across screens (Bibs, Cancel, ...) stay in strings.xml. -->
     <string name="rankings_title">Rankings</string>
     <string name="rankings_empty">No ranked players yet — play 3 games to appear here.</string>
-    <string name="rankings_load_failed">Couldn\'t load the rankings.</string>
+    <string name="rankings_load_failed">Couldn\'t load the rankings. Trying again…</string>
 
     <!-- Labels shown on each row (the phone layout has no column headers: see RankingsScreen). -->
     <string name="rankings_skill">Skill</string>

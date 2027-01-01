@@ -13,6 +13,7 @@ import io.github.valnrys.teambayes.R
 import io.github.valnrys.teambayes.data.FinalGame
 import io.github.valnrys.teambayes.data.GameRepository
 import io.github.valnrys.teambayes.data.NoSuchGameException
+import io.github.valnrys.teambayes.data.PhoneClock
 import io.github.valnrys.teambayes.data.PlayerRepository
 import io.github.valnrys.teambayes.data.StoredPlayer
 import io.github.valnrys.teambayes.data.keepWatching
@@ -61,6 +62,8 @@ data class EditSession(val draft: GameDraft, val original: GameDraft?, val addin
 /**
  * Everything the History screen draws.
  *
+ * @property failed the last read of storage failed. It's watched again after a pause, and
+ *   the next good read clears this. While it's set the screen says so instead of "none".
  * @property games finished games, newest first.
  * @property players every stored player, inactive ones included, A to Z: the names on the
  *   cards and the choices for "Add a player".
@@ -70,6 +73,7 @@ data class EditSession(val draft: GameDraft, val original: GameDraft?, val addin
  */
 data class HistoryUiState(
     val loading: Boolean = true,
+    val failed: Boolean = false,
     val games: List<HistoryGame> = emptyList(),
     val players: List<StoredPlayer> = emptyList(),
     val today: LocalDate = LocalDate.EPOCH,
@@ -107,7 +111,7 @@ class HistoryViewModel(
     private val playerRepository: PlayerRepository,
     private val gameRepository: GameRepository,
     private val savedStateHandle: SavedStateHandle,
-    private val clock: Clock = Clock.systemDefaultZone(),
+    private val clock: Clock = PhoneClock,
 ) : ViewModel(), HistoryActions {
 
     /** The phone's time zone now: it can change while the app is open. */
@@ -132,11 +136,9 @@ class HistoryViewModel(
     init {
         viewModelScope.launch {
             combine(gameRepository.finalGames, playerRepository.players) { games, players -> games to players }
-                .keepWatching { _, failedTries ->
-                    // Said once per run of failures; storage is watched again after a pause.
-                    if (failedTries == 0L) {
-                        _state.update { it.copy(loading = false, notice = notice(R.string.history_notice_load_failed)) }
-                    }
+                .keepWatching { _, _ ->
+                    // Shown on the list until a read works; storage is watched again after a pause.
+                    _state.update { it.copy(loading = false, failed = true) }
                 }
                 .collect { (games, players) -> onStorageChanged(games, players) }
         }
@@ -169,6 +171,7 @@ class HistoryViewModel(
             val announce = gone && session!!.draft.gameId != deletingId
             current.copy(
                 loading = false,
+                failed = false,
                 games = cards,
                 players = players,
                 editing = editing,

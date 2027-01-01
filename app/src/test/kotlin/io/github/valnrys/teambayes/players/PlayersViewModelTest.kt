@@ -16,6 +16,7 @@ import io.github.valnrys.teambayes.matchday.startingMuAt
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -278,6 +279,31 @@ class PlayersViewModelTest {
         val vm = newViewModel()
         vm.toggleActive("k")
         assertNull(vm.now.notice)
+    }
+
+    // ---- Reading storage --------------------------------------------------------------------
+
+    @Test
+    fun load_aFailedReadSaysSoUntilAReadWorks() = kotlinx.coroutines.test.runTest(mainDispatcher) {
+        var reads = 0
+        val inner = players
+        val flaky = object : io.github.valnrys.teambayes.data.PlayerRepository by inner {
+            override val players = kotlinx.coroutines.flow.flow {
+                reads++
+                if (reads <= 2) error("Read failed")
+                emitAll(inner.players)
+            }
+        }
+        val vm = PlayersViewModel(flaky, RatingsRepository(inner, games, dispatcher = mainDispatcher), SavedStateHandle())
+        assertFalse(vm.now.loading)
+        assertTrue("Not 'No players found': the list shows the problem instead", vm.now.failed)
+        assertNull("No snackbar: the message stays on the list", vm.now.notice)
+
+        testScheduler.advanceTimeBy(1_100) // the first retry fails too
+        assertTrue(vm.now.failed)
+        testScheduler.advanceTimeBy(2_100) // the second works
+        assertFalse(vm.now.failed)
+        assertEquals(listOf("Augustina", "Bramwell", "Ottoline"), vm.names)
     }
 
     // ---- Notices --------------------------------------------------------------------------

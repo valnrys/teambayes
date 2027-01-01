@@ -279,7 +279,9 @@ Added 2027-01-01, with the tab bar taking height too: a pair of footer buttons s
 by side only when both labels fit their half on one line; otherwise they stack, full
 width, rather than break a label with its arrow alone on a second line. The roster's
 pair is worded to fit a 360dp phone at normal text size ("Pick manually", "Generate
-(n) →"). The done step pins only "Start another match day"; "View full Rankings →" ends
+(n) →"). A pair can also share the width unequally (`ButtonRow(weights = …)`): History's
+edit page gives "Save and recalculate" 1.6 times the room of "← Back", so both fit on a
+360dp phone without shortening the label. The done step pins only "Start another match day"; "View full Rankings →" ends
 the movement list, which gives the list room and shows where it ends.
 
 ## Room 3 with the bundled SQLite driver
@@ -459,9 +461,18 @@ moment it takes for the other query to catch up (the database's foreign keys mea
 always agree in the end). Reading both in one transaction would also work, but Room's
 flows re-run each query on its own, so it would need a hand-written flow; the check is
 one line and is tested. Separately, every screen that watches storage keeps watching
-after a failure (`keepWatching`): it shows "Couldn't load…" once, tries again after a
-pause that grows to 30 seconds, and clears the message when a read works. One bad read no
-longer leaves a tab dead, or crashes match day, until the app is restarted.
+after a failure (`keepWatching`): it shows "Couldn't load… Trying again" on the screen
+itself (not a snackbar that goes away), in place of "No players found" or "No finalised
+games yet", which would wrongly suggest the data had gone. It tries again after a pause
+that grows to 30 seconds, and removes the message when a read works. This holds on all
+four tabs, including match day's start-up read of a game restored after the app was
+closed. One bad read no longer leaves a tab dead, or crashes the app, until it is
+restarted.
+
+Screens that need the date or the time zone use `PhoneClock`, which asks the phone for
+its zone each time. `Clock.systemDefaultZone()` fixes the zone when it's made, and the
+ViewModels last as long as the app, so a trip across time zones would have left "today"
+in the old one.
 
 ## Renaming saves only on Done or the tick
 *2027-01-01*

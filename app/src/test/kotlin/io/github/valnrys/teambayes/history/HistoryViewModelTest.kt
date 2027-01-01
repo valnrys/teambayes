@@ -432,11 +432,26 @@ class HistoryViewModelTest {
     }
 
     @Test
-    fun `a restored edit asks before discarding even though nothing differs yet`() {
+    fun `a restored edit that matches storage once read counts as unchanged`() {
         val first = viewModel()
         first.openEdit("new")
         val second = viewModel(handle)
         assertFalse(second.ui.editing!!.changed) // storage has loaded and it matches
+    }
+
+    @Test
+    fun `a restored edit asks before discarding while storage hasn't been read yet`() {
+        viewModel().openEdit("new")
+        // Storage that never answers: the restored edit has nothing to compare against.
+        val silent = object : io.github.valnrys.teambayes.data.GameRepository by games {
+            override val finalGames = kotlinx.coroutines.flow.flow<List<io.github.valnrys.teambayes.data.FinalGame>> {
+                kotlinx.coroutines.awaitCancellation()
+            }
+        }
+        val restored = HistoryViewModel(playerRepo, silent, handle, clock)
+        assertTrue(restored.ui.editing!!.changed)
+        restored.back()
+        assertTrue("Can't tell if anything changed, so it asks", restored.ui.discardPrompt)
     }
 
     @Test
@@ -519,7 +534,7 @@ class HistoryViewModelTest {
     }
 
     @Test
-    fun `a failed read shows one notice, then History recovers on the next good read`() = runTest {
+    fun `a failed read says so on the list until a read works`() = runTest {
         var reads = 0
         val flaky = object : io.github.valnrys.teambayes.data.GameRepository by games {
             override val finalGames = kotlinx.coroutines.flow.flow {
@@ -530,14 +545,14 @@ class HistoryViewModelTest {
         }
         val vm = HistoryViewModel(playerRepo, flaky, SavedStateHandle(), clock)
         assertTrue(vm.ui.games.isEmpty())
-        assertEquals(R.string.history_notice_load_failed, vm.ui.notice?.message)
-        val first = vm.ui.notice!!.id
-        vm.noticeShown(first)
+        assertFalse(vm.ui.loading)
+        assertTrue("Not 'no games': the screen shows the problem instead", vm.ui.failed)
+        assertNull("No snackbar: the message stays on the list", vm.ui.notice)
 
-        testScheduler.advanceTimeBy(1_100) // first retry fails again: no second notice
-        assertNull(vm.ui.notice)
+        testScheduler.advanceTimeBy(1_100) // first retry fails again: still failed
+        assertTrue(vm.ui.failed)
         testScheduler.advanceTimeBy(2_100) // second retry succeeds
         assertEquals(listOf("new", "old"), vm.ui.games.map { it.id })
-        assertNull(vm.ui.notice)
+        assertFalse(vm.ui.failed)
     }
 }

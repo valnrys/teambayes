@@ -64,6 +64,8 @@ data class PlayerDetail(val standing: PlayerStanding, val history: PlayerRatingH
 /**
  * Everything the Players screen draws.
  *
+ * @property failed the last read of storage failed. It's watched again after a pause, and
+ *   the next good read clears this. While it's set the screen says so instead of "none".
  * @property players everyone, active and inactive, A to Z.
  * @property playedIds players who are in any game, pending or final: these can't be deleted.
  * @property ranking the active players best first by rating, for "Where do they fit?".
@@ -74,6 +76,7 @@ data class PlayerDetail(val standing: PlayerStanding, val history: PlayerRatingH
  */
 data class PlayersUiState(
     val loading: Boolean = true,
+    val failed: Boolean = false,
     val players: List<StoredPlayer> = emptyList(),
     val playedIds: Set<String> = emptySet(),
     val ranking: List<Player> = emptyList(),
@@ -210,11 +213,9 @@ class PlayersViewModel(
                     .sortedWith(compareByDescending<RatedPlayer> { it.rating.mu }.thenBy { it.stored.name.lowercase() })
                     .map { Player(it.stored.id, it.stored.name, it.rating) }
                 Loaded(players, playedIds, ranking, detailNow)
-            }.keepWatching { _, failedTries ->
-                // Said once per run of failures; storage is watched again after a pause.
-                if (failedTries == 0L) {
-                    _state.update { it.copy(loading = false, notice = Notice(R.string.players_notice_load_failed)) }
-                }
+            }.keepWatching { _, _ ->
+                // Shown on the list until a read works; storage is watched again after a pause.
+                _state.update { it.copy(loading = false, failed = true) }
             }.collect { loaded -> apply(loaded) }
         }
     }
@@ -234,6 +235,7 @@ class PlayersViewModel(
         _state.update {
             it.copy(
                 loading = false,
+                failed = false,
                 players = loaded.players,
                 playedIds = loaded.playedIds,
                 ranking = loaded.ranking,

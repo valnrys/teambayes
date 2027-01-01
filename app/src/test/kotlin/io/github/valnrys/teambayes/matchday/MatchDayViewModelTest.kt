@@ -3,6 +3,11 @@ package io.github.valnrys.teambayes.matchday
 import androidx.lifecycle.SavedStateHandle
 import io.github.valnrys.teambayes.R
 import io.github.valnrys.teambayes.data.FinalGame
+import io.github.valnrys.teambayes.data.GameRepository
+import io.github.valnrys.teambayes.data.PlayerRepository
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import io.github.valnrys.teambayes.data.PlayerGoals
 import io.github.valnrys.teambayes.data.Team
 import io.github.valnrys.teambayes.data.Score
@@ -30,6 +35,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -91,10 +97,13 @@ class MatchDayViewModelTest {
         players: InMemoryPlayerRepository = playerRepository,
         games: InMemoryGameRepository = gameRepository,
         handle: SavedStateHandle = savedState,
+        ratingsPlayers: PlayerRepository = players,
+        ratingsGames: GameRepository = games,
+        ratingsDispatcher: CoroutineDispatcher = mainDispatcher,
     ) = MatchDayViewModel(
         playerRepository = players,
         gameRepository = games,
-        ratingsRepository = RatingsRepository(players, games, dispatcher = mainDispatcher),
+        ratingsRepository = RatingsRepository(ratingsPlayers, ratingsGames, dispatcher = ratingsDispatcher),
         savedStateHandle = handle,
         generateDispatcher = balancerDispatcher,
         clock = clock,
@@ -971,7 +980,11 @@ class MatchDayViewModelTest {
     // ---- Record result --------------------------------------------------------------------
 
     /** A ViewModel on the record step of a 2 v 2 game it just confirmed by hand. */
-    private fun TestScope.recording(): MatchDayViewModel = viewModel(4).apply {
+    private fun TestScope.recording(): MatchDayViewModel = newViewModel().toRecording()
+
+    /** Ticks four players and takes this ViewModel through manual teams to the record step. */
+    private fun MatchDayViewModel.toRecording(): MatchDayViewModel = apply {
+        players.take(4).forEach { toggleSelected(it.id) }
         makeTeamsManually()
         movePlayer(players[0].id); movePlayer(players[1].id) // → Bibs
         movePlayer(players[2].id); movePlayer(players[2].id) // → Non-bibs
@@ -1130,6 +1143,113 @@ class MatchDayViewModelTest {
         assertNull(vm.now.finished)
         assertTrue(vm.now.selectedIds.isEmpty())
         assertEquals(R.string.notice_finished_game_deleted, vm.now.notice?.message)
+    }
+
+    /** History's edit of the stored game [id]: a 2–1 win for the Bibs. */
+    private suspend fun editToBibsWin(id: String) {
+        val stored = gameRepository.finalGames.value.single { it.id == id }
+        val teamA = stored.teamA.mapIndexed { i, p -> p.copy(goals = if (i == 0) 2 else 0) }
+        val teamB = stored.teamB.mapIndexed { i, p -> p.copy(goals = if (i == 0) 1 else 0) }
+        gameRepository.updateFinalGame(stored.toEdit().copy(teamA = teamA, teamB = teamB, scoreA = 2, scoreB = 1, outcome = Outcome.A_WINS))
+    }
+
+    @Test
+    fun done_catchesAnEditMadeWhileTheMovementWasBeingWorkedOut() = runTest(mainDispatcher) {
+        // Ratings wait for the test to let them run, to hold finalise mid-way.
+        val slow = StandardTestDispatcher(scheduler)
+        val vm = newViewModel(ratingsDispatcher = slow)
+        advanceUntilIdle()
+        vm.toRecording()
+        advanceUntilIdle()
+        vm.changeGoals(nonBib, +1) // 0–1
+        advanceUntilIdle()
+
+        vm.finalise() // stored; now waiting on the Skill changes
+        assertEquals(Step.RECORD, vm.now.step)
+        val gameId = gameRepository.finalGames.value.single().id
+        editToBibsWin(gameId) // on History, in that moment
+        advanceUntilIdle()
+
+        assertEquals(Step.DONE, vm.now.step)
+        assertEquals(MatchResult(2, 1, Outcome.A_WINS), vm.now.finished!!.result)
+        assertTrue(vm.now.finished!!.movements.single { it.playerId == bib }.change > 0)
+    }
+
+    @Test
+    fun done_catchesADeleteMadeWhileTheMovementWasBeingWorkedOut() = runTest(mainDispatcher) {
+        val slow = StandardTestDispatcher(scheduler)
+        val vm = newViewModel(ratingsDispatcher = slow)
+        advanceUntilIdle()
+        vm.toRecording()
+        advanceUntilIdle()
+        vm.changeGoals(nonBib, +1)
+        advanceUntilIdle()
+        vm.finalise()
+        assertEquals(Step.RECORD, vm.now.step) // still working out the movement
+        gameRepository.deleteFinalGame(gameRepository.finalGames.value.single().id)
+        advanceUntilIdle()
+
+        assertEquals(Step.ROSTER, vm.now.step)
+        assertEquals(R.string.notice_finished_game_deleted, vm.now.notice?.message)
+    }
+
+    @Test
+    fun done_showsAnEditedResultEvenIfTheMovementCantBeWorkedOut() = runTest(mainDispatcher) {
+        var ratingsFail = false
+        val ratingsGames = object : GameRepository by gameRepository {
+            override val finalGames = flow {
+                if (ratingsFail) error("Read failed")
+                emitAll(gameRepository.finalGames)
+            }
+        }
+        val vm = newViewModel(ratingsGames = ratingsGames).toRecording()
+        vm.changeGoals(nonBib, +1)
+        vm.finalise()
+        assertEquals(Step.DONE, vm.now.step)
+
+        ratingsFail = true
+        editToBibsWin(vm.now.finished!!.gameId)
+
+        assertEquals("The score is right even so", MatchResult(2, 1, Outcome.A_WINS), vm.now.finished!!.result)
+        assertTrue("…and the movement says it isn't available", vm.now.finished!!.movements.isEmpty())
+    }
+
+    @Test
+    fun restore_aReadErrorAtStartUpSaysSoAndTriesAgain() = runTest(mainDispatcher) {
+        val vm = recording()
+        vm.changeGoals(bib, +1)
+        gameRepository.failNextReads = 1 // the restore's read of the pending game
+
+        val restored = newViewModel()
+        assertTrue(restored.now.loading)
+        assertTrue(restored.now.failed)
+
+        advanceTimeBy(1_100)
+        assertFalse(restored.now.loading)
+        assertFalse(restored.now.failed)
+        assertEquals(Step.RECORD, restored.now.step)
+        assertEquals(1, restored.now.recording!!.goals[bib])
+    }
+
+    @Test
+    fun roster_aLastingReadErrorSaysSoUntilAReadWorks() = runTest(mainDispatcher) {
+        var reads = 0
+        val flaky = object : PlayerRepository by playerRepository {
+            override val players = flow {
+                reads++
+                if (reads <= 2) error("Read failed")
+                emitAll(playerRepository.players)
+            }
+        }
+        val vm = newViewModel(ratingsPlayers = flaky)
+        assertTrue(vm.now.loading)
+        assertTrue("Not a blank screen: the problem shows", vm.now.failed)
+        advanceTimeBy(1_100)
+        assertTrue(vm.now.failed)
+        advanceTimeBy(2_100)
+        assertFalse(vm.now.loading)
+        assertFalse(vm.now.failed)
+        assertEquals(players.size, vm.now.players.size)
     }
 
     @Test

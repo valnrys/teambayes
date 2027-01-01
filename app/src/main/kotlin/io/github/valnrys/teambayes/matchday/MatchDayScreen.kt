@@ -2,6 +2,8 @@ package io.github.valnrys.teambayes.matchday
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material3.AlertDialog
@@ -20,6 +22,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.valnrys.teambayes.AppContainer
+import androidx.compose.ui.unit.dp
 import io.github.valnrys.teambayes.R
 import io.github.valnrys.teambayes.ui.NoticeEffect
 import io.github.valnrys.teambayes.data.Team
@@ -155,7 +158,13 @@ fun MatchDayScreen(
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding: PaddingValues ->
-        if (state.loading) return@Scaffold
+        if (state.loading) {
+            // Still nothing to show: if reading is failing, say so rather than stay blank.
+            if (state.failed) {
+                Box(Modifier.padding(innerPadding).padding(16.dp)) { ProblemText(R.string.notice_load_failed) }
+            }
+            return@Scaffold
+        }
         when (state.step) {
             Step.ROSTER -> RosterStep(state, actions, innerPadding)
             Step.GENERATE -> PickSplitStep(state, actions, innerPadding)
