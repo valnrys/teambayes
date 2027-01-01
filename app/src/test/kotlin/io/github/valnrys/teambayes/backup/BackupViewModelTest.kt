@@ -783,6 +783,37 @@ class BackupViewModelTest {
         assertNotNull(safetyCopyText())
     }
 
+    @Test fun leavingThePageWhileABackupIsGettingReady_neverOpensThePickerLater() {
+        val gate = CompletableDeferred<Unit>()
+        backup.gate = gate
+        val vm = viewModel()
+        vm.prepareBackUp()
+        assertEquals(BackupWork.SAVING, vm.state.value.work)
+        vm.pageClosed() // back, another tab, or the Players tab tapped again
+        assertNull(vm.state.value.work)
+        gate.complete(Unit)
+        assertNull("No picker opens on its own", vm.state.value.savePickerName)
+        assertNull(vm.state.value.outcome)
+
+        // Back on the page, a tap works as usual, with data read now.
+        backup.gate = null
+        vm.prepareBackUp()
+        assertNotNull(vm.state.value.savePickerName)
+    }
+
+    @Test fun leavingThePageWithThePickerAskedFor_forgetsIt_andItsBytes() {
+        val vm = viewModel()
+        vm.prepareBackUp()
+        assertNotNull(vm.state.value.savePickerName)
+        vm.pageClosed()
+        assertNull(vm.state.value.savePickerName)
+        // Another game is recorded meanwhile. A late answer from a picker writes what's
+        // there now, not the bytes made before the page was left.
+        games.replaceAllFinals(onPhone.games + game("g-new", listOf("p-bramwell"), listOf("p-ottoline"), day = 3))
+        vm.backUpTo("content://out")
+        assertEquals(BackupOutcome.Saved(2, 2), vm.state.value.outcome)
+    }
+
     @Test fun leavingThePage_forgetsTheLastOutcome_butNotTheUndoOffer() {
         val vm = viewModel()
         vm.restore()

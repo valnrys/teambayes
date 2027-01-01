@@ -2,6 +2,7 @@ package io.github.valnrys.teambayes.backup
 
 import android.content.ActivityNotFoundException
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +24,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -101,6 +103,12 @@ fun BackupRoute(
     BackHandler(onBack = close)
     // The picker's result arrives before the page resumes. Either way, the picker is closed now.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.pickerClosed() }
+    // Leaving the page any way (another tab, the Players tab tapped again) forgets a backup
+    // being got ready, so the picker can't open later on its own. Rotation isn't leaving.
+    val activity = LocalActivity.current
+    DisposableEffect(viewModel) {
+        onDispose { if (activity?.isChangingConfigurations != true) viewModel.pageClosed() }
+    }
 
     val saveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BACKUP_MIME)) { uri ->
         viewModel.backUpTo(uri?.toString())

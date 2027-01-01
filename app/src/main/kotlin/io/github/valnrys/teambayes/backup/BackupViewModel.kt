@@ -26,6 +26,7 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -189,7 +190,11 @@ interface BackupActions {
     /** "Keep restored data": forget the safety copy, and with it the offer to undo. */
     fun keepRestored()
 
-    /** The page was left: forget the last outcome, so it isn't shown the next time. */
+    /**
+     * The page was left (back, another tab, or the Players tab tapped again): forget the
+     * last outcome, so it isn't shown the next time, and drop a backup being got ready for
+     * the save picker, so the picker never opens later without a fresh tap.
+     */
     fun pageClosed()
 }
 
@@ -251,6 +256,9 @@ class BackupViewModel(
     /** The checked backup waiting for the save picker's answer, made by [prepareBackUp]. */
     private var prepared: ExportResult.Ready? = null
 
+    /** [prepareBackUp]'s work while it runs; cancelled if the page is left. */
+    private var preparing: Job? = null
+
     /** Held by everything that reads, writes or deletes the safety copy. */
     private val copyLock = Mutex()
 
@@ -296,7 +304,7 @@ class BackupViewModel(
     fun prepareBackUp() {
         if (picking || !start(BackupWork.SAVING)) return
         prepared = null
-        viewModelScope.launch {
+        preparing = viewModelScope.launch {
             val file = try {
                 val snapshot = backup.snapshot()
                 withContext(io) { BackupCodec.export(snapshot, clock(), zone(), exportedBy) }
@@ -565,7 +573,17 @@ class BackupViewModel(
 
     override fun pageClosed() {
         picking = false
-        _state.update { it.copy(outcome = null) }
+        prepared = null
+        val wasPreparing = preparing?.isActive == true
+        preparing?.cancel()
+        preparing = null
+        _state.update {
+            it.copy(
+                outcome = null,
+                savePickerName = null,
+                work = if (wasPreparing) null else it.work,
+            )
+        }
     }
 
     /** Marks [work] as started, or returns false if something is already running. */
