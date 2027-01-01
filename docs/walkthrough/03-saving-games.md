@@ -69,10 +69,10 @@ Four ideas carry the whole thing:
   from the database.
 
 **How we know it's right.** When milestone 3 landed, 167 app tests ran on the laptop in
-seconds (599 now, after milestones 4 and 5; see [walkthrough 4](04-players-history-rankings.md#8-testing) and [walkthrough 5](05-backup-and-import.md)). 92
-of them drive the match-day ViewModel through whole games, including races between taps
-and slow writes, and Android killing the app on every step. 20 cover first run, and 18
-the result rules ported from the original web version. On a phone or emulator, 38
+seconds (607 now, after milestones 4, 5 and 6; see [walkthrough 4](04-players-history-rankings.md#8-testing) and [walkthrough 5](05-backup-and-import.md)).
+92 of them drive the match-day ViewModel through whole games, including races between
+taps and slow writes, and Android killing the app on every step. 20 cover first run, and
+18 the result rules ported from the original web version. On a phone or emulator, 38
 instrumented tests ran the real database (130 now): the repositories, the migration
 harness, first run, a whole match day from Generate to the rating movement, and a test
 that resumes a stored game and recreates the activity. None of them touches the phone's
@@ -96,8 +96,8 @@ the coroutine-first version ([`libs.versions.toml:18-20`](../../gradle/libs.vers
 Room writes that code at build time with **KSP**, Kotlin Symbol Processing: a compiler
 plugin that reads annotations such as `@Entity` and `@Dao` and generates Kotlin from
 them ([`libs.versions.toml:21-23`](../../gradle/libs.versions.toml#L21-L23)). The app applies both plugins
-([`build.gradle.kts:11-12`](../../app/build.gradle.kts#L11-L12)), and the dependencies add Room's runtime, the SQLite driver
-and Room's code generator as `ksp(...)` ([`build.gradle.kts:67-70`](../../app/build.gradle.kts#L67-L70)). *Android idea
+([`build.gradle.kts:13-14`](../../app/build.gradle.kts#L13-L14)), and the dependencies add Room's runtime, the SQLite driver
+and Room's code generator as `ksp(...)` ([`build.gradle.kts:192-195`](../../app/build.gradle.kts#L192-L195)). *Android idea
 here: see [learning.md](../learning.md#ksp-code-that-writes-code).*
 
 The **bundled SQLite driver** ships the app's own copy of SQLite instead of using the
@@ -178,7 +178,7 @@ saved. *Android idea here: see [learning.md](../learning.md#transactions).*
 losing anyone's games.
 
 Room writes each schema version as JSON into `app/schemas/`
-([`build.gradle.kts:15-19`](../../app/build.gradle.kts#L15-L19)), and those files are committed. Version 1 is [`1.json`](../../app/schemas/io.github.valnrys.teambayes.data.db.TeamBayesDatabase/1.json).
+([`build.gradle.kts:117-121`](../../app/build.gradle.kts#L117-L121)), and those files are committed. Version 1 is [`1.json`](../../app/schemas/io.github.valnrys.teambayes.data.db.TeamBayesDatabase/1.json).
 The rules for changing the schema sit in the database's KDoc
 ([`TeamBayesDatabase.kt:36-53`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/db/TeamBayesDatabase.kt#L36-L53)):
 
@@ -224,12 +224,16 @@ therefore also compares in Kotlin, inside the same transaction ([`Players.kt:172
 
 The tables store short text codes. **`Mapping.kt`** turns them into Kotlin types and
 back, so nothing outside the data package ever sees `'a'` or `'pending'`. An unknown
-code is an error, not a guess ([`Mapping.kt:28-33`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Mapping.kt#L28-L33)). **`toPendingGame`**
-([`Mapping.kt:60-72`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Mapping.kt#L60-L72)) treats the scores as an override only when both are set
-([`Mapping.kt:62`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Mapping.kt#L62)); **`toFinalGame`** ([`Mapping.kt:86-99`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Mapping.kt#L86-L99)) insists a final game has a
-winner, and reads its score as present (both columns) or not recorded (neither; half a
-score is an error); **`newGameRow`** ([`Mapping.kt:123-139`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Mapping.kt#L123-L139)) builds a fresh pending row
-with `pending_slot` 1. These are plain functions, so laptop tests check them.
+code is an error, not a guess ([`Mapping.kt:28-33`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Mapping.kt#L28-L33)). Since milestone 6 the codes for
+`Selection`, `GameSource` and `Team` are spelled out in `when` tables
+([`Mapping.kt:35-65`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Mapping.kt#L35-L65)) rather than taken from the constants' names, and a test pins
+every string, so renaming a constant can never change what's stored ([walkthrough 6](06-release.md#4-shrinking)).
+**`toPendingGame`** ([`Mapping.kt:75-87`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Mapping.kt#L75-L87)) treats the scores as an override only when
+both are set ([`Mapping.kt:77`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Mapping.kt#L77)); **`toFinalGame`** ([`Mapping.kt:101-114`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Mapping.kt#L101-L114)) insists a
+final game has a winner, and reads its score as present (both columns) or not recorded
+(neither; half a score is an error); **`newGameRow`** ([`Mapping.kt:138-154`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Mapping.kt#L138-L154)) builds a
+fresh pending row with `pending_slot` 1. These are plain functions, so laptop tests
+check them.
 
 ---
 
@@ -334,16 +338,19 @@ of the process. It builds the container in `onCreate`. The manifest names it
 ([`TeamBayesApplication.kt:28`](../../app/src/main/kotlin/io/github/valnrys/teambayes/TeamBayesApplication.kt#L28)), for one reason: the instrumented tests swap in an
 in-memory database (section 6). *Android idea here: see [learning.md](../learning.md#the-application-class).*
 
-**`TeamBayesApp`** ([`TeamBayesApp.kt:44-75`](../../app/src/main/kotlin/io/github/valnrys/teambayes/TeamBayesApp.kt#L44-L75)) is the top of the screen tree. The first
+**`TeamBayesApp`** ([`TeamBayesApp.kt:60-91`](../../app/src/main/kotlin/io/github/valnrys/teambayes/TeamBayesApp.kt#L60-L91)) is the top of the screen tree. The first
 time it's shown it reads the stored players once: none means first run (which since
 milestone 5 also offers "Restore from a backup", see [walkthrough 5](05-backup-and-import.md)), some means the
 main app, **`AppShell`** with its four tabs starting on match day ([walkthrough 4](04-players-history-rankings.md#2-the-tabs);
-[`TeamBayesApp.kt:50-55`](../../app/src/main/kotlin/io/github/valnrys/teambayes/TeamBayesApp.kt#L50-L55)). It doesn't keep watching, so adding a player on match day
+[`TeamBayesApp.kt:66-71`](../../app/src/main/kotlin/io/github/valnrys/teambayes/TeamBayesApp.kt#L66-L71)). It doesn't keep watching, so adding a player on match day
 can't flip the screen. The choice is remembered with `rememberSaveable`
-([`TeamBayesApp.kt:46`](../../app/src/main/kotlin/io/github/valnrys/teambayes/TeamBayesApp.kt#L46)), so it survives rotation and process death. While the database
-answers, which takes milliseconds, nothing is drawn. There's still no navigation
-library: first run, then four tabs with at most one inner page each, need only a few
-lines of rules ([`TeamBayesApp.kt:28-33`](../../app/src/main/kotlin/io/github/valnrys/teambayes/TeamBayesApp.kt#L28-L33)).
+([`TeamBayesApp.kt:62`](../../app/src/main/kotlin/io/github/valnrys/teambayes/TeamBayesApp.kt#L62)), so it survives rotation and process death. It is saved as
+text, the constant's name (or an empty string while undecided), through a small `Saver`
+([`TeamBayesApp.kt:25-38`](../../app/src/main/kotlin/io/github/valnrys/teambayes/TeamBayesApp.kt#L25-L38)), so the saved bundle never holds an enum object that the
+release build's shrinker might rename ([walkthrough 6](06-release.md#4-shrinking)). While the database answers,
+which takes milliseconds, nothing is drawn. There's still no navigation library: first
+run, then four tabs with at most one inner page each, need only a few lines of rules
+([`TeamBayesApp.kt:44-49`](../../app/src/main/kotlin/io/github/valnrys/teambayes/TeamBayesApp.kt#L44-L49)).
 
 ---
 
@@ -417,7 +424,7 @@ closes the keyboard when the field is blank ([`AddPlayersStep.kt:137-141`](../..
 
 **Debug-only sample players** ([`AddPlayersStep.kt:74-83`](../../app/src/main/kotlin/io/github/valnrys/teambayes/firstrun/AddPlayersStep.kt#L74-L83)). "Load sample players" sits
 behind `BuildConfig.DEBUG`, a constant the build sets to false for release builds
-([`build.gradle.kts:44-46`](../../app/build.gradle.kts#L44-L46)). The compiler drops the whole block, so the button can't
+([`build.gradle.kts:169-171`](../../app/build.gradle.kts#L169-L171)). The compiler drops the whole block, so the button can't
 reach a real user and fill their list with made-up people.
 
 ### `RankPlayersStep.kt`: dragging, and TalkBack
@@ -426,7 +433,7 @@ reach a real user and fill their list with made-up people.
 to drag into order, best at the top, with Back and **Save players ✓** pinned below.
 
 **The drag library.** Dragging comes from [Reorderable](https://github.com/Calvin-LL/Reorderable), a small Apache-2.0 library
-([`libs.versions.toml:27-28`](../../gradle/libs.versions.toml#L27-L28), [`build.gradle.kts:64-65`](../../app/build.gradle.kts#L64-L65)). It reports "the item at
+([`libs.versions.toml:27-28`](../../gradle/libs.versions.toml#L27-L28), [`build.gradle.kts:189-190`](../../app/build.gradle.kts#L189-L190)). It reports "the item at
 position 5 moved to position 3", and the screen passes that to `move`
 ([`RankPlayersStep.kt:70-72`](../../app/src/main/kotlin/io/github/valnrys/teambayes/firstrun/RankPlayersStep.kt#L70-L72)). **Surprise:** the heading is also an item in the list,
 so the library's positions are one more than the ranking's, which
@@ -699,7 +706,7 @@ the phone's real database: a test that discards "any pending game" would delete 
 organiser's real one.
 
 **`TeamBayesTestRunner`** ([`TeamBayesTestRunner.kt:33-36`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/TeamBayesTestRunner.kt#L33-L36)) prevents that. It's
-registered as the test runner in the build ([`build.gradle.kts:31-33`](../../app/build.gradle.kts#L31-L33)) and starts the
+registered as the test runner in the build ([`build.gradle.kts:133-135`](../../app/build.gradle.kts#L133-L135)) and starts the
 app with **`TestTeamBayesApplication`** ([`TeamBayesTestRunner.kt:39-50`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/TeamBayesTestRunner.kt#L39-L50)) instead of
 the real one. That subclass overrides `createContainer` to build an in-memory database,
 which exists only while the tests run. **`resetContainer`**
@@ -756,8 +763,8 @@ timing test's limit still only applies on a physical phone (walkthrough 2).
   across, are in [walkthrough 5](05-backup-and-import.md).
 - **The replay grows with history.** Every change replays every final game. That's
   milliseconds for years of weekly games, but it isn't free.
-- **Release shrinking is still deferred** to the release-signing work, and the
-  permission guard still doesn't check the test APK.
+- **Releases arrived in milestone 6.** Signing, R8 shrinking and the guard on the test
+  APK are in [walkthrough 6](06-release.md), and the owner's checklist is [docs/release.md](../release.md).
 
 ---
 

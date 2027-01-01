@@ -77,14 +77,15 @@ Seven ideas carry the whole thing:
   file, so the phone has one way in, with one set of checks.
 
 **How we know it's right.** On the laptop, 253 new tests run in seconds (section 9): the
-app now has 599 laptop tests, up from 346. They cover every rule the reader enforces,
-300 random snapshots that must survive a round trip, thousands of deliberately damaged
-files that must never crash the reader or sneak past it, and the ViewModel's every path
-through back up, restore and undo. On a phone or emulator, 46 new instrumented tests run
-the real database and tap through the real screens: 130 in all, up from 84. The whole
-set ran on an emulator at the final code: 130 run, 0 failed, 1 skipped
-(`BalancerTimingTest`, which skips itself on emulators by design). 96 Python tests check
-the converter. The engine's 87 tests are unchanged.
+app had 599 laptop tests at the end of this milestone (607 after milestone 6), up from
+346. They cover every rule the reader enforces, 300 random snapshots that must survive a
+round trip, thousands of deliberately damaged files that must never crash the reader or
+sneak past it, and the ViewModel's every path through back up, restore and undo. On a
+phone or emulator, 46 new instrumented tests run the real database and tap through the
+real screens: 130 in all, up from 84. The whole set ran on an emulator at the final
+code: 130 run, 0 failed, 1 skipped (`BalancerTimingTest`, which skips itself on
+emulators by design). 96 Python tests check the converter. The engine's 87 tests are
+unchanged.
 
 ---
 
@@ -121,10 +122,10 @@ The rules that keep it honest:
 - [`Entities.kt:61-77`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/db/Entities.kt#L61-L77) `GameEntity` gained `source`, with `@ColumnInfo(defaultValue =
   "'app'")`. `scoreA` and `scoreB` were already nullable (a pending game has none), so a
   final game with both empty needed no new column.
-- [`Mapping.kt:74-83`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Mapping.kt#L74-L83) `finalScore()` turns the two nullable columns into one `Score?`.
+- [`Mapping.kt:89-98`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Mapping.kt#L89-L98) `finalScore()` turns the two nullable columns into one `Score?`.
   Both present is a score, both empty is `null`, and exactly one is an error that
   nothing ever writes, so it fails loudly rather than guess.
-- [`Mapping.kt:102-121`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Mapping.kt#L102-L121) `FinalGame.toEntity()`, `toAppearanceEntities()` and
+- [`Mapping.kt:117-136`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/Mapping.kt#L117-L136) `FinalGame.toEntity()`, `toAppearanceEntities()` and
   `StoredPlayer.toEntity()` write rows *exactly as they are*, id, times and all: what a
   restore needs.
 - [`TeamBayesDatabase.kt:17`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/db/TeamBayesDatabase.kt#L17) **The migration.** `SCHEMA_VERSION` is now 2, and
@@ -174,8 +175,9 @@ write and check in both Kotlin and Python.
 
 - **Players** with their starting Skill (`startingMu`), because a player's rating is
   *replayed* from it. Every **final game** with its teams and goals. Not the unfinished
-  game, and not the ratings: ratings are never stored, so the file can't disagree with
-  itself.
+  game (when one is waiting on Match day, the success line says it isn't in the file,
+  see [walkthrough 6](06-release.md#7-a-backup-that-says-what-it-left-out)), and not the ratings: ratings are never stored, so the file can't
+  disagree with itself.
 - [`BackupFormat.kt:10-42`](../../app/src/main/kotlin/io/github/valnrys/teambayes/data/backup/BackupFormat.kt#L10-L42) The constants: the format name, `BACKUP_VERSION = 1`, and
   the limits. At most 5 MiB (5,242,880 bytes; the screen's sentence says "5 MB"), 2,000
   players, 50,000 games, 64 players a game, 99 goals, ids up to 64 characters, and
@@ -296,10 +298,10 @@ failure stops everything.
 
 - [`BackupWords.kt:63-79`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupWords.kt#L63-L79) `BackupProblem.sentence` and [`BackupWords.kt:81-102`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupWords.kt#L81-L102) its
   game half turn a problem into a `Words` value (a string resource and its fill-ins, not
-  yet looked up). Because `Words` is plain data, [`BackupWordsTest.kt:15-202`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupWordsTest.kt#L15-L202)
+  yet looked up). Because `Words` is plain data, [`BackupWordsTest.kt:15-207`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupWordsTest.kt#L15-L207)
   `BackupWordsTest` (8 tests) checks every sentence on the laptop without Android's
   resources.
-- The sentences are in [`strings_backup.xml:30-138`](../../app/src/main/res/values/strings_backup.xml#L30-L138). Examples: "This file isn't a
+- The sentences are in [`strings_backup.xml:30-140`](../../app/src/main/res/values/strings_backup.xml#L30-L140). Examples: "This file isn't a
   TeamBayes backup.", "Two players are both called 'Ottoline'." and "Game 13 (14 May
   2026) lists Bramwell twice."
 - **Dates are shown in the phone's own format**, so a date in these examples ("14 May
@@ -345,7 +347,7 @@ half-finished restore can never exist.
   `Status(kept, savedAt, kind)`. The restore block and the offer on the page both follow
   it, so they can never disagree. If the disk can't say, the copy counts as kept (and
   `UNSURE`).
-- [`BackupViewModel.kt:914-937`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L914-L937) `keepSafetyCopy` exports the phone's data (which reads
+- [`BackupViewModel.kt:931-954`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L931-L954) `keepSafetyCopy` exports the phone's data (which reads
   its own bytes back, so the copy is known to be valid) and saves it. If writing fails,
   the restore stops *before* touching anything. An empty phone has nothing worth
   keeping, so it keeps no copy.
@@ -419,21 +421,21 @@ game. `decisions.md` says this too.
   process starts, each time the activity is made fresh** ([`AppContainer.kt:62-78`](../../app/src/main/kotlin/io/github/valnrys/teambayes/AppContainer.kt#L62-L78)
   `forgetLeftoverSafetyCopySoon`, called from `TeamBayesApplication.onCreate` and from
   `MainActivity` when there's no saved state), **on every visit to the page**
-  ([`BackupViewModel.kt:365-374`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L365-L374) `pageOpened`, not on rotation), and at once when an
+  ([`BackupViewModel.kt:369-378`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L369-L378) `pageOpened`, not on rotation), and at once when an
   undo or failed restore can't remove its copy. It reads and fingerprints the whole
   database, so it isn't repeated on every read of the status. Nothing waits for it.
 
 #### One lock, and nothing on the page changes inside it
 
-- [`BackupViewModel.kt:860-877`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L860-L877) `withCopy`: every read, write or delete of the copy in
+- [`BackupViewModel.kt:866-883`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L866-L883) `withCopy`: every read, write or delete of the copy in
   the ViewModel goes through it. It holds the lock, runs the step, then publishes
   `status()` (`copyKept`, `undoSince`, `copyKind`) and lets go. **The block must not
   touch the rest of the page's state.** It returns a `Step`
-  ([`BackupViewModel.kt:790-797`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L790-L797): `Finish`, `AskRestore`, `AskUndo`, or `Nothing`), and
-  [`BackupViewModel.kt:799-823`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L799-L823) `end` applies it in one update after the lock is free,
+  ([`BackupViewModel.kt:796-803`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L796-L803): `Finish`, `AskRestore`, `AskUndo`, or `Nothing`), and
+  [`BackupViewModel.kt:805-829`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L805-L829) `end` applies it in one update after the lock is free,
   clearing "busy" together with the outcome or question. So an outcome never shows
   beside a stale offer, and a question never shows while its buttons are still off.
-- [`BackupViewModel.kt:251-307`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L251-L307) The ViewModel's KDoc writes the rules down: the copy is
+- [`BackupViewModel.kt:255-311`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L255-L311) The ViewModel's KDoc writes the rules down: the copy is
   *absent* or *kept*; it goes to kept only by a confirmed restore on a phone with data;
   and it goes to absent only by "Keep restored data" (or "Remove the copy"), an undo
   after its replace committed, the restore call that wrote it when its own replace then
@@ -459,7 +461,7 @@ game. `decisions.md` says this too.
 **What it's for:** running back up, restore and undo in the right order, and remembering
 what happened.
 
-The KDoc ([`BackupViewModel.kt:251-307`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L251-L307)) is the contract, including a list of the
+The KDoc ([`BackupViewModel.kt:255-311`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L255-L311)) is the contract, including a list of the
 safety copy's states and rules: nothing changes unless everything worked; a restore
 never happens without a fresh "yes" that is held in memory only (so a killed app never
 restores on its own after being reopened); only one piece of work runs at a time; and
@@ -467,16 +469,16 @@ file contents and names are never logged.
 
 ### Back up
 
-1. [`BackupViewModel.kt:396-424`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L396-L424) `prepareBackUp` takes a snapshot, runs `export` (which
+1. [`BackupViewModel.kt:400-428`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L400-L428) `prepareBackUp` takes a snapshot, runs `export` (which
    reads its own bytes back), and only if that works sets `savePickerName`. The page
    then opens the picker. **The check comes before the picker**, so a refusal never
    leaves a half-made file in someone's drive. The work is a `Job`, and
-   [`BackupViewModel.kt:756-788`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L756-L788) `pageClosed` cancels it: leaving the page (Back,
+   [`BackupViewModel.kt:762-794`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L762-L794) `pageClosed` cancels it: leaving the page (Back,
    another tab, the Players tab tapped again) cancels it and forgets the prepared file,
    so the picker can never pop open later from a tap the organiser walked away from.
-2. [`BackupViewModel.kt:376-378`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L376-L378) `suggestedFileName`:
+2. [`BackupViewModel.kt:380-382`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L380-L382) `suggestedFileName`:
    `teambayes-backup-YYYY-MM-DD.json`.
-3. [`BackupViewModel.kt:429-478`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L429-L478) `backUpTo` writes the prepared bytes to whatever the
+3. [`BackupViewModel.kt:433-484`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L433-L484) `backUpTo` writes the prepared bytes to whatever the
    picker returned. If the write fails *after the file was opened* (which emptied it),
    it tries to delete the file. If it can't, the message says part of a backup may be
    left there ("Couldn't save the backup file, and the file you chose may hold part of
@@ -494,9 +496,9 @@ file contents and names are never logged.
 
 ### Restore
 
-1. [`BackupViewModel.kt:487-538`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L487-L538) `restoreFrom` first checks, under the lock, that no
+1. [`BackupViewModel.kt:493-544`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L493-L544) `restoreFrom` first checks, under the lock, that no
    copy is in the way (else `UndoFirst` or `RemoveCopyFirst`, with the offer published
-   at the same time; [`BackupViewModel.kt:879-887`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L879-L887) `blockedBy`), then reads the picked
+   at the same time; [`BackupViewModel.kt:885-893`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L885-L893) `blockedBy`), then reads the picked
    file (limited to 5 MB), decodes it, and either refuses with a sentence or asks a
    `RestoreQuestion`: what's in the file, and what it will replace. An empty phone is
    told "There's nothing on this phone yet, so nothing will be replaced." If the phone's
@@ -505,7 +507,7 @@ file contents and names are never logged.
    time has passed by this phone's clock, else "The file is dated …", and if the file's
    latest game is more than a day ahead of the clock it adds "Some games are dated after
    today. A phone's clock was probably wrong." The file still restores.
-2. [`BackupViewModel.kt:540-604`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L540-L604) `confirmRestore` takes the yes. Under the lock it
+2. [`BackupViewModel.kt:546-610`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L546-L610) `confirmRestore` takes the yes. Under the lock it
    checks **again** that no copy is in the way (the question may be minutes old), checks
    for a pending game, and checks that the phone still holds the numbers of players and
    games the question described (players added on another tab, say: a yes to "replaces 2
@@ -522,21 +524,21 @@ file contents and names are never logged.
    written, nothing is left. If the page was left before the yes finished, a question it
    re-asks is dropped (page visits are counted, `visit`), but its outcome, such as
    "Restored…", still shows on return.
-4. [`BackupViewModel.kt:636-657`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L636-L657) `removeFailedRestoresCopy`: if the replace fails and
+4. [`BackupViewModel.kt:642-663`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L642-L663) `removeFailedRestoresCopy`: if the replace fails and
    the copy can't be removed, it tries once more through the leftover check, and
    otherwise writes "not restored" to the note. The page then says "Couldn't restore the
    backup. Nothing on this phone was changed, but the copy made before restoring
    couldn't be removed." (`RestoreFailedCopyLeft`) and offers only "Remove the copy",
    never an undo of a restore that didn't happen.
-5. [`BackupViewModel.kt:606-610`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L606-L610) `cancelRestore` drops the question. Nothing was
+5. [`BackupViewModel.kt:612-616`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L612-L616) `cancelRestore` drops the question. Nothing was
    written.
 
 ### Undo
 
-- [`BackupViewModel.kt:614-627`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L614-L627) `askUndo` reads the safety copy under the lock and
+- [`BackupViewModel.kt:620-633`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L620-L633) `askUndo` reads the safety copy under the lock and
   asks, with *its* counts ("This puts back the 12 players and 40 games that were on this
   phone before the restore…"). It only asks for a copy whose kind is `UNDO`.
-- [`BackupViewModel.kt:671-728`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L671-L728) `confirmUndo` re-reads the copy first and, if it no
+- [`BackupViewModel.kt:677-734`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L677-L734) `confirmUndo` re-reads the copy first and, if it no
   longer holds what the question described, asks again instead of putting back something
   else. Then it fingerprints the phone, writes "undoing" with it (`markUndoing`; if that
   can't be written, nothing changes), and, inside `NonCancellable` (see above), replaces
@@ -545,7 +547,7 @@ file contents and names are never logged.
   it tries once more, and otherwise notes "put back": "Put back 12 players and 40 games
   from before the restore, but the copy couldn't be removed afterwards. Remove it
   below." (`UndoneCopyLeft`).
-- [`BackupViewModel.kt:735-754`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L735-L754) `keepRestored` is "Keep restored data", and "Remove the
+- [`BackupViewModel.kt:741-760`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L741-L760) `keepRestored` is "Keep restored data", and "Remove the
   copy" for a copy that can't be put back. It keeps the page busy ("Keeping the restored
   data…" or "Removing the copy…") until the copy is gone, so no Undo or Restore can
   sneak in between. If the delete fails, the page says "Couldn't remove the kept copy.
@@ -559,21 +561,21 @@ file contents and names are never logged.
   removed). The ViewModel refuses too, at the pick and again at the yes. "Back up" stays
   available. Why: a second restore would overwrite the first's copy, and "Undo" would
   then put back the *restored* data instead of the original.
-- [`BackupViewModel.kt:756-788`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L756-L788) `pageClosed` (leaving the page, not rotating; a second
+- [`BackupViewModel.kt:762-794`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L762-L794) `pageClosed` (leaving the page, not rotating; a second
   call for the same closing does nothing) stops a backup being prepared, a file being
   read and the copy being read for an undo, and drops every open question, refusal and
   its yes. A restore, undo or keep already under way finishes: it is quick, and it's
-  what the organiser said yes to. Jobs start through [`BackupViewModel.kt:825-836`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L825-L836)
+  what the organiser said yes to. Jobs start through [`BackupViewModel.kt:831-842`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L831-L842)
   `launchWork`, so the ViewModel knows which job set "busy" and clears it only for work
   it actually stopped.
 
 ### Outcomes
 
-- [`BackupViewModel.kt:63-143`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L63-L143) `BackupOutcome` is a sealed type with one case per way a
+- [`BackupViewModel.kt:63-147`](../../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt#L63-L147) `BackupOutcome` is a sealed type with one case per way a
   request can end, including `RestoreFailedCopyLeft`, `UndoneCopyLeft`, `KeepFailed`,
   `RemoveCopyFirst` and `SaveNotOpened`. A sealed type makes "did I say something for
   every case?" a compile-time question, and the outcomes test
-  ([`BackupWordsTest.kt:110-132`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupWordsTest.kt#L110-L132)) builds its list from the sealed type itself, so a new
+  ([`BackupWordsTest.kt:110-137`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupWordsTest.kt#L110-L137)) builds its list from the sealed type itself, so a new
   case without a sentence fails it.
 
 ---
@@ -626,10 +628,10 @@ library.
   state while you look at the list.
 - [`PlayersRoute.kt:137-150`](../../app/src/main/kotlin/io/github/valnrys/teambayes/players/PlayersRoute.kt#L137-L150) `PlayersRoute` does the same for the list and a player's
   page ("list" and "detail").
-- [`TeamBayesApp.kt:47-48`](../../app/src/main/kotlin/io/github/valnrys/teambayes/TeamBayesApp.kt#L47-L48) First run: a saved flag `restoring`. When set, `BackupRoute`
+- [`TeamBayesApp.kt:63-64`](../../app/src/main/kotlin/io/github/valnrys/teambayes/TeamBayesApp.kt#L63-L64) First run: a saved flag `restoring`. When set, `BackupRoute`
   shows with `firstRun = true`, so only Restore appears and the back button says "← Add
   players instead". Closing it after a restore moves on to the tabs if any player now
-  exists ([`TeamBayesApp.kt:57-71`](../../app/src/main/kotlin/io/github/valnrys/teambayes/TeamBayesApp.kt#L57-L71)). [`AddPlayersStep.kt:56-70`](../../app/src/main/kotlin/io/github/valnrys/teambayes/firstrun/AddPlayersStep.kt#L56-L70) `AddPlayersStep` shows
+  exists ([`TeamBayesApp.kt:73-87`](../../app/src/main/kotlin/io/github/valnrys/teambayes/TeamBayesApp.kt#L73-L87)). [`AddPlayersStep.kt:56-70`](../../app/src/main/kotlin/io/github/valnrys/teambayes/firstrun/AddPlayersStep.kt#L56-L70) `AddPlayersStep` shows
   the "Restore from a backup" link.
 
 ---
@@ -693,13 +695,15 @@ possible.
 
 ### On the laptop
 
-The last full count, from the `@Test` annotations in the files, is **599 app tests on
-the laptop** (346 before this milestone), **87 engine tests** (unchanged), **130 on a
-phone or emulator** (84 before) and **96 Python tests** for the converter. The phone
-tests were all run on an emulator against the final code: **130 run, 0 failed, 1
-skipped**. The skipped one is `BalancerTimingTest`, which only means anything on a real
-phone and skips itself on an emulator by design. (130 is also the number of `@Test`
-annotations: the run counts the skipped one.)
+At the end of this milestone the count, from the `@Test` annotations in the files, was
+**599 app tests on the laptop** (346 before it), **87 engine tests** (unchanged), **130
+on a phone or emulator** (84 before) and **96 Python tests** for the converter.
+Milestone 6 has since added 8 app tests, 4 engine tests and 1 phone test
+([walkthrough 6](06-release.md#8-testing-and-what-was-checked-by-hand)), making 607, 91 and 131. The phone tests were all run on an emulator
+against the final code: **130 run, 0 failed, 1 skipped**. The skipped one is
+`BalancerTimingTest`, which only means anything on a real phone and skips itself on an
+emulator by design. (130 is also the number of `@Test` annotations: the run counts the
+skipped one.)
 
 - **`BackupValidationTest`** ([`BackupValidationTest.kt:23-594`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/backup/BackupValidationTest.kt#L23-L594), 51 tests) is the
   rulebook: a score that contradicts its winner is refused, naming the game; a file over
@@ -739,31 +743,31 @@ annotations: the run counts the skipped one.)
 - **`ReadLimitedTest`** ([`ReadLimitedTest.kt:11-76`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/backup/ReadLimitedTest.kt#L11-L76), 6 tests): an endless stream stops
   one byte past the limit ([`ReadLimitedTest.kt:33`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/backup/ReadLimitedTest.kt#L33)), a stream that trickles a byte at
   a time is still read whole ([`ReadLimitedTest.kt:40`](../../app/src/test/kotlin/io/github/valnrys/teambayes/data/backup/ReadLimitedTest.kt#L40)).
-- **`BackupViewModelTest`** ([`BackupViewModelTest.kt:144-1872`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupViewModelTest.kt#L144-L1872), 109 tests) drives
+- **`BackupViewModelTest`** ([`BackupViewModelTest.kt:144-1889`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupViewModelTest.kt#L144-L1889), 111 tests) drives
   every path with fakes: the check before the picker ([`BackupViewModelTest.kt:213`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupViewModelTest.kt#L213)), a
-  refusal making no file ([`BackupViewModelTest.kt:229`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupViewModelTest.kt#L229)), a failed write deleting the
-  picked file ([`BackupViewModelTest.kt:243`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupViewModelTest.kt#L243)), a file that couldn't be opened being
-  left whole ([`BackupViewModelTest.kt:259`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupViewModelTest.kt#L259)), the copy written before the replace
-  ([`BackupViewModelTest.kt:448`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupViewModelTest.kt#L448)), a failed copy stopping the restore
-  ([`BackupViewModelTest.kt:1703`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupViewModelTest.kt#L1703)), the undo offer surviving the app being closed
-  ([`BackupViewModelTest.kt:1747`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupViewModelTest.kt#L1747)). The rule that a kept copy is never overwritten has
+  refusal making no file ([`BackupViewModelTest.kt:246`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupViewModelTest.kt#L246)), a failed write deleting the
+  picked file ([`BackupViewModelTest.kt:260`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupViewModelTest.kt#L260)), a file that couldn't be opened being
+  left whole ([`BackupViewModelTest.kt:276`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupViewModelTest.kt#L276)), the copy written before the replace
+  ([`BackupViewModelTest.kt:465`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupViewModelTest.kt#L465)), a failed copy stopping the restore
+  ([`BackupViewModelTest.kt:1720`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupViewModelTest.kt#L1720)), the undo offer surviving the app being closed
+  ([`BackupViewModelTest.kt:1764`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupViewModelTest.kt#L1764)). The rule that a kept copy is never overwritten has
   its own tests: a restore while an undo is on offer is refused and the first copy is
-  intact ([`BackupViewModelTest.kt:484`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupViewModelTest.kt#L484)), a second attempt then an undo puts back
-  exactly what was there ([`BackupViewModelTest.kt:512`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupViewModelTest.kt#L512)), and a restore confirmed while
+  intact ([`BackupViewModelTest.kt:501`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupViewModelTest.kt#L501)), a second attempt then an undo puts back
+  exactly what was there ([`BackupViewModelTest.kt:529`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupViewModelTest.kt#L529)), and a restore confirmed while
   a copy is kept never reaches the steps that could fail
-  ([`BackupViewModelTest.kt:530`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupViewModelTest.kt#L530)). The lock and the "nothing changes inside it" rule
+  ([`BackupViewModelTest.kt:547`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupViewModelTest.kt#L547)). The lock and the "nothing changes inside it" rule
   are proved by **stepped tests**: the file's `Stepper`
   ([`BackupViewModelTest.kt:124-141`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupViewModelTest.kt#L124-L141)) is an io dispatcher that runs nothing until the
   test says, one task per step, so every switch to io is a pause at which the test can
   look at the page (`runChecking`). Separately, one test interleaves the start-up forget
-  with a restore tapped at once ([`BackupViewModelTest.kt:1153`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupViewModelTest.kt#L1153)), and another starts a
+  with a restore tapped at once ([`BackupViewModelTest.kt:1170`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupViewModelTest.kt#L1170)), and another starts a
   second ViewModel mid-restore and shows it waits for the lock
-  ([`BackupViewModelTest.kt:1586`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupViewModelTest.kt#L1586)). Others pin the question being dropped and re-asked:
+  ([`BackupViewModelTest.kt:1603`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupViewModelTest.kt#L1603)). Others pin the question being dropped and re-asked:
   leaving the page drops an open restore question and its yes
-  ([`BackupViewModelTest.kt:605`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupViewModelTest.kt#L605)), and an undo question whose copy changed is asked
-  again, not acted on ([`BackupViewModelTest.kt:667`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupViewModelTest.kt#L667)). Others pin "Replace anyway"
-  ([`BackupViewModelTest.kt:1540`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupViewModelTest.kt#L1540)) and leaving the page while a backup is being
-  prepared ([`BackupViewModelTest.kt:1829`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupViewModelTest.kt#L1829)).
+  ([`BackupViewModelTest.kt:622`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupViewModelTest.kt#L622)), and an undo question whose copy changed is asked
+  again, not acted on ([`BackupViewModelTest.kt:684`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupViewModelTest.kt#L684)). Others pin "Replace anyway"
+  ([`BackupViewModelTest.kt:1557`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupViewModelTest.kt#L1557)) and leaving the page while a backup is being
+  prepared ([`BackupViewModelTest.kt:1846`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/BackupViewModelTest.kt#L1846)).
 - **`SafetyCopyTest`** ([`SafetyCopyTest.kt:19-142`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/SafetyCopyTest.kt#L19-L142), 12 tests): a save never replaces
   an earlier copy ([`SafetyCopyTest.kt:55`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/SafetyCopyTest.kt#L55)), a failed save leaves no copy and no half
   file ([`SafetyCopyTest.kt:66`](../../app/src/test/kotlin/io/github/valnrys/teambayes/backup/SafetyCopyTest.kt#L66)), a copy stamped at or before 1970 is still kept, with
@@ -801,14 +805,14 @@ converter skips.
   ([`BackupFileRoundTripTest.kt:169`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/backup/BackupFileRoundTripTest.kt#L169)); first run goes on to the tabs
   ([`BackupFileRoundTripTest.kt:195`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/backup/BackupFileRoundTripTest.kt#L195)); and a picked file that can't be opened is
   reported as not opened and left whole ([`BackupFileRoundTripTest.kt:119`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/backup/BackupFileRoundTripTest.kt#L119)).
-- **`BackupScreenTest`** ([`BackupScreenTest.kt:42-254`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/backup/BackupScreenTest.kt#L42-L254), 13 tests): the confirmation
+- **`BackupScreenTest`** ([`BackupScreenTest.kt:42-261`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/backup/BackupScreenTest.kt#L42-L261), 14 tests): the confirmation
   shows the summary and says everything is replaced ([`BackupScreenTest.kt:89`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/backup/BackupScreenTest.kt#L89)), a
   refusal says why ([`BackupScreenTest.kt:115`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/backup/BackupScreenTest.kt#L115)), "Replace anyway" appears when no copy
   can be kept ([`BackupScreenTest.kt:106`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/backup/BackupScreenTest.kt#L106)), Restore is off while an undo is on offer
-  but Back up stays on ([`BackupScreenTest.kt:178`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/backup/BackupScreenTest.kt#L178)), buttons are off while busy
-  ([`BackupScreenTest.kt:217`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/backup/BackupScreenTest.kt#L217)), and the Players list opens the page and Back returns to
-  it ([`BackupScreenTest.kt:235`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/backup/BackupScreenTest.kt#L235)). A copy that can't be put back is offered only for
-  removing, in words for its kind ([`BackupScreenTest.kt:187`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/backup/BackupScreenTest.kt#L187)).
+  but Back up stays on ([`BackupScreenTest.kt:185`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/backup/BackupScreenTest.kt#L185)), buttons are off while busy
+  ([`BackupScreenTest.kt:224`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/backup/BackupScreenTest.kt#L224)), and the Players list opens the page and Back returns to
+  it ([`BackupScreenTest.kt:242`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/backup/BackupScreenTest.kt#L242)). A copy that can't be put back is offered only for
+  removing, in words for its kind ([`BackupScreenTest.kt:194`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/backup/BackupScreenTest.kt#L194)).
 - **`LeftoverCheckTest`** ([`LeftoverCheckTest.kt:35-124`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/backup/LeftoverCheckTest.kt#L35-L124), 4 tests) runs the leftover
   check through the real `AppContainer`, real Room and real files. It starts the check
   the way the app does and then joins the job it returns
@@ -830,8 +834,8 @@ page, a restore shows the outcome line, then the Undo offer card with "Keep rest
 data" and "Undo restore", and under Restore the red line "Undo the last restore or
 choose Keep restored data before restoring again.", with the Restore button off.
 
-**Not yet done:** the release build (shrunk and signed) has not been run with this code.
-That is milestone 51.
+The release build (shrunk and signed) was run with this code in milestone 6: see
+[walkthrough 6](06-release.md#8-testing-and-what-was-checked-by-hand).
 
 ### The emulator, not your phone
 
@@ -900,9 +904,8 @@ them on History.
 
 ## 11. Known gaps
 
-- **Release signing and shrinking are still to come.** R8, which strips unused code from
-  release builds, is deferred to the release-signing work so both can be tested
-  together. The permission guard still doesn't check the test APK.
+- **Release signing and shrinking arrived in milestone 6.** See [walkthrough 6](06-release.md) and
+  [docs/release.md](../release.md).
 - **The bottom bar stays visible in landscape.** It hides for the keyboard but not when
   the phone is turned on its side, which leaves match day a short list to scroll.
 - **A player's Skill can be negative.** Skill is `(mu − 2 × sigma) × 40`

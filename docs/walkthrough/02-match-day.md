@@ -88,22 +88,22 @@ changed in the rebuild except the fonts.
 ### Modules, plugins and versions
 
 [`settings.gradle.kts:19-20`](../../settings.gradle.kts#L19-L20) lists `:engine` (the maths from milestone 1) and `:app`.
-The app depends on the engine ([`build.gradle.kts:51`](../../app/build.gradle.kts#L51)); the engine knows nothing about
+The app depends on the engine ([`build.gradle.kts:176`](../../app/build.gradle.kts#L176)); the engine knows nothing about
 Android. `FAIL_ON_PROJECT_REPOS` ([`settings.gradle.kts:10`](../../settings.gradle.kts#L10)) stops a module adding its
 own download sources. *Android idea here: see [learning.md](../learning.md#an-app-module-and-its-build-file).*
 
 Since Android Gradle Plugin (AGP) 9.0, Kotlin support is built into AGP, so the app
 applies AGP, the Compose compiler and, since milestone 3, KSP and Room's plugin
-([`build.gradle.kts:6-13`](../../app/build.gradle.kts#L6-L13)). The Compose compiler ships with Kotlin, so its version is
+([`build.gradle.kts:8-15`](../../app/build.gradle.kts#L8-L15)). The Compose compiler ships with Kotlin, so its version is
 tied to Kotlin's ([`libs.versions.toml:68-69`](../../gradle/libs.versions.toml#L68-L69)). Every version lives in
 [`libs.versions.toml`](../../gradle/libs.versions.toml). Compose's many libraries take their versions from one **BOM**
 ("bill of materials": a list of versions known to work together,
 [`libs.versions.toml:9`](../../gradle/libs.versions.toml#L9)). Espresso is pinned by hand because Compose's test library
 pulls in a version that crashes on newer Android ([`libs.versions.toml:33-34`](../../gradle/libs.versions.toml#L33-L34)).
 
-[`build.gradle.kts:23-28`](../../app/build.gradle.kts#L23-L28) sets the SDK levels: `compileSdk` 37 (which Android APIs the
-code can see), `targetSdk` 37 (which Android behaviour rules the app signs up for) and
-`minSdk` 26 (the oldest Android it installs on, 8.0).
+[`build.gradle.kts:125-130`](../../app/build.gradle.kts#L125-L130) sets the SDK levels: `compileSdk` 37 (which Android APIs
+the code can see), `targetSdk` 37 (which Android behaviour rules the app signs up for)
+and `minSdk` 26 (the oldest Android it installs on, 8.0).
 
 ### The permission guard
 
@@ -112,25 +112,29 @@ other permission nobody has looked at.
 
 An app lists the permissions it wants in its manifest. Libraries have manifests too, and
 the build **merges** them, so a library can add INTERNET without anyone editing our
-files. **`VerifyPermissions`** ([`build.gradle.kts:108-164`](../../app/build.gradle.kts#L108-L164)) reads the merged result.
-`verify()` ([`build.gradle.kts:123-140`](../../app/build.gradle.kts#L123-L140)) fails with a message naming each unexpected
-permission, or copies the manifest through unchanged ([`build.gradle.kts:139`](../../app/build.gradle.kts#L139)).
-`readPermissions()` ([`build.gradle.kts:146-163`](../../app/build.gradle.kts#L146-L163)) collects both `<uses-permission>` and
+files. **`VerifyPermissions`** ([`build.gradle.kts:233-289`](../../app/build.gradle.kts#L233-L289)) reads the merged result.
+`verify()` ([`build.gradle.kts:248-265`](../../app/build.gradle.kts#L248-L265)) fails with a message naming each unexpected
+permission, or copies the manifest through unchanged ([`build.gradle.kts:264`](../../app/build.gradle.kts#L264)).
+`readPermissions()` ([`build.gradle.kts:271-288`](../../app/build.gradle.kts#L271-L288)) collects both `<uses-permission>` and
 `<uses-permission-sdk-23>`, turns a nameless request into a failure
-([`build.gradle.kts:160-161`](../../app/build.gradle.kts#L160-L161)), and refuses DOCTYPEs in the XML
-([`build.gradle.kts:149-151`](../../app/build.gradle.kts#L149-L151)). `Permission` ([`build.gradle.kts:143`](../../app/build.gradle.kts#L143)) is a name plus
+([`build.gradle.kts:285-286`](../../app/build.gradle.kts#L285-L286)), and refuses DOCTYPEs in the XML
+([`build.gradle.kts:274-276`](../../app/build.gradle.kts#L274-L276)). `Permission` ([`build.gradle.kts:268`](../../app/build.gradle.kts#L268)) is a name plus
 the tag it came from.
 
-- **Why an allowlist?** A blocklist only stops what you thought of. The list has one
-  entry ([`build.gradle.kts:173`](../../app/build.gradle.kts#L173)), `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, which
-  AndroidX adds to keep the app's own internal broadcasts private. It grants no network
-  access.
+- **Why an allowlist?** A blocklist only stops what you thought of. The app's list has
+  one entry ([`build.gradle.kts:299`](../../app/build.gradle.kts#L299)), `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`,
+  which AndroidX adds to keep the app's own internal broadcasts private. It grants no
+  network access. (The test APK has its own list of one, see below.)
 - **Why inside the manifest pipeline?** The `onVariants` block
-  ([`build.gradle.kts:168-179`](../../app/build.gradle.kts#L168-L179)) registers `verifyAllowedPermissionsDebug` and
-  `verifyAllowedPermissionsRelease` as a **transform** of the merged manifest: it goes
-  in, gets checked, and comes out. Building an APK, a Play bundle or installing all need
-  that manifest, so none can skip the guard. A guard attached only to `./gradlew check`
-  would never stop `assembleRelease`.
+  ([`build.gradle.kts:294-323`](../../app/build.gradle.kts#L294-L323)) registers `verifyAllowedPermissionsDebug` and
+  `verifyAllowedPermissionsRelease` (and, since milestone 6,
+  `verifyAllowedPermissionsDebugAndroidTest` for the test APK) as a **transform** of the
+  merged manifest: it goes in, gets checked, and comes out. Building an APK, a Play
+  bundle or installing all need that manifest, so none can skip the guard. A guard
+  attached only to `./gradlew check` would never stop `assembleRelease`. Since milestone
+  6 `check` *also* depends on each guard ([`build.gradle.kts:306`](../../app/build.gradle.kts#L306),
+  [`build.gradle.kts:321`](../../app/build.gradle.kts#L321)), so the one command people run before committing runs all
+  three; details in [walkthrough 6](06-release.md#6-the-three-permission-guards).
 - **Why not `tools:node="remove"`?** That deletes a library's request during the merge,
   so the build would pass while hiding that a library wanted the network
   ([`AndroidManifest.xml:5-12`](../../app/src/main/AndroidManifest.xml#L5-L12)).
@@ -818,8 +822,8 @@ These are deliberate for now.
   ([walkthrough 5](05-backup-and-import.md)).
 - **Storage arrived in milestone 3.** Players, games, recording the result and surviving
   process death are covered, with their own gaps, in [walkthrough 3](03-saving-games.md#7-known-gaps).
-- **No release shrinking.** R8, which strips unused code from release builds, is
-  deferred to the release-signing work so both can be tested together ([decisions.md](../decisions.md)).
+- **Releases arrived in milestone 6.** Signing, R8 shrinking, version codes and the
+  guard on the test APK are in [walkthrough 6](06-release.md).
 - **Timing varies.** On a Pixel 9 Pro, 18 players take a median of about 65 ms. 20
   players took between about 180 and 280 ms across runs: a phone's speed shifts with its
   temperature, power state and what else is running. That's fine on a background thread
@@ -827,8 +831,6 @@ These are deliberate for now.
   splits while the app asks for 3; the cost is in trying every split, so that barely
   matters. With more than 100,000 possible splits (over 20 players, unless locks cut the
   count) the balancer samples, and the step says so.
-- **The guard doesn't check the test APK** ([`build.gradle.kts:166-167`](../../app/build.gradle.kts#L166-L167)). It never
-  ships to users, but a test library could add a permission there unnoticed.
 
 ---
 

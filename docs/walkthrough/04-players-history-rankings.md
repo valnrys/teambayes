@@ -63,15 +63,15 @@ Five ideas carry the whole thing:
   up again when you come back to a tab.
 
 **How we know it's right.** On the laptop, 179 new tests run in seconds (section 8): the
-app had 346 laptop tests at the end of this milestone, up from 167 (599 now, after
-milestone 5: see [walkthrough 5](05-backup-and-import.md)). They cover the tab rules, standings and form, the
-game-edit rules, each screen's ViewModel (46 for Players alone, with races between taps
-and slow writes), the History edit rules, the phone clock, and match day letting go of a
-player who leaves the roster or following a game edited on History. On a phone or
-emulator, 46 new instrumented tests run the real database and tap through the real
-screens: 84 in all, up from 38 (one skipped in the last run; 130 now). The engine's 87
-tests are unchanged. As before, **every change was reviewed adversarially by two
-independent AI reviewers before it was pushed** ([decisions.md](../decisions.md)).
+app had 346 laptop tests at the end of this milestone, up from 167 (607 now, after
+milestones 5 and 6: see [walkthrough 5](05-backup-and-import.md) and [walkthrough 6](06-release.md)). They cover the tab rules,
+standings and form, the game-edit rules, each screen's ViewModel (46 for Players alone,
+with races between taps and slow writes), the History edit rules, the phone clock, and
+match day letting go of a player who leaves the roster or following a game edited on
+History. On a phone or emulator, 46 new instrumented tests run the real database and tap
+through the real screens: 84 in all, up from 38 (one skipped in the last run; 130 now).
+The engine's 87 tests are unchanged. As before, **every change was reviewed
+adversarially by two independent AI reviewers before it was pushed** ([decisions.md](../decisions.md)).
 
 ---
 
@@ -161,12 +161,12 @@ handler isn't registered: that's why no tab can steal back from another.
 
 ### `TeamBayesApp.kt`: first run or tabs
 
-**`TeamBayesApp`** ([`TeamBayesApp.kt:45-75`](../../app/src/main/kotlin/io/github/valnrys/teambayes/TeamBayesApp.kt#L45-L75)) still chooses between first run and the
-main app. It reads the stored players **once** ([`TeamBayesApp.kt:52`](../../app/src/main/kotlin/io/github/valnrys/teambayes/TeamBayesApp.kt#L52)) and remembers
+**`TeamBayesApp`** ([`TeamBayesApp.kt:61-91`](../../app/src/main/kotlin/io/github/valnrys/teambayes/TeamBayesApp.kt#L61-L91)) still chooses between first run and the
+main app. It reads the stored players **once** ([`TeamBayesApp.kt:68`](../../app/src/main/kotlin/io/github/valnrys/teambayes/TeamBayesApp.kt#L68)) and remembers
 the answer. It doesn't keep watching them, so deleting every player on the Players tab
 can't throw the app back to first run under your feet. It shows `AppShell`
-([`TeamBayesApp.kt:72`](../../app/src/main/kotlin/io/github/valnrys/teambayes/TeamBayesApp.kt#L72)) for the main app. Since milestone 5, first run can also open a
-"Restore from a backup" page in its place ([`TeamBayesApp.kt:57-64`](../../app/src/main/kotlin/io/github/valnrys/teambayes/TeamBayesApp.kt#L57-L64)); see
+([`TeamBayesApp.kt:88`](../../app/src/main/kotlin/io/github/valnrys/teambayes/TeamBayesApp.kt#L88)) for the main app. Since milestone 5, first run can also open a
+"Restore from a backup" page in its place ([`TeamBayesApp.kt:73-80`](../../app/src/main/kotlin/io/github/valnrys/teambayes/TeamBayesApp.kt#L73-L80)); see
 [walkthrough 5](05-backup-and-import.md).
 
 ---
@@ -798,9 +798,8 @@ that each screen does what it says.
 
 At the end of this milestone the count was 346 app tests on the laptop (167 before it)
 and 84 on a phone or emulator (38 before). The last full count, from the `@Test`
-annotations in the files, after milestone 5 is **599 app tests on the laptop**, **87
-engine tests** (unchanged) and **130 on a phone or emulator**. The counts below are
-today's.
+annotations in the files, after milestone 6 is **607 app tests on the laptop**, **91
+engine tests** and **131 on a phone or emulator**. The counts below are today's.
 
 - **`AppNavigationTest`** ([`AppNavigationTest.kt:11-137`](../../app/src/test/kotlin/io/github/valnrys/teambayes/AppNavigationTest.kt#L11-L137), 12 tests) pins the tab
   rules: back from any tab but Match day goes to Match day
@@ -872,9 +871,8 @@ phone that holds the group's games.**
   Android's own cloud backup is still off, so uninstalling the app without a saved file
   loses the games. Editing or deleting a game is still final once saved, though a
   restore can put back an earlier backup.
-- **Release signing and shrinking are still to come.** R8, which strips unused code from
-  release builds, is deferred to the release-signing work so both can be tested
-  together. The permission guard still doesn't check the test APK.
+- **Release signing and shrinking arrived in milestone 6.** See [walkthrough 6](06-release.md) and
+  [docs/release.md](../release.md).
 - **The bottom bar stays visible in landscape.** It hides for the keyboard but not when
   the phone is turned on its side, which leaves match day a short list to scroll.
 - **A player's Skill can be negative.** Skill is `(mu − 2 × sigma) × 40`
