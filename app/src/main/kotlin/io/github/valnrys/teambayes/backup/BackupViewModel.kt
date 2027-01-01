@@ -19,7 +19,6 @@ import io.github.valnrys.teambayes.data.backup.BackupSummary
 import io.github.valnrys.teambayes.data.backup.DecodeResult
 import io.github.valnrys.teambayes.data.backup.ExportResult
 import io.github.valnrys.teambayes.data.keepWatching
-import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -33,7 +32,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
@@ -215,7 +213,8 @@ interface BackupActions {
  *
  * **One thing at a time.** While [BackupUiState.work] is set every request is ignored,
  * so a double tap can't start two restores. Everything that touches the safety copy also
- * takes [copyLock], so "Keep restored data" can't race an undo or a restore.
+ * takes the copy's one lock ([SafetyCopy.lock]), so "Keep restored data" can't race an
+ * undo or a restore, even from another screen's ViewModel.
  *
  * **An earlier restore's copy is never lost.** While one is kept, a restore is refused
  * ([BackupOutcome.UndoFirst]) until the organiser undoes it or keeps the restored data. A
@@ -261,12 +260,9 @@ class BackupViewModel(
     /** [prepareBackUp]'s work while it runs; cancelled if the page is left. */
     private var preparing: Job? = null
 
-    /** Held by everything that reads, writes or deletes the safety copy. */
-    private val copyLock = Mutex()
-
     init {
         viewModelScope.launch {
-            copyLock.withLock { forgetCopyIfNothingToUndo() }
+            safety.lock.withLock { forgetCopyIfNothingToUndo() }
             refreshUndo()
         }
         viewModelScope.launch {
@@ -439,7 +435,7 @@ class BackupViewModel(
         yesMeansWithoutCopy = false
         _state.update { it.copy(restoreQuestion = null) }
         viewModelScope.launch {
-            val outcome = copyLock.withLock {
+            val outcome = safety.lock.withLock {
                 try {
                     // Checked again here, not only when the button was drawn: an earlier
                     // restore's copy is the only copy of what was here before it.
@@ -496,7 +492,7 @@ class BackupViewModel(
     override fun askUndo() {
         if (_state.value.undoSince == null || !start(BackupWork.READING)) return
         viewModelScope.launch {
-            val decoded = copyLock.withLock {
+            val decoded = safety.lock.withLock {
                 try {
                     withContext(io) {
                         val text = safety.read()
@@ -527,7 +523,7 @@ class BackupViewModel(
         toPutBack = null
         _state.update { it.copy(undoQuestion = null) }
         viewModelScope.launch {
-            val outcome = copyLock.withLock {
+            val outcome = safety.lock.withLock {
                 try {
                     if (pendingGameNow()) throw PendingGameBlocksRestoreException()
                     // The copy is deleted only once this has committed; if it throws, the
@@ -561,7 +557,7 @@ class BackupViewModel(
         _state.update { it.copy(undoSince = null, undoQuestion = null) }
         toPutBack = null
         viewModelScope.launch {
-            copyLock.withLock {
+            safety.lock.withLock {
                 try {
                     safety.delete()
                 } catch (e: CancellationException) {
@@ -711,7 +707,7 @@ class BackupViewModel(
                     BackupViewModel(
                         backup = container.backupRepository,
                         games = container.gameRepository,
-                        safety = SafetyCopy(File(app.filesDir, SafetyCopy.DIR_NAME)),
+                        safety = container.safetyCopy,
                         documents = ContentResolverDocuments(app.contentResolver),
                         clock = PhoneClock::instant,
                         zone = { PhoneClock.zone },

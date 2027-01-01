@@ -155,7 +155,9 @@ class BackupViewModelTest {
         assertTrue(BackupCodec.decodeBytes(documents.files.getValue("content://out"), NOW) is DecodeResult.Ok)
     }
 
-    private fun safety() = SafetyCopy(safetyDir, dispatcher)
+    /** The process's one safety copy: every ViewModel in a test shares it, and its lock, as in the app. */
+    private var sharedSafety: SafetyCopy? = null
+    private fun safety() = sharedSafety ?: SafetyCopy(safetyDir, dispatcher).also { sharedSafety = it }
 
     private fun viewModel() = BackupViewModel(
         backup = backup,
@@ -620,6 +622,27 @@ class BackupViewModelTest {
         vm.confirmRestore()
         assertEquals(listOf(inFile), backup.replaced)
         assertNull(safetyCopyText())
+    }
+
+    @Test fun aSecondViewModelStartingMidRestore_waitsForTheLock_andKeepsTheCopy() {
+        // The first ViewModel has written its copy and is inside replaceAll.
+        val replacing = CompletableDeferred<Unit>()
+        val slow = object : BackupRepository by backup {
+            override suspend fun replaceAll(snapshot: Snapshot) {
+                replacing.await()
+                backup.replaceAll(snapshot)
+            }
+        }
+        val first = BackupViewModel(slow, games, safety(), documents, { NOW }, { LONDON }, "TeamBayes test", dispatcher)
+        first.restore()
+        assertNotNull(safetyCopyText())
+        // Right now the copy equals the phone. Another ViewModel starting here must not take
+        // it for a leftover: it waits for the lock, so for the restore to finish.
+        val second = viewModel()
+        replacing.complete(Unit)
+        assertEquals(BackupOutcome.Restored(3, 2), first.state.value.outcome)
+        assertNotNull(safetyCopyText())
+        assertNotNull(second.state.value.undoSince)
     }
 
     @Test fun restore_no_changesNothing() {

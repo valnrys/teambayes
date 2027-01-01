@@ -6,6 +6,7 @@ import java.io.IOException
 import java.time.Instant
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 
 /**
@@ -22,10 +23,17 @@ import kotlinx.coroutines.withContext
  * quietly overwrite the only copy of the data from before the first. Only [delete] removes
  * one, and the callers delete only after the organiser decided, or a copy they just made.
  *
+ * **One per process.** [AppContainer][io.github.valnrys.teambayes.AppContainer] holds the
+ * app's only instance, and everything that reads, writes or deletes the copy holds [lock]
+ * while it does, so two screens' ViewModels (or the start-up check) can't interleave.
+ *
  * @param dir the folder to keep it in; made on the first [save].
  * @param io where the file work runs; tests pass their own dispatcher.
  */
 class SafetyCopy(private val dir: File, private val io: CoroutineDispatcher = Dispatchers.IO) {
+
+    /** Held by every user of the copy around each check-then-act on it. Not re-entrant. */
+    val lock = Mutex()
 
     private val file get() = File(dir, FILE_NAME)
     private val temp get() = File(dir, "$FILE_NAME.tmp")
