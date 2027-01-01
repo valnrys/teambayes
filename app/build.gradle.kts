@@ -42,11 +42,13 @@ base.archivesName.set("teambayes-$appVersionName")
 //   - none set: `assembleRelease` makes an unsigned APK (...-release-unsigned.apk, handy
 //     for checking size), and `bundleRelease` stops before compiling, because an unsigned
 //     bundle can't go to Play;
-//   - one to three set: any release packaging stops at once and names the missing ones, so a
-//     typo can never quietly give an unsigned APK;
+//   - some set, or any left empty: any release packaging stops at once and names the missing
+//     or empty ones, so a typo can never quietly give an unsigned APK;
 //   - all four set: the values must have no stray space, and the keystore must be an
 //     existing file. A leading `~/` is expanded (Gradle doesn't do that itself).
-// Errors never print the keystore path: it holds the local user name.
+// Our own messages never print the keystore path (it holds the local user name). The Android
+// Gradle Plugin's own error for a wrong password does print it (checked), so don't publish
+// that one.
 //
 // The one check that always runs: no project property file may hold these keys, because
 // the repo is public.
@@ -54,7 +56,8 @@ base.archivesName.set("teambayes-$appVersionName")
 val signingKeys = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
     .associateWith { providers.gradleProperty("teambayes.signing.$it").orNull }
 
-// A property line is a non-comment line that starts with the key (`key=value`, `key: value`).
+// Fallback only, for a file Properties.load can't read: a property line is a non-comment line
+// that starts with the key (`key=value`, `key: value`).
 val signingLine = Regex("""^\s*teambayes\.signing\.""")
 val projectPropertyFiles = (listOf(rootProject.file("local.properties")) +
     rootProject.allprojects.map { it.file("gradle.properties") }).distinct()

@@ -133,7 +133,9 @@ names them is fine). (`.gitignore` also blocks `*.jks`,
 one-off form: use the user-level file.
 
 If you set some of the four properties but not all (or leave one empty), a release build stops at
-once and names the missing or empty ones. With none set you get an unsigned release APK, which is fine for checking,
+once and names the missing or empty ones. (If the password is *wrong*, the Android Gradle Plugin's
+own error prints the full keystore path, which holds your user name: don't paste that error
+anywhere public.) With none set you get an unsigned release APK, which is fine for checking,
 and `bundleRelease` stops because an unsigned bundle is no use to Play.
 
 - [ ] Four properties set in the user-level file, file mode 600.
@@ -154,10 +156,11 @@ phone refuses to install a lower one over a higher one. **So for every upload, r
 
 ## 5. Build and check
 
-**Commit first, and build from a clean tree.** Commit the version bump (and the final
-`docs/privacy-policy.md` if it lives in the repo; push it too, because its public address
-goes into Play Console), check `git status` shows nothing uncommitted, and write down the
-commit with `git rev-parse HEAD`. That hash is what you'll tag after Play accepts the bundle.
+**Commit the version bump first** and build from a clean tree (`git status` shows nothing
+uncommitted), so what you test is what you commit. You'll note the commit hash later, in
+step 7, just before building the bundle. (The privacy-policy page in step 9 is a document,
+not part of the app, so it can be committed at any time without changing what is built or
+which commit you tag.)
 
 ```sh
 ./gradlew test :app:check :app:lintRelease
@@ -185,22 +188,24 @@ see, and tests can't fully replace a run on a real build.
    while you do this.** Run `adb devices`, note the spare device's serial, and put
    `adb -s <serial>` on **every** adb command (or set `ANDROID_SERIAL=<serial>` for any Gradle
    install or connected-test task). A bare `adb install` goes to whatever is connected.
-2. If a debug build or a Play-installed copy is there, uninstall it first (the signatures differ).
-   Install: `adb -s <serial> install app/build/outputs/apk/release/teambayes-<version>-release.apk`.
-3. Walk through: first run (add players, rank them); a full match day (tick, generate, pick,
-   confirm, record goals, finish, read the Skill changes); close the app from the recents
-   screen mid-game and reopen (the unfinished game comes back); Rankings; Players (rename,
-   deactivate, open a player's page and its chart); History (edit a score, delete a game);
-   Back up & restore (save a file, restore it, undo); rotate the phone on match day.
-4. **For an update, do the upgrade test first, before the walk-through above** (Android refuses
-   to put an older version over a newer one, so it can't be done afterwards without
-   uninstalling). Uninstall TeamBayes from the spare device
+2. **Upgrade test (for an update; skip this on the very first upload, there is no older
+   version).** Uninstall TeamBayes from the spare device
    (`adb -s <serial> uninstall io.github.valnrys.teambayes`), install the previous release's
    **locally signed APK** (you kept it, see the list below) with `adb -s <serial> install <old apk>`,
    make some data (players, a finished game, an unfinished game with a goal), then install the
    new APK over it with `adb -s <serial> install -r <new apk>`. Check the data is still there.
    This must use two local APKs on a spare device: a copy installed from Play is signed by
    Google's key, so a locally signed APK won't install over it.
+3. **Start clean.** Uninstall again (`adb -s <serial> uninstall io.github.valnrys.teambayes`),
+   then install the new APK fresh:
+   `adb -s <serial> install app/build/outputs/apk/release/teambayes-<version>-release.apk`.
+   (On the very first upload, if a debug build or a Play-installed copy is there, this
+   uninstall is needed too: the signatures differ.)
+4. Walk through: first run (add players, rank them); a full match day (tick, generate, pick,
+   confirm, record goals, finish, read the Skill changes); close the app from the recents
+   screen mid-game and reopen (the unfinished game comes back); Rankings; Players (rename,
+   deactivate, open a player's page and its chart); History (edit a score, delete a game);
+   Back up & restore (save a file, restore it, undo); rotate the phone on match day.
 5. Confirm there is no "Load sample players" button (debug builds only) and that the
    permissions list is only the app's own one:
    `$ANDROID_HOME/build-tools/<version>/aapt2 dump permissions <apk>`.
@@ -220,8 +225,13 @@ see, and tests can't fully replace a run on a real build.
 The bundle is `app/build/outputs/bundle/release/teambayes-<version>-release.aab`. Before
 any compiling it stops with a plain message if the key isn't set up.
 
+**Right before that command,** check `git status` shows nothing uncommitted (if step 6 made
+you fix something, commit the fix and rebuild the APK from step 5 first), and write down the
+commit with `git rev-parse HEAD`. That hash, the one the bundle is built from, is what you'll
+tag once Play accepts it.
+
 **Keep, for every release you ship** (and **tag the release only after Play has accepted
-the bundle**, using the hash you noted in step 5: see "After Play accepts it" below):
+the bundle**, using the hash you noted just before building it, above: see "After Play accepts it" below):
 
 - [ ] the signed APK, **copied out of `app/build/`** to somewhere safe under the version's
       name (a `clean` wipes that folder), for the next upgrade test;
@@ -307,7 +317,7 @@ differently). Recruit testers early; the days can't be shortened.
 
 **After Play accepts it:**
 
-- [ ] Tag the commit the bundle was built from (the hash from step 5), not whatever is checked
+- [ ] Tag the commit the bundle was built from (the hash you noted in step 7), not whatever is checked
       out now: `git tag v<version> <hash> && git push origin v<version>`.
 
 ## Every later upload
@@ -315,8 +325,8 @@ differently). Recruit testers early; the days can't be shortened.
 1. Raise `appVersionName` (step 4). Repeat the build and check (5), smoke-test (6) and
    bundle (7) steps. Then, in Play Console, upload the new `.aab` to a testing track
    and roll it out (step 10), and promote it to production when you're happy. Once Play
-   accepts it, tag it: `git tag v<version> <hash from step 5> && git push origin v<version>`.
-2. The upgrade test in step 6 (done first) uses your kept APK of the previous release.
+   accepts it, tag it: `git tag v<version> <hash from step 7> && git push origin v<version>`.
+2. The upgrade test in step 6 (item 2) uses your kept APK of the previous release.
 3. **On your real phone: Back up to a file before you switch between a self-installed build
    and a Play build** (box at the top). Plain Play-to-Play updates keep your data and need
    no backup, but a backup now and then is a good habit anyway.
