@@ -59,8 +59,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -253,6 +255,11 @@ private fun PlayerRow(player: StoredPlayer, state: PlayersUiState, actions: Play
 private fun RenameRow(player: StoredPlayer, renaming: Renaming, actions: PlayersActions, rowFocus: RowFocus) {
     val focus = remember { FocusRequester() }
     rowFocus.FocusWhenAsked(player.id, focus)
+    // The field's text and cursor. The ViewModel keeps the text; the cursor lives here,
+    // and starts at the end of the name, so typing adds to it rather than going in front.
+    var field by remember(player.id) { mutableStateOf(TextFieldValue(renaming.text, TextRange(renaming.text.length))) }
+    // If the ViewModel's text differs (it shortened a long paste, say), show its text.
+    val shown = if (field.text == renaming.text) field else TextFieldValue(renaming.text, TextRange(renaming.text.length))
     BesideOrBelow(
         actionsWidth = MinTouchTarget * 2,
         minMainWidth = 160.dp,
@@ -262,8 +269,11 @@ private fun RenameRow(player: StoredPlayer, renaming: Renaming, actions: Players
             .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         main = { mainModifier ->
             OutlinedTextField(
-                value = renaming.text,
-                onValueChange = actions::setRenameText,
+                value = shown,
+                onValueChange = {
+                    field = it
+                    actions.setRenameText(it.text)
+                },
                 label = { Text(stringResource(R.string.players_rename_label)) },
                 singleLine = true,
                 isError = renaming.duplicate != null,
