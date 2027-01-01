@@ -14,6 +14,7 @@ import io.github.valnrys.teambayes.data.Score
 import io.github.valnrys.teambayes.engine.Outcome
 import java.time.Instant
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -122,6 +123,17 @@ class BackupValidationTest {
             sample.replace("\n", "\u00A0"), // nor is a no-break space
         )
         for (text in cases) assertProblem(NotJson, text)
+    }
+
+    @Test
+    fun `a u escape takes ASCII hex digits only`() {
+        val sample = encodeSample()
+        assertTrue(isStrictJson("\"\\u0041\\u00e9\\u00E9\""))
+        // Fullwidth, Arabic-Indic and Devanagari digits are digits to Java, not to JSON.
+        for (digits in listOf("\uFF10\uFF10\uFF14\uFF11", "\u0660\u0660\u0664\u0661", "\u0966\u0966\u096A\u0967", "00G1")) {
+            assertFalse(digits, isStrictJson("\"\\u$digits\""))
+            assertProblem(NotJson, sample.replace("\"Bramwell\"", "\"Bram\\u$digits\""))
+        }
     }
 
     @Test

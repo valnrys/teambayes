@@ -126,7 +126,7 @@ private class StrictJsonChecker(private val s: String) {
                             if (i + 4 > s.length) return null
                             var code = 0
                             repeat(4) {
-                                val digit = Character.digit(s[i++], 16)
+                                val digit = asciiHex(s[i++])
                                 if (digit < 0) return null
                                 code = code * 16 + digit
                             }
@@ -139,6 +139,14 @@ private class StrictJsonChecker(private val s: String) {
                 else -> out.append(c)
             }
         }
+    }
+
+    /** [c]'s value as an ASCII hex digit, or -1. (Character.digit also takes fullwidth and other scripts' digits, which JSON doesn't.) */
+    private fun asciiHex(c: Char): Int = when (c) {
+        in '0'..'9' -> c - '0'
+        in 'a'..'f' -> c - 'a' + 10
+        in 'A'..'F' -> c - 'A' + 10
+        else -> -1
     }
 
     /** True if [text] has no lone surrogate. */
