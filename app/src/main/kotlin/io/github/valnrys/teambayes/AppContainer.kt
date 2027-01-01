@@ -13,6 +13,11 @@ import io.github.valnrys.teambayes.data.RoomGameRepository
 import io.github.valnrys.teambayes.data.RoomPlayerRepository
 import io.github.valnrys.teambayes.data.db.TeamBayesDatabase
 import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 
 /**
@@ -40,13 +45,33 @@ class AppContainer(val database: TeamBayesDatabase, val safetyCopy: SafetyCopy) 
     val ratingsRepository = RatingsRepository(playerRepository, gameRepository)
     val backupRepository: BackupRepository = RoomBackupRepository(database)
 
+    /** Work that belongs to the app, not to one screen. Lives as long as the process. */
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     /**
      * Forgets a safety copy left by a restore that never happened (Android closed the app
      * between writing the copy and replacing), before a game can be finished on top of the
-     * leftover data and make the copy look like a real "before". The app calls this once, as
-     * it starts, off the main thread. Failures are ignored: the Backup page checks again.
+     * leftover data and make the copy look like a real "before".
      */
     suspend fun forgetLeftoverSafetyCopy() {
         safetyCopy.lock.withLock { safetyCopy.forgetIfNothingToUndo(backupRepository, PhoneClock.instant()) }
+    }
+
+    /**
+     * Runs [forgetLeftoverSafetyCopy] in the background, ignoring failures (the Backup page
+     * checks again). Called as the process starts and each time the activity is made, so a
+     * return to the app checks too. Backup work in flight holds the copy's lock, so this
+     * waits for it to finish.
+     */
+    fun forgetLeftoverSafetyCopySoon() {
+        appScope.launch {
+            try {
+                forgetLeftoverSafetyCopy()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // The Backup page checks again when it opens.
+            }
+        }
     }
 }

@@ -26,6 +26,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -510,28 +511,35 @@ class BackupViewModel(
                         }
                         return@withCopy null
                     }
-                    val madeCopy = try {
-                        keepSafetyCopy(current, withoutCopy)
-                    } catch (e: CopyNotPossibleException) {
-                        // The phone's data changed since the question, and now can't be
-                        // copied: ask again, plainly, rather than restore without a yes to that.
-                        val asked = question ?: return@withCopy BackupOutcome.SafetyCopyFailed
-                        toRestore = snapshot
-                        yesMeansWithoutCopy = true
-                        _state.update {
-                            it.copy(restoreQuestion = asked.copy(phonePlayers = current.players.size, phoneGames = current.games.size, noCopy = e.problem, askedAt = clock()))
+                    // From here the organiser's yes is carried out to the end, even if this
+                    // ViewModel is cleared meanwhile (Back on the last screen finishes the
+                    // activity): write the copy, replace, and on failure remove the copy this
+                    // call made. Stopped half-way, it would leave a copy that equals the
+                    // phone while the process lives, which a later game makes look like a
+                    // real "before". The page's state then comes right from the lock and
+                    // the copy's status, in whichever ViewModel asks next.
+                    withContext(NonCancellable) {
+                        val madeCopy = try {
+                            keepSafetyCopy(current, withoutCopy)
+                        } catch (e: CopyNotPossibleException) {
+                            // The phone's data changed since the question, and now can't be
+                            // copied: ask again, plainly, rather than restore without a yes to that.
+                            val asked = question ?: return@withContext BackupOutcome.SafetyCopyFailed
+                            toRestore = snapshot
+                            yesMeansWithoutCopy = true
+                            _state.update {
+                                it.copy(restoreQuestion = asked.copy(phonePlayers = current.players.size, phoneGames = current.games.size, noCopy = e.problem, askedAt = clock()))
+                            }
+                            return@withContext null
                         }
-                        return@withCopy null
-                    }
-                    try {
-                        backup.replaceAll(snapshot)
-                        BackupOutcome.Restored(snapshot.players.size, snapshot.games.size)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: PendingGameBlocksRestoreException) {
-                        if (madeCopy && !removeFailedRestoresCopy()) BackupOutcome.RestoreFailedCopyLeft else throw e
-                    } catch (_: Exception) {
-                        if (madeCopy && !removeFailedRestoresCopy()) BackupOutcome.RestoreFailedCopyLeft else BackupOutcome.RestoreFailed
+                        try {
+                            backup.replaceAll(snapshot)
+                            BackupOutcome.Restored(snapshot.players.size, snapshot.games.size)
+                        } catch (e: PendingGameBlocksRestoreException) {
+                            if (madeCopy && !removeFailedRestoresCopy()) BackupOutcome.RestoreFailedCopyLeft else throw e
+                        } catch (_: Exception) {
+                            if (madeCopy && !removeFailedRestoresCopy()) BackupOutcome.RestoreFailedCopyLeft else BackupOutcome.RestoreFailed
+                        }
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -624,13 +632,17 @@ class BackupViewModel(
                         return@withCopy null
                     }
                     if (pendingGameNow()) throw PendingGameBlocksRestoreException()
-                    // The copy is deleted only once this has committed; if it throws, the
-                    // copy and the offer stay.
-                    backup.replaceAll(snapshot)
-                    // Done with it. If this fails the offer stays: the phone now equals the
-                    // copy, which is forgotten the next time the page starts.
-                    runCatching { safety.delete() }
-                    BackupOutcome.Undone(snapshot.players.size, snapshot.games.size)
+                    // Carried out to the end even if this ViewModel is cleared meanwhile, so
+                    // a committed undo never leaves its copy behind.
+                    withContext(NonCancellable) {
+                        // The copy is deleted only once this has committed; if it throws, the
+                        // copy and the offer stay.
+                        backup.replaceAll(snapshot)
+                        // Done with it. If this fails the offer stays: the phone now equals
+                        // the copy, which the next "same as the phone" check forgets.
+                        runCatching { safety.delete() }
+                        BackupOutcome.Undone(snapshot.players.size, snapshot.games.size)
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: PendingGameBlocksRestoreException) {
@@ -671,8 +683,8 @@ class BackupViewModel(
         picking = false
         prepared = null
         // A backup being got ready, a file being read, or the copy being read for an undo:
-        // stopped. A restore, undo or keep already under way finishes (its work is quick and
-        // it's what the organiser said yes to).
+        // stopped. A restore or undo already said yes to finishes, even if this ViewModel
+        // is then cleared (see confirmRestore); so does a keep.
         val wasReading = preparing?.isActive == true || reading?.isActive == true
         preparing?.cancel()
         preparing = null

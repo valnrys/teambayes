@@ -35,6 +35,10 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.sync.withLock
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -670,6 +674,79 @@ class BackupViewModelTest {
     }
 
     private fun assertNotNullQuestion(q: RestoreQuestion?): RestoreQuestion { assertNotNull(q); return q!! }
+
+    // --- A yes is carried out even if the ViewModel is cleared (Back finishes the activity) ---
+
+    /** A ViewModel held in its own store, as an activity holds it; clearing the store cancels its work. */
+    private fun heldViewModel(store: ViewModelStore, repo: BackupRepository = backup, copy: SafetyCopy = safety()): BackupViewModel =
+        ViewModelProvider(
+            store,
+            viewModelFactory { initializer { BackupViewModel(repo, games, copy, documents, { NOW }, { LONDON }, "TeamBayes test", dispatcher) } },
+        )[BackupViewModel::class.java]
+
+    @Test fun clearedWhileReplacing_theRestoreStillFinishes_andANewViewModelOffersAnHonestUndo() {
+        val replacing = CompletableDeferred<Unit>()
+        val slow = object : BackupRepository by backup {
+            override suspend fun replaceAll(snapshot: Snapshot) {
+                replacing.await()
+                backup.replaceAll(snapshot)
+            }
+        }
+        val store = ViewModelStore()
+        heldViewModel(store, slow).restore()
+        assertNotNull("The copy is written", safetyCopyText())
+        store.clear() // Back twice: the activity finishes, its ViewModel is cleared
+        replacing.complete(Unit)
+        assertEquals("The restore finished", inFile.players.toSet(), players.storedNow().toSet())
+        val copy = BackupCodec.decode(assertNotNullText(safetyCopyText()), NOW) as DecodeResult.Ok
+        assertTrue("The copy holds what was here before", sameData(copy.snapshot, phoneNowWas()))
+
+        // The app is opened again in the same process.
+        val next = viewModel()
+        assertTrue(next.state.value.copyKept)
+        assertNotNull(next.state.value.undoSince)
+        assertFalse(next.state.value.copyFromFailedRestore)
+        next.askUndo()
+        assertEquals(onPhone.players.size, next.state.value.undoQuestion!!.players)
+    }
+
+    @Test fun clearedWhileUndoing_theUndoStillRemovesItsCopy() {
+        val deleting = CompletableDeferred<Unit>()
+        val slowDelete = object : SafetyCopy(safetyDir, dispatcher) {
+            var hold = false
+            override suspend fun delete() {
+                if (hold) deleting.await()
+                super.delete()
+            }
+        }
+        val store = ViewModelStore()
+        val vm = heldViewModel(store, copy = slowDelete)
+        vm.restore()
+        vm.askUndo()
+        slowDelete.hold = true
+        vm.confirmUndo() // replaceAll has committed; now waiting to delete the copy
+        assertEquals(onPhone.players.toSet(), players.storedNow().toSet())
+        store.clear()
+        deleting.complete(Unit)
+        assertNull("A committed undo leaves no copy", safetyCopyText())
+    }
+
+    @Test fun clearedBeforeTheCopyIsWritten_leavesNothingBehind() = kotlinx.coroutines.test.runTest(dispatcher) {
+        val store = ViewModelStore()
+        val vm = heldViewModel(store)
+        documents.files["content://picked"] = fileOf(inFile)
+        vm.restoreFrom("content://picked")
+        safety().lock.lock() // another step holds the copy's lock
+        vm.confirmRestore()
+        store.clear()
+        safety().lock.unlock()
+        assertNull(safetyCopyText())
+        assertTrue(backup.replaced.isEmpty())
+        assertEquals(onPhone.players.toSet(), players.storedNow().toSet())
+    }
+
+    /** What the phone held at the start of the test. */
+    private fun phoneNowWas(): Snapshot = onPhone
 
     // --- A failed restore whose copy can't be removed ---
 

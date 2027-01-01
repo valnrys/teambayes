@@ -17,6 +17,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val container = (application as TeamBayesApplication).container
+        // Coming back to the app after Back closed it (same process): check again for a
+        // safety copy left by a restore that never happened.
+        if (savedInstanceState == null) container.forgetLeftoverSafetyCopySoon()
         // Draw behind the status and navigation bars; screens apply the insets they need.
         enableEdgeToEdge()
         setContent {
