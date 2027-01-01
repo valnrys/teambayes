@@ -226,6 +226,23 @@ class BackupViewModelTest {
         assertArrayEquals(expected.bytes, documents.files.getValue("content://out"))
     }
 
+    @Test fun backUp_withAnUnfinishedGame_saysItIsNotInTheFile() {
+        games.seedPending(PendingGame("g-pending", at(10), at(10), Selection.GENERATED, listOf(PlayerGoals("p-ottoline", 0)), listOf(PlayerGoals("p-bramwell", 0)), null))
+        val vm = viewModel()
+        vm.prepareBackUp()
+        vm.savePickerOpened()
+        vm.backUpTo("content://out")
+        assertEquals(BackupOutcome.Saved(players = 2, games = 1, unfinishedLeftOut = true), vm.state.value.outcome)
+    }
+
+    @Test fun backUp_withNoUnfinishedGame_saysNothingExtra() {
+        val vm = viewModel()
+        vm.prepareBackUp()
+        vm.savePickerOpened()
+        vm.backUpTo("content://out")
+        assertEquals(false, (vm.state.value.outcome as BackupOutcome.Saved).unfinishedLeftOut)
+    }
+
     @Test fun backUp_aRefusal_isFoundBeforeThePickerOpens_soNoFileIsMade() {
         phoneHolds(overNinetyNineGoals())
         val vm = viewModel()

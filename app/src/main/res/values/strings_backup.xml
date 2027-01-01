@@ -45,6 +45,8 @@
 
     <!-- Outcomes. %1$s is a number of players ("12 players"), %2$s a number of games. -->
     <string name="backup_saved">Saved %1$s and %2$s.</string>
+    <!-- As above, when a game is unfinished on Match day: a backup file holds only finished games. -->
+    <string name="backup_saved_unfinished">Saved %1$s and %2$s. The unfinished match day isn\'t in the file: finish it and back up again to include that game.</string>
     <!-- %1$s is why, as the restore refusal says it: "Game 13 (14 May 2026) has a date that can't be read." -->
     <string name="backup_cant_back_up">Couldn\'t back up: a restore would refuse the file. %1$s No file was made, and nothing on this phone was changed.</string>
     <string name="backup_cant_back_up_file_left">Couldn\'t back up: a restore would refuse the file. %1$s If an empty file was left where you chose, delete it. Nothing on this phone was changed.</string>

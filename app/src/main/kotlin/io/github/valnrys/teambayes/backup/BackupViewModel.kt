@@ -61,8 +61,12 @@ enum class BackupWork {
 
 /** How the last thing the organiser asked for ended, shown as a line on the page. */
 sealed interface BackupOutcome {
-    /** A backup file was written. */
-    data class Saved(val players: Int, val games: Int) : BackupOutcome
+    /**
+     * A backup file was written. [unfinishedLeftOut] is true when a game was unfinished on
+     * Match day at that moment: a backup file holds only finished games, so the line says
+     * that game isn't in it.
+     */
+    data class Saved(val players: Int, val games: Int, val unfinishedLeftOut: Boolean = false) : BackupOutcome
 
     /**
      * Writing the backup file failed. Nothing on the phone changes when saving, whatever
@@ -456,7 +460,9 @@ class BackupViewModel(
                     when (file) {
                         is ExportResult.Ready -> try {
                             documents.write(document, file.bytes)
-                            BackupOutcome.Saved(file.summary.players, file.summary.games)
+                            // Read after the write, from storage, on this io thread. Backing up takes
+                            // no copy lock and touches no page state, so this only fills the outcome.
+                            BackupOutcome.Saved(file.summary.players, file.summary.games, unfinishedLeftOut = pendingGameNow())
                         } catch (e: CancellationException) {
                             throw e
                         } catch (_: DocumentNotOpenedException) {

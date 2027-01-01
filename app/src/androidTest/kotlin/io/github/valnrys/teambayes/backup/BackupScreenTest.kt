@@ -141,6 +141,13 @@ class BackupScreenTest {
     }
 
     @Test
+    fun aSavedBackup_withAnUnfinishedGame_saysThatGameIsNotInTheFile() {
+        state = BackupUiState(outcome = BackupOutcome.Saved(12, 34, unfinishedLeftOut = true))
+        show()
+        composeRule.onNodeWithText("Saved 12 players and 34 games. The unfinished match day isn't in the file: finish it and back up again to include that game.").assertIsDisplayed()
+    }
+
+    @Test
     fun theBackUpSection_saysTheFileHoldsNames() {
         state = BackupUiState(outcome = BackupOutcome.Saved(12, 34))
         show()

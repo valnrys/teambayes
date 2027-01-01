@@ -107,7 +107,10 @@ private fun BackupProblem.BadGame.gameSentence(day: (Instant) -> String): Words 
  * @param day how to show a game's date, for a backup refused because of one game.
  */
 fun BackupOutcome.sentence(day: (Instant) -> String): Words = when (this) {
-    is BackupOutcome.Saved -> Words.Text(R.string.backup_saved, listOf(players(players), games(games)))
+    is BackupOutcome.Saved -> Words.Text(
+        if (unfinishedLeftOut) R.string.backup_saved_unfinished else R.string.backup_saved,
+        listOf(players(players), games(games)),
+    )
     BackupOutcome.SaveFailed -> Words.Text(R.string.backup_save_failed)
     BackupOutcome.SaveFailedFileLeft -> Words.Text(R.string.backup_save_failed_file_left)
     BackupOutcome.SaveNotOpened -> Words.Text(R.string.backup_save_not_opened)
