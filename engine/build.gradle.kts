@@ -30,6 +30,12 @@ dependencies {
     testImplementation(libs.kotlinx.serialization.json)
 }
 
+// AppVersion (build logic for the app's versionCode) is plain Kotlin, so the engine's tests
+// compile the very file the build uses and test it here.
+kotlin.sourceSets.named("test") {
+    kotlin.srcDir("../buildSrc/src/main/kotlin")
+}
+
 tasks.test {
     useJUnitPlatform()
 }
