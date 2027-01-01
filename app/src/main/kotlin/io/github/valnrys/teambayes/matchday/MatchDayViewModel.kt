@@ -32,6 +32,7 @@ import io.github.valnrys.teambayes.engine.BalanceResult
 import io.github.valnrys.teambayes.engine.Balancer
 import io.github.valnrys.teambayes.engine.BalancerPlayer
 import io.github.valnrys.teambayes.engine.EngineConfig
+import io.github.valnrys.teambayes.engine.Outcome
 import io.github.valnrys.teambayes.engine.Prior
 import io.github.valnrys.teambayes.engine.Rating
 import io.github.valnrys.teambayes.engine.Side
@@ -178,9 +179,18 @@ data class Recording(
  */
 data class FinishedGame(
     val gameId: String,
-    val result: MatchResult,
+    val result: DoneResult,
     val movements: List<Movement>,
 )
+
+/**
+ * What the done step says about the result: who won, and the score.
+ *
+ * @property score `null` if the game has no recorded score. A game finished on the app
+ *   always has one, so this happens only if the game was replaced (by a restore, say) with
+ *   one imported from the web version without a score while the done step was open.
+ */
+data class DoneResult(val winner: Outcome, val score: Score?)
 
 /**
  * Everything the match-day screens draw, as one immutable value.
@@ -513,7 +523,7 @@ class MatchDayViewModel(
     /** A record or done step read back from storage after process death. */
     private sealed interface ResultStep {
         class Record(val recording: Recording) : ResultStep
-        class Done(val gameId: String, val result: MatchResult, val changes: Map<String, Pair<Rating, Rating>>) : ResultStep
+        class Done(val gameId: String, val result: DoneResult, val changes: Map<String, Pair<Rating, Rating>>) : ResultStep
     }
 
     /**
@@ -1037,7 +1047,7 @@ class MatchDayViewModel(
                         null
                     } else {
                         gameRepository.finalise(stored.result.winner, stored.result.scoreA, stored.result.scoreB).also { id ->
-                            finalisedAs = MovementBasis(id, pending.teamA, pending.teamB, stored.result, pending.playedAt)
+                            finalisedAs = MovementBasis(id, pending.teamA, pending.teamB, stored.result.toDoneResult(), pending.playedAt)
                         }
                     }
                 }
@@ -1062,7 +1072,7 @@ class MatchDayViewModel(
                 it.copy(
                     step = Step.DONE,
                     recording = null,
-                    finished = FinishedGame(gameId, shown, movementsFrom(changes, it.namesById)),
+                    finished = FinishedGame(gameId, shown.toDoneResult(), movementsFrom(changes, it.namesById)),
                 )
             }
             // If History changed the game while the movement was worked out, entering the
@@ -1090,10 +1100,10 @@ class MatchDayViewModel(
         val gameId: String,
         val teamA: Set<String>,
         val teamB: Set<String>,
-        val result: MatchResult,
+        val result: DoneResult,
         val playedAt: Long,
     ) {
-        constructor(gameId: String, teamA: List<PlayerGoals>, teamB: List<PlayerGoals>, result: MatchResult, playedAt: Long) :
+        constructor(gameId: String, teamA: List<PlayerGoals>, teamB: List<PlayerGoals>, result: DoneResult, playedAt: Long) :
             this(gameId, teamA.map { it.playerId }.toSet(), teamB.map { it.playerId }.toSet(), result, playedAt)
 
         constructor(game: FinalGame) :

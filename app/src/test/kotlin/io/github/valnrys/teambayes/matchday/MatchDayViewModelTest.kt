@@ -1101,7 +1101,7 @@ class MatchDayViewModelTest {
         assertNull(gameRepository.pendingNow)
         assertEquals(Step.DONE, vm.now.step)
         val finished = vm.now.finished!!
-        assertEquals(MatchResult(0, 1, Outcome.B_WINS), finished.result)
+        assertEquals(DoneResult(Outcome.B_WINS, Score(0, 1)), finished.result)
         val movements = finished.movements
         assertEquals(4, movements.size)
         assertEquals(movements.map { it.change }.sortedDescending(), movements.map { it.change })
@@ -1125,7 +1125,7 @@ class MatchDayViewModelTest {
         gameRepository.updateFinalGame(stored.toEdit().copy(teamA = teamA, score = Score(2, 1), outcome = Outcome.A_WINS))
 
         assertEquals(Step.DONE, vm.now.step)
-        assertEquals(MatchResult(2, 1, Outcome.A_WINS), vm.now.finished!!.result)
+        assertEquals(DoneResult(Outcome.A_WINS, Score(2, 1)), vm.now.finished!!.result)
         val after = vm.now.finished!!.movements.associate { it.playerId to it.change }
         assertTrue("The Bibs went down before the edit", before.getValue(bib) < 0)
         assertTrue("…and up after it", after.getValue(bib) > 0)
@@ -1144,6 +1144,22 @@ class MatchDayViewModelTest {
         assertNull(vm.now.finished)
         assertTrue(vm.now.selectedIds.isEmpty())
         assertEquals(R.string.notice_finished_game_deleted, vm.now.notice?.message)
+    }
+
+    @Test
+    fun done_showsNoScoreIfTheGameIsReplacedByOneWithoutAScore() = runTest(mainDispatcher) {
+        val vm = recording()
+        vm.changeGoals(nonBib, +1)
+        vm.finalise()
+        val gameId = vm.now.finished!!.gameId
+
+        // A restore puts back the same game as imported from the web version, with no score.
+        val stored = gameRepository.finalGames.value.single { it.id == gameId }
+        gameRepository.replaceAllFinals(listOf(stored.copy(score = null, selection = Selection.UNKNOWN, source = GameSource.IMPORT)))
+        advanceUntilIdle()
+
+        assertEquals(Step.DONE, vm.now.step)
+        assertEquals(DoneResult(Outcome.B_WINS, score = null), vm.now.finished!!.result)
     }
 
     /** History's edit of the stored game [id]: a 2–1 win for the Bibs. */
@@ -1172,7 +1188,7 @@ class MatchDayViewModelTest {
         advanceUntilIdle()
 
         assertEquals(Step.DONE, vm.now.step)
-        assertEquals(MatchResult(2, 1, Outcome.A_WINS), vm.now.finished!!.result)
+        assertEquals(DoneResult(Outcome.A_WINS, Score(2, 1)), vm.now.finished!!.result)
         assertTrue(vm.now.finished!!.movements.single { it.playerId == bib }.change > 0)
     }
 
@@ -1254,12 +1270,12 @@ class MatchDayViewModelTest {
                 outcome = Outcome.DRAW,
             ),
         )
-        assertEquals(MatchResult(1, 1, Outcome.DRAW), vm.now.finished!!.result)
+        assertEquals(DoneResult(Outcome.DRAW, Score(1, 1)), vm.now.finished!!.result)
 
         // Only now may the older refresh finish. Its 2–1 must not land on top.
         older.complete(Unit)
         advanceUntilIdle()
-        assertEquals(MatchResult(1, 1, Outcome.DRAW), vm.now.finished!!.result)
+        assertEquals(DoneResult(Outcome.DRAW, Score(1, 1)), vm.now.finished!!.result)
     }
 
     @Test
@@ -1273,7 +1289,7 @@ class MatchDayViewModelTest {
         ratingsGames.failing = true
         editToBibsWin(vm.now.finished!!.gameId)
 
-        assertEquals("The score is right even so", MatchResult(2, 1, Outcome.A_WINS), vm.now.finished!!.result)
+        assertEquals("The score is right even so", DoneResult(Outcome.A_WINS, Score(2, 1)), vm.now.finished!!.result)
         assertTrue("…and the movement says it isn't available", vm.now.finished!!.movements.isEmpty())
 
         // It keeps trying, after a pause that grows: 1s, then 2s, then 4s.
@@ -1290,7 +1306,7 @@ class MatchDayViewModelTest {
         // Once storage reads again, the movement turns up without any other edit.
         ratingsGames.failing = false
         advanceTimeBy(4_001)
-        assertEquals(MatchResult(2, 1, Outcome.A_WINS), vm.now.finished!!.result)
+        assertEquals(DoneResult(Outcome.A_WINS, Score(2, 1)), vm.now.finished!!.result)
         assertTrue("The Bibs won, so went up", vm.now.finished!!.movements.single { it.playerId == bib }.change > 0)
     }
 
@@ -1336,7 +1352,7 @@ class MatchDayViewModelTest {
             ),
         )
 
-        assertEquals(MatchResult(0, 1, Outcome.B_WINS), vm.now.finished!!.result)
+        assertEquals(DoneResult(Outcome.B_WINS, Score(0, 1)), vm.now.finished!!.result)
         assertTrue("The old movement no longer fits, so it isn't shown", vm.now.finished!!.movements.isEmpty())
 
         ratingsGames.failing = false
@@ -1364,7 +1380,7 @@ class MatchDayViewModelTest {
                 outcome = Outcome.DRAW,
             ),
         )
-        assertEquals("Shown without waiting for the pause", MatchResult(1, 1, Outcome.DRAW), vm.now.finished!!.result)
+        assertEquals("Shown without waiting for the pause", DoneResult(Outcome.DRAW, Score(1, 1)), vm.now.finished!!.result)
 
         gameRepository.deleteFinalGame(gameId)
         assertEquals("A delete too", Step.ROSTER, vm.now.step)
