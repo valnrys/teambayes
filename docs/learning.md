@@ -736,7 +736,7 @@ is why the ViewModels take a `Clock` rather than calling the system directly. Se
 [PhoneClock.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/data/PhoneClock.kt).
 
 ### Keeping a field above the keyboard
-Three small settings decide whether a text field behaves on a phone.
+Three things decide whether a text field behaves on a phone: one setting in the manifest (with list padding to match), and two small pieces of code in the list.
 
 **How the window reacts to the keyboard.** `android:windowSoftInputMode="adjustResize"` on
 the activity in the manifest tells Android to make the space the app lays out in *smaller*
@@ -760,7 +760,7 @@ LaunchedEffect(asked) {
 runs when the composable leaves the screen, and clearing focus takes the keyboard with it.
 
 **Bring the whole group into view.** A focused field scrolls only itself into view, which
-left the Cancel and Add buttons beside it hidden behind the keyboard. A
+left the Cancel and Add buttons under it hidden behind the keyboard. A
 `BringIntoViewRequester` on the *group* asks for all of it. The keyboard opens over several
 frames, so the effect is keyed on its height and the group's own height, and scrolls when
 focus arrives or either one *grows*, never when one shrinks (closing the keyboard leaves
@@ -769,8 +769,9 @@ the field focused, and someone who scrolled up shouldn't be pulled back):
 ```kotlin
 val keyboardHeight = WindowInsets.ime.getBottom(LocalDensity.current)
 LaunchedEffect(focused, keyboardHeight, height) {
-    if (shouldBringIntoView(last, focused, keyboardHeight, height)) requester.bringIntoView()
-    // ...then remember what was seen
+    val grew = shouldBringIntoView(last, focused, keyboardHeight, height)
+    // ...remember what was seen, before scrolling: the next frame can cancel the scroll
+    if (grew) requester.bringIntoView()
 }
 ```
 (Simplified: `focused` comes from `onFocusChanged` and `height` from `onSizeChanged`.) Keeping

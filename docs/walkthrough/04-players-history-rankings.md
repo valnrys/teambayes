@@ -348,12 +348,13 @@ Compose's `Canvas`, so the strip reads in greyscale. A one-line key
 ([`RankingsScreen.kt:282-301`](../../app/src/main/kotlin/io/github/valnrys/teambayes/rankings/RankingsScreen.kt#L282-L301)) says which is which. *Android idea here: see
 [learning.md](../learning.md#drawing-with-canvas).*
 
-**TalkBack hears a sentence, not a table.** Each card is one button that speaks "3,
-Ottoline, Skill 351, 4 wins, …, form, oldest first: win, draw, loss" and whose action is
-labelled "open player" ([`RankingsScreen.kt:134-147`](../../app/src/main/kotlin/io/github/valnrys/teambayes/rankings/RankingsScreen.kt#L134-L147)). `clearAndSetSemantics` replaces
-everything inside it with that one description, so the marks, labels and numbers aren't
-read twice. The provisional shelf is quieter, but uses a flatter background and smaller
-text rather than the web version's faded opacity, which fails contrast rules
+**TalkBack hears a sentence, not a table.** Each card is one button that speaks a
+sentence such as "Rank 3. Ottoline. Skill 351. Won 4, drawn 1, lost 2. Goals 12. Games
+played 7. Form, oldest first: win, draw, loss" and whose action is labelled "Open
+player" ([`RankingsScreen.kt:134-147`](../../app/src/main/kotlin/io/github/valnrys/teambayes/rankings/RankingsScreen.kt#L134-L147)). `clearAndSetSemantics` replaces everything
+inside it with that one description, so the marks, labels and numbers aren't read twice.
+The provisional shelf is quieter, but uses a flatter background and smaller text rather
+than the web version's faded opacity, which fails contrast rules
 ([`RankingsScreen.kt:203-204`](../../app/src/main/kotlin/io/github/valnrys/teambayes/rankings/RankingsScreen.kt#L203-L204)). *Android idea here: see [learning.md](../learning.md#semantics-for-a-chart-and-a-card).*
 
 Tapping a card calls `onOpenPlayer`, which the shell turns into
@@ -379,7 +380,8 @@ new player. *Android idea here: see [learning.md](../learning.md#flatmaplatest).
 the `SavedStateHandle` ([`PlayersViewModel.kt:40`](../../app/src/main/kotlin/io/github/valnrys/teambayes/players/PlayersViewModel.kt#L40), [`PlayersViewModel.kt:498`](../../app/src/main/kotlin/io/github/valnrys/teambayes/players/PlayersViewModel.kt#L498),
 [`PlayersViewModel.kt:506`](../../app/src/main/kotlin/io/github/valnrys/teambayes/players/PlayersViewModel.kt#L506)); a half-typed rename isn't worth restoring. If the restored
 player has since gone, `apply` closes the page ([`PlayersViewModel.kt:230-247`](../../app/src/main/kotlin/io/github/valnrys/teambayes/players/PlayersViewModel.kt#L230-L247)). Tests:
-[`PlayersViewModelTest.kt:601`](../../app/src/test/kotlin/io/github/valnrys/teambayes/players/PlayersViewModelTest.kt#L601), [`PlayersViewModelTest.kt:590`](../../app/src/test/kotlin/io/github/valnrys/teambayes/players/PlayersViewModelTest.kt#L590).
+[`PlayersViewModelTest.kt:601`](../../app/src/test/kotlin/io/github/valnrys/teambayes/players/PlayersViewModelTest.kt#L601), [`PlayersViewModelTest.kt:590`](../../app/src/test/kotlin/io/github/valnrys/teambayes/players/PlayersViewModelTest.kt#L590), and for a restored
+page whose player has gone, [`PlayersViewModelTest.kt:610`](../../app/src/test/kotlin/io/github/valnrys/teambayes/players/PlayersViewModelTest.kt#L610).
 
 **Rename.** The pencil opens a field filled with the current name
 ([`PlayersViewModel.kt:263-266`](../../app/src/main/kotlin/io/github/valnrys/teambayes/players/PlayersViewModel.kt#L263-L266)). The save rules are in **`commitRename`**
@@ -398,12 +400,12 @@ stepping to the cross, rotating, switching tab, scrolling the row away. Saving t
 would store half a name. So Done ([`PlayerList.kt:269-270`](../../app/src/main/kotlin/io/github/valnrys/teambayes/players/PlayerList.kt#L269-L270)) and the tick save; the
 cross and the back gesture abandon the change ([`PlayersRoute.kt:100`](../../app/src/main/kotlin/io/github/valnrys/teambayes/players/PlayersRoute.kt#L100)). The `id`
 parameter means a "Done" from a field that has already closed is ignored, and a second
-pencil tapped while a save is running waits its turn ([`PlayersViewModel.kt:263-266`](../../app/src/main/kotlin/io/github/valnrys/teambayes/players/PlayersViewModel.kt#L263-L266)).
+pencil tapped while a save is running is ignored ([`PlayersViewModel.kt:263-266`](../../app/src/main/kotlin/io/github/valnrys/teambayes/players/PlayersViewModel.kt#L263-L266)).
 Tests: [`PlayersViewModelTest.kt:119`](../../app/src/test/kotlin/io/github/valnrys/teambayes/players/PlayersViewModelTest.kt#L119), [`PlayersViewModelTest.kt:200`](../../app/src/test/kotlin/io/github/valnrys/teambayes/players/PlayersViewModelTest.kt#L200),
 [`PlayersScreenTest.kt:177`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/players/PlayersScreenTest.kt#L177), [`PlayersScreenTest.kt:189`](../../app/src/androidTest/kotlin/io/github/valnrys/teambayes/players/PlayersScreenTest.kt#L189).
 
-**The keyboard.** Four things keep it from getting in the way, all in **`PlayerList`**
-([`PlayerList.kt:90-108`](../../app/src/main/kotlin/io/github/valnrys/teambayes/players/PlayerList.kt#L90-L108)):
+**The keyboard.** Four things keep it from getting in the way: the first is in the
+manifest, the other three in **`PlayerList`** ([`PlayerList.kt:90-108`](../../app/src/main/kotlin/io/github/valnrys/teambayes/players/PlayerList.kt#L90-L108)):
 
 - **`adjustResize`** in the manifest ([`AndroidManifest.xml:38`](../../app/src/main/AndroidManifest.xml#L38)): the keyboard shrinks
   the space the screens lay out in, which Compose reads as an inset. Without it Android
@@ -522,8 +524,9 @@ own way), a result badge ("Bibs won", "Non-bibs won", "Draw"), the score, and tw
 line-ups with "⚽ 2" beside anyone who scored. Tapping a name opens that player
 ([`HistoryRoute.kt:363`](../../app/src/main/kotlin/io/github/valnrys/teambayes/history/HistoryRoute.kt#L363)); "Edit" opens the game. Inactive players still show by name.
 
-**Narrow phones.** The two line-ups sit side by side only if each would get about 260 dp
-after allowing for the font scale; otherwise they stack ([`HistoryRoute.kt:321-329`](../../app/src/main/kotlin/io/github/valnrys/teambayes/history/HistoryRoute.kt#L321-L329)).
+**Narrow phones.** The two line-ups sit side by side only if the card is at least 260 dp
+wide after allowing for the font scale (the width is divided by the font scale);
+otherwise they stack ([`HistoryRoute.kt:321-329`](../../app/src/main/kotlin/io/github/valnrys/teambayes/history/HistoryRoute.kt#L321-L329)).
 
 ### `GameDraft`: the edit, as plain data
 
@@ -664,13 +667,13 @@ does it ([`MatchDayViewModel.kt:443-455`](../../app/src/main/kotlin/io/github/va
 list of final games, so it re-runs when either changes; `mapLatest` cancels a read still
 working when a newer change arrives, so an out-of-date result can't land last; and
 `keepWatching` tries again after a failed read, for as long as it takes.
-**`readFinished`** ([`MatchDayViewModel.kt:1118-1135`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L1118-L1135)) reads the game afresh from
+**`readFinished`** ([`MatchDayViewModel.kt:1118-1132`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L1118-L1132)) reads the game afresh from
 storage (not from the list that triggered it, which can be a moment behind a game just
-finalised), and **`showFinished`** ([`MatchDayViewModel.kt:1146-1173`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L1146-L1173)) shows it only if
+finalised), and **`showFinished`** ([`MatchDayViewModel.kt:1146-1171`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L1146-L1171)) shows it only if
 that game is still the one on screen. If the movement can't be worked out,
 `readFinished` shows the up-to-date result at once and then **retries inside itself**: a
 pause of one second, doubling up to 30, then another try
-([`MatchDayViewModel.kt:1118-1135`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L1118-L1135)). Waiting there, not in the outer watcher, means a
+([`MatchDayViewModel.kt:1118-1132`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L1118-L1132)). Waiting there, not in the outer watcher, means a
 newer edit, a delete or leaving the done step cancels the wait the moment it happens;
 the watcher still handles a failure to read the game itself. While it waits, the
 movement already on screen stays **only if it was worked out from exactly this game**: a
@@ -818,11 +821,11 @@ stays.
 never stored. Change a game and the next replay changes every rating after it. What
 can't be undone is the edit itself, until export arrives.
 
-**I fixed a goal on History and the winner didn't change. Why?** Probably the game was
-stored with a winner that disagrees with its score (an imported game with a winner and
-no score, say). The winner is kept through edits that don't touch a goal or the score,
-so an unrelated fix can't quietly change who won. Change a goal or a score and the
-winner follows the score.
+**I fixed a game's date on History and its winner still disagrees with the score. Why?**
+The game was probably stored with a winner that disagrees with its score (an imported
+game with a winner and no score, say). The winner is kept through edits that don't touch
+a goal or the score, so an unrelated fix can't quietly change who won. Change a goal or
+a score and the winner follows the score.
 
 **Why does the chart start with "Start" and not a date?** The first point isn't a game:
 it's the skill the player was given when they joined (the first-run ranking, or "Where

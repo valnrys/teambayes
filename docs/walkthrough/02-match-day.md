@@ -25,13 +25,13 @@ phone, and Confirm saves the game (walkthrough 3). The app never touches the net
 **The flow.**
 
 ```
-  tap the icon ─► MainActivity ─► TeamBayesTheme ─► MatchDayRoute
+  tap the icon ─► MainActivity ─► TeamBayesTheme ─► TeamBayesApp ─► AppShell ─► MatchDayRoute
                                                          │ watches MatchDayViewModel.state
                                                          ▼
                                      MatchDayScreen: one step at a time
                                                          │
   ┌────────────────── ROSTER  "Who's playing?" ──────────┴──────────────┐
-  │ Generate teams (n) →                           Make teams manually  │
+  │ Generate (n) →                                       Pick manually  │
   ▼                                                                     ▼
   Balancer.balance(k = 3) on a background thread         MANUAL  Pool → Bibs → Non-bibs
   │                                                                     │
@@ -64,17 +64,18 @@ Five ideas carry the whole thing:
   balancer runs on a background thread, and taps that would clash with it are either
   ignored or cancel it (section 6).
 
-**How we know it's right.** On the laptop, the ViewModel tests (92 of them since
-milestone 3) drive whole match days, including the races between taps and a running
-balancer, and 13 tests pin down the editing rules. The engine gained 7 tests for
-`quality()`, including one that checks it ranks splits exactly as `predictDraw` does. On
-a phone, 7 UI tests tap through the real screens the way a person would. A timing test
-measures the balancer: on a Pixel 9 Pro, 18 players take a median of about 65 ms, and 20
-players between about 180 and 280 ms depending on the run. The permission guard (section
-2) fails the build on any unlisted permission, and its **mutation checks** showed that
-adding INTERNET through `<uses-permission-sdk-23>`, or adding a harmless VIBRATE, each
-failed the build. As with the engine, **every change was reviewed adversarially by two
-independent AI reviewers before it was pushed** ([decisions.md](../decisions.md)).
+**How we know it's right.** On the laptop, the ViewModel tests (92 of them when
+milestone 3 landed; 112 now) drive whole match days, including the races between taps
+and a running balancer, and 13 tests pin down the editing rules. The engine gained 7
+tests for `quality()`, including one that checks it ranks splits exactly as
+`predictDraw` does. On a phone, 7 UI tests tap through the real screens the way a person
+would. A timing test measures the balancer: on a Pixel 9 Pro, 18 players take a median
+of about 65 ms, and 20 players between about 180 and 280 ms depending on the run. The
+permission guard (section 2) fails the build on any unlisted permission, and its
+**mutation checks** showed that adding INTERNET through `<uses-permission-sdk-23>`, or
+adding a harmless VIBRATE, each failed the build. As with the engine, **every change was
+reviewed adversarially by two independent AI reviewers before it was pushed**
+([decisions.md](../decisions.md)).
 
 ---
 
@@ -144,6 +145,9 @@ the tag it came from.
   second lock on a door that has no key anyway.
 - **The launcher entry** ([`AndroidManifest.xml:35-43`](../../app/src/main/AndroidManifest.xml#L35-L43)): `exported="true"` lets the
   launcher, which is another app, start us.
+- **Resize for the keyboard** (`adjustResize`, [`AndroidManifest.xml:38`](../../app/src/main/AndroidManifest.xml#L38)): added in
+  milestone 4, so the keyboard shrinks the space screens lay out in instead of sliding
+  the whole window up ([walkthrough 4](04-players-history-rankings.md#5-players)).
 - **The emoji2 initializer, removed** ([`AndroidManifest.xml:52-61`](../../app/src/main/AndroidManifest.xml#L52-L61)): it can ask a
   font-provider app to download an emoji font, which is network activity by proxy. This
   *is* a `tools:node="remove"`, but for a start-up hook, in plain sight.
@@ -194,8 +198,8 @@ text.
 Material 3 has no slot for "amber warning" or "win green", so **`TeamBayesColors`**
 ([`Theme.kt:100-107`](../../app/src/main/kotlin/io/github/valnrys/teambayes/ui/theme/Theme.kt#L100-L107)) holds them: `amber` (the EDITED badge and the uneven warning),
 `green` and `red` (results), `teamNeutral` and `mutedFaint`. There's a dark set and a
-light set ([`Theme.kt:109-123`](../../app/src/main/kotlin/io/github/valnrys/teambayes/ui/theme/Theme.kt#L109-L123)). Only `amber` and `red` are used so far; the others are
-ready for the results screens.
+light set ([`Theme.kt:109-123`](../../app/src/main/kotlin/io/github/valnrys/teambayes/ui/theme/Theme.kt#L109-L123)). All of them are used now: `amber` for badges, warnings
+and draws, `green` and `red` for results on the done step, Rankings and History.
 
 They reach the screen through a **CompositionLocal** called `LocalTeamBayesColors`
 ([`Theme.kt:125`](../../app/src/main/kotlin/io/github/valnrys/teambayes/ui/theme/Theme.kt#L125)), a value that any composable inside the theme can read without it
@@ -224,10 +228,10 @@ Three families, all bundled under the SIL Open Font License ([`Type.kt:21`](../.
 **`TeamBayesMaterialTypography`** ([`Type.kt:104-121`](../../app/src/main/kotlin/io/github/valnrys/teambayes/ui/theme/Type.kt#L104-L121)) maps them onto Material's slots:
 serif for display, headline and title styles; DM Sans for body and label styles.
 **`TeamBayesTypography`** ([`Type.kt:59-76`](../../app/src/main/kotlin/io/github/valnrys/teambayes/ui/theme/Type.kt#L59-L76)) adds what Material has no slot for:
-`numbers` (DM Mono), `numbersLarge` (not used yet) and `sectionLabel`.
-**`SectionLabel`** ([`Type.kt:79-87`](../../app/src/main/kotlin/io/github/valnrys/teambayes/ui/theme/Type.kt#L79-L87)) is a composable because Compose text styles can't
-uppercase text: it uppercases the words itself and colours them muted. `serif()` and
-`sans()` ([`Type.kt:89-102`](../../app/src/main/kotlin/io/github/valnrys/teambayes/ui/theme/Type.kt#L89-L102)) are small helpers that build the styles.
+`numbers` (DM Mono), `numbersLarge` and `sectionLabel`. **`SectionLabel`**
+([`Type.kt:79-87`](../../app/src/main/kotlin/io/github/valnrys/teambayes/ui/theme/Type.kt#L79-L87)) is a composable because Compose text styles can't uppercase text: it
+uppercases the words itself and colours them muted. `serif()` and `sans()`
+([`Type.kt:89-102`](../../app/src/main/kotlin/io/github/valnrys/teambayes/ui/theme/Type.kt#L89-L102)) are small helpers that build the styles.
 
 ### Shapes: `Shape.kt`
 
@@ -269,8 +273,9 @@ screens from top to bottom.
 `enableEdgeToEdge()` ([`MainActivity.kt:21`](../../app/src/main/kotlin/io/github/valnrys/teambayes/MainActivity.kt#L21)), then hands the window to Compose with
 `setContent` ([`MainActivity.kt:22-26`](../../app/src/main/kotlin/io/github/valnrys/teambayes/MainActivity.kt#L22-L26)), wrapping `TeamBayesApp` in the theme. Since
 milestone 3 it first fetches the app's shared storage from the `Application`
-([`MainActivity.kt:19`](../../app/src/main/kotlin/io/github/valnrys/teambayes/MainActivity.kt#L19)), and `TeamBayesApp` chooses between first run and match day
-(walkthrough 3). *Android idea here: see [learning.md](../learning.md#activity-and-setcontent).*
+([`MainActivity.kt:19`](../../app/src/main/kotlin/io/github/valnrys/teambayes/MainActivity.kt#L19)), and `TeamBayesApp` chooses between first run and the main app,
+which since milestone 4 is `AppShell`: a bottom bar of four tabs, of which match day is
+the first (walkthroughs 3 and 4). *Android idea here: see [learning.md](../learning.md#activity-and-setcontent).*
 
 ### `SamplePlayers.kt`: made-up players
 
@@ -354,9 +359,10 @@ per thing the organiser can see or change, in the same shape as the original web
 version's screen state. Fields for later steps sit unused until then. Milestone 3 added
 fields for loading, the placement sheet, the date and the stored game (walkthrough 3).
 The ones that matter here: `selectedIds` keeps tick order; `generating` is true while
-the balancer runs; `problem` and `notice` are string resource ids; `workingCopy` is
-`null` until someone moves a player; `liveMeter` is the meter for the working copy;
-`discardPrompt` is set while the dialog is open.
+the balancer runs; `problem` is a string resource id; `notice` is a **`Notice`** (the
+message plus an id, so the same message twice is two notices; walkthrough 4);
+`workingCopy` is `null` until someone moves a player; `liveMeter` is the meter for the
+working copy; `discardPrompt` is set while the dialog is open.
 
 The derived values:
 
@@ -427,7 +433,8 @@ loading ([`MatchDayViewModel.kt:367`](../../app/src/main/kotlin/io/github/valnry
 - **`confirm`** ([`MatchDayViewModel.kt:793-839`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L793-L839)) saves the teams as the pending game
   and goes straight to recording the result (walkthrough 3). The proposals, edits and
   locks are done with, so they're dropped; the ticks stay. **`noticeShown`**
-  ([`MatchDayViewModel.kt:845`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L845)) clears the notice once the snackbar has shown it.
+  ([`MatchDayViewModel.kt:845`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L845)) clears the notice with the given id once the snackbar
+  has shown it.
 - **`back`** ([`MatchDayViewModel.kt:860-885`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModel.kt#L860-L885)) goes one step back. From the generate or
   manual step it drops edits, proposals and locks, as the original does. From confirm it
   keeps them and returns to the board you came from, manual or generate. From the record
@@ -468,9 +475,11 @@ every step.
   previews.
 - **`MatchDayRoute`** ([`MatchDayScreen.kt:117-127`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L117-L127)) is the only function that knows
   about the ViewModel. Since milestone 3 it takes the app's container and builds the
-  ViewModel through a factory. It collects the state, stopping while the app is in the
-  background, and passes the state and the ViewModel (as `MatchDayActions`) down.
-  *Android idea here: see [learning.md](../learning.md#state-hoisting).*
+  ViewModel through a factory; since milestone 4 it also takes what "View full Rankings
+  →" does, and the ViewModel belongs to the activity, so it survives a trip to another
+  tab. It collects the state, stopping while the app is in the background, and passes
+  the state and the ViewModel (as `MatchDayActions`) down. *Android idea here: see
+  [learning.md](../learning.md#state-hoisting).*
 - **`MatchDayScreen`** ([`MatchDayScreen.kt:139-194`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L139-L194)) is stateless. `BackHandler`
   ([`MatchDayScreen.kt:148`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L148)) makes the phone's back gesture call `back()` on every step
   except the roster, where back leaves the app as usual. The shared **`NoticeEffect`**
@@ -478,9 +487,11 @@ every step.
   by its id (see [walkthrough 4](04-players-history-rankings.md#noticekt-messages-that-show-once)). The `Scaffold` measures `safeDrawing` insets (status
   bar, navigation bar, camera cutout and keyboard), and the `when` picks the step
   ([`MatchDayScreen.kt:156-176`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L156-L176)). Until the stored players load, it draws nothing
-  ([`MatchDayScreen.kt:161`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L161)). The "Where do they fit?" sheet and two dialogs, "Discard
-  your edits?" and "Discard this unfinished match day?", sit on top when needed
-  ([`MatchDayScreen.kt:178-193`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L178-L193)). *Android idea here: see [learning.md](../learning.md#composable-functions-and-recomposition).*
+  ([`MatchDayScreen.kt:160-166`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L160-L166)), unless reading them keeps failing, when it shows the
+  "Couldn't load match day. Trying again…" message instead. The "Where do they fit?"
+  sheet and two dialogs, "Discard your edits?" and "Discard this unfinished match day?",
+  sit on top when needed ([`MatchDayScreen.kt:178-193`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L178-L193)). *Android idea here: see
+  [learning.md](../learning.md#composable-functions-and-recomposition).*
 - **`DiscardDialog`** ([`MatchDayScreen.kt:203-217`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/MatchDayScreen.kt#L203-L217)) is a standard Material
   `AlertDialog` with a question, Cancel and a red Discard. Being standard, TalkBack
   announces it, and back or tapping outside counts as Cancel.
@@ -495,9 +506,9 @@ scrolling `LazyColumn` ([`RosterStep.kt:67-111`](../../app/src/main/kotlin/io/gi
 screen: the title and count, the search field, the player rows and, last, "+ New
 player", which sits under the list as in the original. Scrolling it all as one means
 even a short screen, such as landscape at a large font size, can reach every part. The
-footer ([`RosterStep.kt:113-131`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/RosterStep.kt#L113-L131)) holds only any problem and the two buttons, "Make
-teams manually" and "Generate teams (n) →" (which reads "Generating…" while it runs), so
-they're always in reach except while the keyboard is open. Both buttons need two ticks.
+footer ([`RosterStep.kt:113-131`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/RosterStep.kt#L113-L131)) holds only any problem and the two buttons, "Pick
+manually" and "Generate (n) →" (which reads "Generating…" while it runs), so they're
+always in reach except while the keyboard is open. Both buttons need two ticks.
 
 - **The search field** ([`RosterStep.kt:80-94`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/RosterStep.kt#L80-L94)) uses a real floating label rather than
   a placeholder, so it stays visible while you type and TalkBack reads it as the field's
@@ -566,7 +577,7 @@ per player. On the chosen card a chip moves its player ([`PickSplitStep.kt:212-2
 on the others, `onMove` is `null`, so a tap falls through to the card and chooses it.
 Every chip on every card has a lock.
 
-### `ManualStep.kt`: "Make teams manually"
+### `ManualStep.kt`: "Pick manually"
 
 **What it's for:** building teams without the balancer. **`ManualStep`**
 ([`ManualStep.kt:28-39`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/ManualStep.kt#L28-L39)) pins the meter line and Back / Continue in its footer.
@@ -641,8 +652,11 @@ covers both.
   the body ends just above it. `isImeVisible` is still marked experimental, hence the
   `@OptIn`. *Android idea here: see [learning.md](../learning.md#modifierweight-and-scrolling-one-part-of-a-screen).*
 - **`ButtonRow`**, **`PrimaryButton`**, **`GhostButton`** and **`BackContinueRow`**
-  ([`TeamComponents.kt:327-424`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L327-L424)): buttons sharing the width equally, in the app's shape
-  and 52 dp height, so long labels wrap instead of pushing the other button off screen.
+  ([`TeamComponents.kt:327-424`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L327-L424)): buttons in the app's shape and 52 dp height.
+  **`ButtonRow`** ([`TeamComponents.kt:328-363`](../../app/src/main/kotlin/io/github/valnrys/teambayes/matchday/TeamComponents.kt#L328-L363)) puts them side by side, sharing the
+  width equally (or by optional `weights`), but only when every label fits on one line
+  in its share; otherwise it stacks them full-width, so a long label never wraps or
+  pushes the other button off screen.
 
 ### The resources
 
@@ -710,8 +724,8 @@ returns the same object for an unknown id, `nextPlace`, `isComplete`, the size w
 only above a gap of one, both lock rules, and the meter on empty, level and lopsided
 teams.
 
-**`MatchDayViewModelTest.kt`** (92 tests since milestone 3) drives whole match days on
-the laptop, on in-memory fake repositories. **The setup**
+**`MatchDayViewModelTest.kt`** (92 tests when milestone 3 landed, 112 now) drives whole
+match days on the laptop, on in-memory fake repositories. **The setup**
 ([`MatchDayViewModelTest.kt:67-80`](../../app/src/test/kotlin/io/github/valnrys/teambayes/matchday/MatchDayViewModelTest.kt#L67-L80)) gives the ViewModel an unconfined "main"
 dispatcher, so its coroutine starts at once, and a standard "balancer" dispatcher that
 runs nothing until the test calls `advanceUntilIdle()`. That freezes the ViewModel
@@ -777,6 +791,9 @@ an emulator still records its numbers.
 
 These are deliberate for now.
 
+- **Milestone 4 added the tabs, players, history and rankings** ([walkthrough 4](04-players-history-rankings.md#9-known-gaps) has
+  their gaps; among them, the bottom bar stays visible in landscape, which leaves match
+  day a short list).
 - **Storage arrived in milestone 3.** Players, games, recording the result and surviving
   process death are covered, with their own gaps, in [walkthrough 3](03-saving-games.md#7-known-gaps).
 - **No release shrinking.** R8, which strips unused code from release builds, is
