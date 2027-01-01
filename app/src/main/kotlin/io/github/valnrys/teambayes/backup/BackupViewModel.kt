@@ -33,6 +33,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** What the Backup page is busy with, for its progress line. */
@@ -96,6 +98,12 @@ sealed interface BackupOutcome {
 
     /** The safety copy has gone or can't be read, so there's nothing to put back. */
     data object UndoCopyUnreadable : BackupOutcome
+
+    /**
+     * A restore was asked for while an earlier one can still be undone. Its safety copy is
+     * the only copy of what was here before it, so the organiser decides about that first.
+     */
+    data object UndoFirst : BackupOutcome
 }
 
 /**
@@ -192,7 +200,13 @@ interface BackupActions {
  * question, and the organiser picks the file again.
  *
  * **One thing at a time.** While [BackupUiState.work] is set every request is ignored,
- * so a double tap can't start two restores.
+ * so a double tap can't start two restores. Everything that touches the safety copy also
+ * takes [copyLock], so "Keep restored data" can't race an undo or a restore.
+ *
+ * **An earlier restore's copy is never lost.** While one is kept, a restore is refused
+ * ([BackupOutcome.UndoFirst]) until the organiser undoes it or keeps the restored data. A
+ * failed restore deletes only the copy it made itself; an undo deletes the copy only after
+ * its replace has committed.
  *
  * File contents and player names are never logged.
  *
@@ -227,8 +241,14 @@ class BackupViewModel(
     /** The checked backup waiting for the save picker's answer, made by [prepareBackUp]. */
     private var prepared: ExportResult.Ready? = null
 
+    /** Held by everything that reads, writes or deletes the safety copy. */
+    private val copyLock = Mutex()
+
     init {
-        viewModelScope.launch { refreshUndo() }
+        viewModelScope.launch {
+            copyLock.withLock { forgetCopyIfNothingToUndo() }
+            refreshUndo()
+        }
         viewModelScope.launch {
             // A read failure here only hides the note; the repository refuses anyway.
             games.pendingGame.keepWatching { _, _ -> }.collect { pending ->
@@ -344,6 +364,10 @@ class BackupViewModel(
         picking = false
         if (document == null || !start(BackupWork.READING)) return
         viewModelScope.launch {
+            if (copyKeptNow()) {
+                finish(BackupOutcome.UndoFirst)
+                return@launch
+            }
             val decoded = try {
                 withContext(io) {
                     val bytes = documents.read(document)
@@ -385,28 +409,34 @@ class BackupViewModel(
         toRestore = null
         _state.update { it.copy(restoreQuestion = null) }
         viewModelScope.launch {
-            val outcome = try {
-                if (pendingGameNow()) throw PendingGameBlocksRestoreException()
-                val current = backup.snapshot()
-                val copyKept = keepSafetyCopy(current)
+            val outcome = copyLock.withLock {
                 try {
-                    backup.replaceAll(snapshot)
+                    // Checked again here, not only when the button was drawn: an earlier
+                    // restore's copy is the only copy of what was here before it.
+                    if (copyKeptNow()) return@withLock BackupOutcome.UndoFirst
+                    if (pendingGameNow()) throw PendingGameBlocksRestoreException()
+                    val current = backup.snapshot()
+                    val madeCopy = keepSafetyCopy(current)
+                    try {
+                        backup.replaceAll(snapshot)
+                    } catch (e: CancellationException) {
+                        throw e // The app is closing; the transaction decides. Keep the copy either way.
+                    } catch (e: Exception) {
+                        // The phone still holds what this call's copy holds: nothing to undo.
+                        // Only a copy made just now is removed; an older one can't exist here.
+                        if (madeCopy) runCatching { safety.delete() }
+                        throw e
+                    }
+                    BackupOutcome.Restored(snapshot.players.size, snapshot.games.size)
                 } catch (e: CancellationException) {
-                    throw e // The app is closing; the transaction decides. Keep the copy either way.
-                } catch (e: Exception) {
-                    // The phone still holds what the copy holds: nothing to undo.
-                    if (copyKept) runCatching { safety.delete() }
                     throw e
+                } catch (_: PendingGameBlocksRestoreException) {
+                    BackupOutcome.PendingGame
+                } catch (_: SafetyCopyException) {
+                    BackupOutcome.SafetyCopyFailed
+                } catch (_: Exception) {
+                    BackupOutcome.RestoreFailed
                 }
-                BackupOutcome.Restored(snapshot.players.size, snapshot.games.size)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: PendingGameBlocksRestoreException) {
-                BackupOutcome.PendingGame
-            } catch (_: SafetyCopyException) {
-                BackupOutcome.SafetyCopyFailed
-            } catch (_: Exception) {
-                BackupOutcome.RestoreFailed
             }
             refreshUndo()
             finish(outcome)
@@ -423,15 +453,17 @@ class BackupViewModel(
     override fun askUndo() {
         if (_state.value.undoSince == null || !start(BackupWork.READING)) return
         viewModelScope.launch {
-            val decoded = try {
-                withContext(io) {
-                    val text = safety.read()
-                    if (text == null) null else BackupCodec.decode(text, clock())
+            val decoded = copyLock.withLock {
+                try {
+                    withContext(io) {
+                        val text = safety.read()
+                        if (text == null) null else BackupCodec.decode(text, clock())
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
             }
             if (decoded !is DecodeResult.Ok) {
                 refreshUndo()
@@ -452,18 +484,23 @@ class BackupViewModel(
         toPutBack = null
         _state.update { it.copy(undoQuestion = null) }
         viewModelScope.launch {
-            val outcome = try {
-                if (pendingGameNow()) throw PendingGameBlocksRestoreException()
-                backup.replaceAll(snapshot)
-                // Done with it. If this fails the offer stays, and putting it back twice is harmless.
-                runCatching { safety.delete() }
-                BackupOutcome.Undone(snapshot.players.size, snapshot.games.size)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: PendingGameBlocksRestoreException) {
-                BackupOutcome.PendingGame
-            } catch (_: Exception) {
-                BackupOutcome.UndoFailed
+            val outcome = copyLock.withLock {
+                try {
+                    if (pendingGameNow()) throw PendingGameBlocksRestoreException()
+                    // The copy is deleted only once this has committed; if it throws, the
+                    // copy and the offer stay.
+                    backup.replaceAll(snapshot)
+                    // Done with it. If this fails the offer stays: the phone now equals the
+                    // copy, which is forgotten the next time the page starts.
+                    runCatching { safety.delete() }
+                    BackupOutcome.Undone(snapshot.players.size, snapshot.games.size)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: PendingGameBlocksRestoreException) {
+                    BackupOutcome.PendingGame
+                } catch (_: Exception) {
+                    BackupOutcome.UndoFailed
+                }
             }
             refreshUndo()
             finish(outcome)
@@ -476,14 +513,19 @@ class BackupViewModel(
     }
 
     override fun keepRestored() {
-        if (_state.value.busy) return
+        if (_state.value.busy || _state.value.undoSince == null) return
+        // The offer goes at once, so a quick "Undo restore" after this tap does nothing.
+        _state.update { it.copy(undoSince = null, undoQuestion = null) }
+        toPutBack = null
         viewModelScope.launch {
-            try {
-                safety.delete()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // Still there: refreshUndo keeps offering it, which is the truth.
+            copyLock.withLock {
+                try {
+                    safety.delete()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Still there: refreshUndo offers it again, which is the truth.
+                }
             }
             refreshUndo()
         }
@@ -521,6 +563,34 @@ class BackupViewModel(
         _state.update { it.copy(undoSince = since) }
     }
 
+    /** True if a safety copy is kept (or if that can't be told, which is treated the same). */
+    private suspend fun copyKeptNow(): Boolean = try {
+        withContext(io) { safety.exists() }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        true
+    }
+
+    /**
+     * Deletes a kept copy that holds exactly what's on the phone now. That happens when
+     * Android closed the app after the copy was written but before the restore replaced
+     * anything (the replace is one transaction, so it either happened or it didn't), or
+     * after an undo whose own delete failed. Offering to "undo" a restore that changed
+     * nothing would be untrue. A copy that can't be read is left for the organiser.
+     */
+    private suspend fun forgetCopyIfNothingToUndo() {
+        try {
+            val text = withContext(io) { safety.read() } ?: return
+            val copy = withContext(io) { BackupCodec.decode(text, clock()) }
+            if (copy is DecodeResult.Ok && sameData(copy.snapshot, backup.snapshot())) safety.delete()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Leave it: the offer stays, and undoing puts back what's already here.
+        }
+    }
+
     /** A read failure counts as "no": [BackupRepository.replaceAll] checks again anyway. */
     private suspend fun pendingGameNow(): Boolean = try {
         games.pendingGame.first() != null
@@ -533,17 +603,14 @@ class BackupViewModel(
     /**
      * Writes [current] as the safety copy, checking first that it reads back as a valid
      * backup (otherwise the undo would fail when it's needed). A phone with no players has
-     * nothing to keep: any older copy is removed instead, so "Undo" can't put back
-     * something older than this restore. Returns true if a copy was written.
+     * nothing to keep. Returns true if this call wrote a copy. Called only when no copy is
+     * kept ([SafetyCopy.save] refuses to replace one anyway).
      *
      * @throws SafetyCopyException if the copy couldn't be made; the restore must stop.
      */
     private suspend fun keepSafetyCopy(current: Snapshot): Boolean {
         try {
-            if (current.players.isEmpty()) {
-                safety.delete()
-                return false
-            }
+            if (current.players.isEmpty()) return false
             val copy = withContext(io) { BackupCodec.export(current, clock(), zone(), exportedBy) }
             if (copy !is ExportResult.Ready) throw IOException("The phone's data doesn't read back as a backup")
             safety.save(copy.bytes.toString(Charsets.UTF_8))
@@ -559,6 +626,12 @@ class BackupViewModel(
     private class SafetyCopyException(cause: Throwable) : Exception(cause)
 
     companion object {
+        /** True if [a] and [b] hold the same players and games, whatever order they're listed in. */
+        private fun sameData(a: Snapshot, b: Snapshot): Boolean {
+            fun Snapshot.games() = games.map { it.copy(teamA = it.teamA.sortedBy { p -> p.playerId }, teamB = it.teamB.sortedBy { p -> p.playerId }) }.toSet()
+            return a.players.toSet() == b.players.toSet() && a.games() == b.games()
+        }
+
         /** Builds the ViewModel from the app's [AppContainer]; [context] gives the file access and the app's folder. */
         fun factory(container: AppContainer, context: Context): ViewModelProvider.Factory {
             val app = context.applicationContext

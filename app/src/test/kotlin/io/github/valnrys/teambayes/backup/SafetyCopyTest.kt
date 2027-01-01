@@ -38,14 +38,19 @@ class SafetyCopyTest {
         assertEquals(listOf("before-restore.json"), dir.list()!!.toList())
     }
 
-    @Test fun save_replacesTheOldCopyWhole() = runTest(dispatcher) {
-        copy().save("a much longer first copy, with a tail")
-        copy().save("short")
-        assertEquals("short", copy().read())
+    @Test fun save_neverReplacesAnEarlierCopy() = runTest(dispatcher) {
+        copy().save("the copy from before the first restore")
+        try {
+            copy().save("a later one")
+            fail("expected the save to be refused")
+        } catch (_: IOException) {
+        }
+        assertEquals("the copy from before the first restore", copy().read())
+        assertTrue(copy().exists())
     }
 
-    @Test fun aFailedSave_keepsTheOldCopy() = runTest(dispatcher) {
-        copy().save("old")
+    @Test fun aFailedSave_leavesNoCopyAndNoHalfFile() = runTest(dispatcher) {
+        dir.mkdirs()
         // A folder where the temporary file goes: writing it fails.
         File(dir, "before-restore.json.tmp").mkdirs()
         try {
@@ -53,7 +58,16 @@ class SafetyCopyTest {
             fail("expected the save to fail")
         } catch (_: IOException) {
         }
-        assertEquals("old", copy().read())
+        assertNull(copy().read())
+        assertFalse(copy().exists())
+    }
+
+    @Test fun aLeftoverTemporaryFile_fromACrash_isNotACopy_andIsWrittenOver() = runTest(dispatcher) {
+        dir.mkdirs()
+        File(dir, "before-restore.json.tmp").writeText("half a fi")
+        assertFalse(copy().exists())
+        copy().save("whole")
+        assertEquals("whole", copy().read())
     }
 
     @Test fun aSaveWithNoFolder_fails() = runTest(dispatcher) {

@@ -18,6 +18,10 @@ import kotlinx.coroutines.withContext
  * half a file. It stays until the organiser undoes the restore or says to keep the
  * restored data, so the offer to undo survives leaving the screen and the app being closed.
  *
+ * **It is never replaced.** [save] refuses while a copy exists, so a second restore can't
+ * quietly overwrite the only copy of the data from before the first. Only [delete] removes
+ * one, and the callers delete only after the organiser decided, or a copy they just made.
+ *
  * @param dir the folder to keep it in; made on the first [save].
  * @param io where the file work runs; tests pass their own dispatcher.
  */
@@ -27,12 +31,13 @@ class SafetyCopy(private val dir: File, private val io: CoroutineDispatcher = Di
     private val temp get() = File(dir, "$FILE_NAME.tmp")
 
     /**
-     * Stores [json] as the copy, replacing any earlier one. Returns only once it's safely
-     * on disk.
+     * Stores [json] as the copy. Returns only once it's safely on disk.
      *
-     * @throws IOException if it couldn't be written; the earlier copy, if any, is kept.
+     * @throws IOException if it couldn't be written, or if a copy already exists (which is
+     *   never touched).
      */
     suspend fun save(json: String): Unit = withContext(io) {
+        if (file.exists()) throw IOException("A safety copy is already kept")
         if (!dir.isDirectory && !dir.mkdirs()) throw IOException("Couldn't make the folder for the safety copy")
         try {
             FileOutputStream(temp).use { out ->
@@ -50,6 +55,9 @@ class SafetyCopy(private val dir: File, private val io: CoroutineDispatcher = Di
     suspend fun read(): String? = withContext(io) {
         if (file.isFile) file.readText(Charsets.UTF_8) else null
     }
+
+    /** True if a copy is kept. Touches the disk: call it off the main thread. */
+    fun exists(): Boolean = file.exists()
 
     /** When the stored copy was written, or `null` if there is none. Touches the disk: call it off the main thread. */
     fun savedAt(): Instant? = file.takeIf { it.isFile }?.lastModified()?.takeIf { it > 0 }?.let(Instant::ofEpochMilli)

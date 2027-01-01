@@ -55,6 +55,7 @@
     <string name="backup_pending_game">There\'s an unfinished game on Match day. Finish or discard it there first. Nothing on this phone was changed.</string>
     <string name="backup_undone">Put back %1$s and %2$s from before the restore.</string>
     <string name="backup_undo_failed">Couldn\'t undo the restore. The restored data is still on this phone.</string>
+    <string name="backup_undo_first">Undo the last restore or choose Keep restored data before restoring again.</string>
     <string name="backup_undo_unreadable">The copy from before the restore is missing or can\'t be read, so the restore can\'t be undone.</string>
 
     <!-- Confirmation -->

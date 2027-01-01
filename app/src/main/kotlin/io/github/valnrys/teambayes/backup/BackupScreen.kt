@@ -203,8 +203,10 @@ private fun PageContent(
             PrimaryButton(stringResource(R.string.backup_continue), onClick = onBack, modifier = Modifier.fillMaxWidth())
         }
 
+        // Shown on first run too, should a copy somehow be kept there: the organiser has to
+        // be able to decide about it, since it blocks restoring.
+        state.undoSince?.let { UndoOffer(it, idle, actions, zone) }
         if (!firstRun) {
-            state.undoSince?.let { UndoOffer(it, idle, actions, zone) }
             Body(stringResource(R.string.backup_explainer))
 
             SectionLabel(stringResource(R.string.backup_section_back_up), modifier = Modifier.padding(top = 8.dp).semantics { heading() })
@@ -224,10 +226,18 @@ private fun PageContent(
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
+        val undoOnOffer = state.undoSince != null
+        if (undoOnOffer) {
+            Text(
+                text = stringResource(R.string.backup_undo_first),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
         GhostButton(
             stringResource(R.string.backup_restore_button),
             onClick = onRestore,
-            enabled = idle && !state.pendingGame,
+            enabled = idle && !state.pendingGame && !undoOnOffer,
             modifier = Modifier.fillMaxWidth(),
         )
     }

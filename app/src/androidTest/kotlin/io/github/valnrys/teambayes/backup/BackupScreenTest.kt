@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
@@ -163,6 +164,24 @@ class BackupScreenTest {
         show()
         composeRule.onNodeWithText("There's an unfinished game on Match day. Finish or discard it there before restoring.").assertExists()
         composeRule.onNodeWithText("Restore from a file").assertIsNotEnabled()
+    }
+
+    @Test
+    fun whileAnUndoIsOnOffer_restoreIsOff_andSaysWhy_butBackUpIsOn() {
+        state = BackupUiState(undoSince = Instant.parse("2027-01-01T18:30:00Z"))
+        show()
+        composeRule.onNodeWithText("Undo the last restore or choose Keep restored data before restoring again.").assertExists()
+        composeRule.onNodeWithText("Restore from a file").assertIsNotEnabled()
+        composeRule.onNodeWithText("Back up to a file").assertIsEnabled()
+    }
+
+    @Test
+    fun onFirstRun_aLeftoverCopy_isOffered_soItCanBeDecided() {
+        state = BackupUiState(undoSince = Instant.parse("2027-01-01T18:30:00Z"))
+        show(firstRun = true)
+        composeRule.onNodeWithText("Keep restored data").performClick()
+        composeRule.onNodeWithText("Restore from a file").assertIsNotEnabled()
+        assertEquals(listOf("keepRestored"), taps.taps)
     }
 
     @Test

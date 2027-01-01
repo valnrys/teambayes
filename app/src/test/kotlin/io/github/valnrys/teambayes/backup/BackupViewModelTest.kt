@@ -369,9 +369,6 @@ class BackupViewModelTest {
 
     @Test fun restore_onAnEmptyPhone_saysNothingIsReplaced_andKeepsNoCopy() {
         phoneHolds(Snapshot(emptyList(), emptyList()))
-        // An old copy from some earlier restore must not be offered for this one.
-        safetyDir.mkdirs()
-        File(safetyDir, SafetyCopy.FILE_NAME).writeText("old")
         val vm = viewModel()
         documents.files["content://picked"] = fileOf(inFile)
         vm.restoreFrom("content://picked")
@@ -383,6 +380,143 @@ class BackupViewModelTest {
         assertEquals(BackupOutcome.Restored(3, 2), vm.state.value.outcome)
         assertNull(safetyCopyText())
         assertNull(vm.state.value.undoSince)
+    }
+
+    // --- An earlier restore's copy is never lost ---
+
+    /** A third backup, different from both [onPhone] and [inFile]. */
+    private val another = Snapshot(
+        players = listOf(person("p-quillon", created = 0), person("p-tamsin", created = 1)),
+        games = listOf(game("g-3", listOf("p-quillon"), listOf("p-tamsin"), day = 6)),
+    )
+
+    @Test fun restore_whileAnUndoIsOnOffer_isRefused_andTheFirstCopyIsIntact() {
+        val vm = viewModel()
+        vm.restore()
+        val firstCopy = assertNotNullText(safetyCopyText())
+
+        documents.files["content://another"] = fileOf(another)
+        vm.restoreFrom("content://another")
+        assertEquals(BackupOutcome.UndoFirst, vm.state.value.outcome)
+        assertNull("Not even asked", vm.state.value.restoreQuestion)
+        assertEquals(firstCopy, safetyCopyText())
+        assertEquals(listOf(inFile), backup.replaced)
+    }
+
+    @Test fun restore_askedBeforeAnotherRestoreFinished_isRefusedAtTheYes() {
+        val asking = viewModel()
+        documents.files["content://another"] = fileOf(another)
+        asking.restoreFrom("content://another")
+        assertNotNull(asking.state.value.restoreQuestion)
+        // Meanwhile (another screen's ViewModel, say) a restore goes through and keeps a copy.
+        viewModel().restore()
+        val firstCopy = assertNotNullText(safetyCopyText())
+
+        asking.confirmRestore()
+        assertEquals(BackupOutcome.UndoFirst, asking.state.value.outcome)
+        assertEquals(firstCopy, safetyCopyText())
+        assertEquals(listOf(inFile), backup.replaced)
+    }
+
+    @Test fun restore_thenAnotherAttempt_thenUndo_putsBackWhatWasThereExactly() {
+        val vm = viewModel()
+        vm.restore()
+        vm.restore(another) // refused
+        backup.failReplace = true
+        vm.restore(another) // refused again, and couldn't have replaced anyway
+        backup.failReplace = false
+        assertEquals(BackupOutcome.UndoFirst, vm.state.value.outcome)
+        assertNotNull(vm.state.value.undoSince)
+
+        vm.askUndo()
+        vm.confirmUndo()
+        assertEquals(BackupOutcome.Undone(2, 1), vm.state.value.outcome)
+        assertEquals(onPhone.players.toSet(), players.storedNow().toSet())
+        assertEquals(onPhone.games, games.finalGames.value)
+        assertNull(safetyCopyText())
+    }
+
+    @Test fun aFailedRestore_neverRemovesAnExistingCopy() {
+        // Whatever goes wrong with a second restore, the first one's copy stays.
+        listOf<() -> Unit>(
+            { backup.failReplace = true },
+            { backup.pendingGameBlocks = true },
+            { backup.failSnapshot = true },
+        ).forEach { breakIt ->
+            phoneHolds(onPhone)
+            safetyDir.deleteRecursively()
+            val vm = viewModel()
+            vm.restore()
+            val firstCopy = assertNotNullText(safetyCopyText())
+            breakIt()
+            vm.restore(another)
+            assertEquals(firstCopy, safetyCopyText())
+            assertNotNull(vm.state.value.undoSince)
+        }
+    }
+
+    @Test fun afterKeepingTheRestoredData_restoringIsAllowedAgain() {
+        val vm = viewModel()
+        vm.restore()
+        vm.keepRestored()
+        vm.restore(another)
+        assertEquals(BackupOutcome.Restored(2, 1), vm.state.value.outcome)
+        // The new copy holds the first restore's data, not the original.
+        val copy = BackupCodec.decode(assertNotNullText(safetyCopyText()), NOW) as DecodeResult.Ok
+        assertEquals(inFile.players.toSet(), copy.snapshot.players.toSet())
+    }
+
+    @Test fun keepRestored_thenAQuickUndo_doesNothing() {
+        val vm = viewModel()
+        vm.restore()
+        vm.keepRestored()
+        vm.keepRestored() // a second tap
+        vm.askUndo()
+        assertNull(vm.state.value.undoQuestion)
+        assertNull(vm.state.value.outcome.takeIf { it == BackupOutcome.UndoCopyUnreadable })
+        assertNull(safetyCopyText())
+        assertEquals(inFile.players.toSet(), players.storedNow().toSet())
+    }
+
+    @Test fun keepRestored_whileBusy_isIgnored() {
+        val vm = viewModel()
+        vm.restore()
+        vm.askUndo()
+        val gate = CompletableDeferred<Unit>()
+        backup.gate = gate
+        vm.confirmUndo()
+        vm.keepRestored() // during the undo
+        gate.complete(Unit)
+        assertEquals(BackupOutcome.Undone(2, 1), vm.state.value.outcome)
+        assertEquals(onPhone.players.toSet(), players.storedNow().toSet())
+    }
+
+    @Test fun aCopyLeftByAppClosingBeforeTheReplace_isForgotten_soNoFalseUndoIsOffered() = kotlinx.coroutines.test.runTest(dispatcher) {
+        // The copy was written, then Android closed the app before replaceAll ran.
+        safety().save(String((BackupCodec.export(phoneNow(), NOW, LONDON, "TeamBayes test") as ExportResult.Ready).bytes))
+        val vm = viewModel()
+        assertNull(vm.state.value.undoSince)
+        assertNull(safetyCopyText())
+    }
+
+    @Test fun aCopyThatDiffersFromThePhone_isKeptAndOffered() = kotlinx.coroutines.test.runTest(dispatcher) {
+        safety().save(String((BackupCodec.export(another, NOW, LONDON, "TeamBayes test") as ExportResult.Ready).bytes))
+        val vm = viewModel()
+        assertNotNull(vm.state.value.undoSince)
+        assertNotNull(safetyCopyText())
+    }
+
+    @Test fun aDamagedLeftoverCopy_blocksRestore_untilKept_evenOnAnEmptyPhone() {
+        phoneHolds(Snapshot(emptyList(), emptyList()))
+        safetyDir.mkdirs()
+        File(safetyDir, SafetyCopy.FILE_NAME).writeText("old")
+        val vm = viewModel()
+        assertNotNull(vm.state.value.undoSince)
+        vm.restore()
+        assertEquals(BackupOutcome.UndoFirst, vm.state.value.outcome)
+        vm.keepRestored()
+        vm.restore()
+        assertEquals(BackupOutcome.Restored(3, 2), vm.state.value.outcome)
     }
 
     @Test fun restore_no_changesNothing() {

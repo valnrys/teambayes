@@ -107,7 +107,7 @@ class BackupWordsTest {
 
     @Test fun outcomes_successAndProblems() {
         val all = listOf(
-            BackupOutcome.Saved(12, 34), BackupOutcome.SaveFailed, BackupOutcome.SaveFailedFileLeft, BackupOutcome.CantBackUp(BackupProblem.NoPlayers), BackupOutcome.ReadFailed, BackupOutcome.NoFilePicker,
+            BackupOutcome.Saved(12, 34), BackupOutcome.SaveFailed, BackupOutcome.SaveFailedFileLeft, BackupOutcome.UndoFirst, BackupOutcome.CantBackUp(BackupProblem.NoPlayers), BackupOutcome.ReadFailed, BackupOutcome.NoFilePicker,
             BackupOutcome.Restored(17, 26), BackupOutcome.RestoreFailed, BackupOutcome.SafetyCopyFailed,
             BackupOutcome.PendingGame, BackupOutcome.Undone(2, 1), BackupOutcome.UndoFailed, BackupOutcome.UndoCopyUnreadable,
         )
