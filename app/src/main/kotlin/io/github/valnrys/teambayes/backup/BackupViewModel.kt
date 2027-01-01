@@ -105,6 +105,9 @@ sealed interface BackupOutcome {
      */
     data object RestoreFailedCopyLeft : BackupOutcome
 
+    /** "Keep restored data" (or "Remove the copy") couldn't remove the kept copy; it and the offer stay. */
+    data object KeepFailed : BackupOutcome
+
     /** The copy of the phone's data couldn't be written, so the restore didn't go ahead. */
     data object SafetyCopyFailed : BackupOutcome
 
@@ -679,16 +682,17 @@ class BackupViewModel(
         toPutBack = null
         _state.update { it.copy(undoQuestion = null) }
         launchWork(BackupWork.KEEPING, stoppable = false) {
-            withCopy {
+            val stillKept = withCopy {
                 try {
                     safety.delete()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    // Still there: the offer stays, which is the truth.
+                    // Still there: the offer stays, and the page says so.
                 }
+                withContext(io) { safety.status().kept }
             }
-            done()
+            if (stillKept) finish(BackupOutcome.KeepFailed) else done()
         }
     }
 

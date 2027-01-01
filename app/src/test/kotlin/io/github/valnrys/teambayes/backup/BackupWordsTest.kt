@@ -119,7 +119,7 @@ class BackupWordsTest {
             samples[case] ?: (runCatching { case.getField("INSTANCE").get(null) }.getOrNull() as? BackupOutcome)
                 ?: throw AssertionError("Add a sample of ${case.simpleName} to this test")
         }
-        assertTrue("Read the cases", all.size >= 16)
+        assertTrue("Read the cases", all.size >= 17)
         assertTrue(BackupOutcome.SaveNotOpened in all)
         assertEquals(all.size, all.map { it.sentence(::day) }.toSet().size)
         assertEquals(

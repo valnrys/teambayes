@@ -1112,6 +1112,21 @@ class BackupViewModelTest {
         assertTrue(vm.state.value.copyKept)
     }
 
+    // --- Keep that fails says so ---
+
+    @Test fun keepRestored_thatCantRemoveTheCopy_saysSo_andKeepsTheOffer() {
+        val stuck = StuckCopy().apply { stuck = false }
+        val vm = BackupViewModel(backup, games, stuck, documents, { NOW }, { LONDON }, "TeamBayes test", dispatcher).also { it.pageOpened() }
+        vm.restore()
+        stuck.stuck = true
+        vm.keepRestored()
+        assertEquals(BackupOutcome.KeepFailed, vm.state.value.outcome)
+        assertEquals(R.string.backup_keep_failed, (BackupOutcome.KeepFailed.sentence { "" } as Words.Text).id)
+        assertTrue(BackupOutcome.KeepFailed.isProblem)
+        assertTrue(vm.state.value.copyKept)
+        assertNull(vm.state.value.work)
+    }
+
     @Test fun keepRestored_whileBusy_isIgnored() {
         val vm = viewModel()
         vm.restore()

@@ -56,6 +56,7 @@
     <string name="backup_restore_failed">Couldn\'t restore the backup. Nothing on this phone was changed.</string>
     <string name="backup_restore_failed_copy_left">Couldn\'t restore the backup. Nothing on this phone was changed, but the copy made before restoring couldn\'t be removed.</string>
     <string name="backup_left_copy_offer">A restore didn\'t go ahead, and the copy of this phone\'s data made before it couldn\'t be removed. Remove it before restoring again.</string>
+    <string name="backup_keep_failed">Couldn\'t remove the kept copy. Try again.</string>
     <string name="backup_remove_copy_button">Remove the copy</string>
     <string name="backup_remove_copy_first">Remove the copy left by the failed restore before restoring again.</string>
     <string name="backup_safety_copy_failed">Couldn\'t keep a copy of what\'s on this phone, so the backup wasn\'t restored. Nothing on this phone was changed.</string>
