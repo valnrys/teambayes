@@ -95,7 +95,7 @@ class HistoryScreenTest {
         composeRule.onNodeWithText("Edit game").assertExists()
 
         composeRule.onNodeWithContentDescription("Add a goal for Ottoline").performScrollTo().performClick()
-        composeRule.onNodeWithText("Save and recalculate ratings").performClick()
+        composeRule.onNodeWithText("Save and recalculate").performClick()
 
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodes(hasText("2 – 0")).fetchSemanticsNodes().isNotEmpty()
@@ -122,7 +122,7 @@ class HistoryScreenTest {
     fun deletingAGameAsksFirstAndEmptiesTheList() {
         showScreen()
         composeRule.onNodeWithContentDescription("Edit the game on $shownDate").performClick()
-        composeRule.onNodeWithText("Delete game").performClick()
+        composeRule.onNodeWithText("Delete game").performScrollTo().performClick()
         composeRule.onNodeWithText("Delete this game?").assertExists()
         composeRule.onNodeWithText("Everyone's ratings will be recalculated without it.", substring = true).assertExists()
         composeRule.onNodeWithText("Delete").performClick()

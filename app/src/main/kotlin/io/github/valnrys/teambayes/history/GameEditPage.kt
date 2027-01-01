@@ -59,6 +59,7 @@ import io.github.valnrys.teambayes.data.StoredPlayer
 import io.github.valnrys.teambayes.data.Team
 import io.github.valnrys.teambayes.engine.Outcome
 import io.github.valnrys.teambayes.matchday.Badge
+import io.github.valnrys.teambayes.matchday.ButtonRow
 import io.github.valnrys.teambayes.matchday.GhostButton
 import io.github.valnrys.teambayes.matchday.HintText
 import io.github.valnrys.teambayes.matchday.MinTouchTarget
@@ -102,7 +103,7 @@ internal fun EditPage(state: HistoryUiState, session: EditSession, actions: Hist
                     .verticalScroll(rememberScrollState())
                     .testTag(HISTORY_EDIT_TAG)
                     .padding(vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 StepHeading(stringResource(R.string.history_edit_heading))
                 HintText(stringResource(R.string.history_recalc_note))
@@ -126,18 +127,8 @@ internal fun EditPage(state: HistoryUiState, session: EditSession, actions: Hist
                 SectionLabel(stringResource(R.string.goals_heading))
                 TeamSection(Team.A, draft, names, !state.busy, actions)
                 TeamSection(Team.B, draft, names, !state.busy, actions)
-            }
-        },
-        footer = {
-            ProblemText(problem?.message)
-            PrimaryButton(
-                text = stringResource(if (state.busy) R.string.saving else R.string.history_save),
-                onClick = actions::save,
-                enabled = canSave,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                GhostButton(stringResource(R.string.back), onClick = actions::back, enabled = !state.busy, modifier = Modifier.weight(1f))
+                // Rare and destructive, so it sits at the very end of the scroll rather than
+                // taking pinned space from the players.
                 OutlinedButton(
                     onClick = actions::askDelete,
                     enabled = !state.busy,
@@ -147,9 +138,22 @@ internal fun EditPage(state: HistoryUiState, session: EditSession, actions: Hist
                         disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
                     ),
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
                         .heightIn(min = TeamBayesShapes.buttonMinHeight),
                 ) { Text(stringResource(R.string.history_delete)) }
+            }
+        },
+        footer = {
+            ProblemText(problem?.message)
+            // One compact row: everything else scrolls with the page.
+            ButtonRow {
+                GhostButton(stringResource(R.string.back), onClick = actions::back, enabled = !state.busy, modifier = Modifier.weight(1f))
+                PrimaryButton(
+                    text = stringResource(if (state.busy) R.string.saving else R.string.history_save),
+                    onClick = actions::save,
+                    enabled = canSave,
+                    modifier = Modifier.weight(1.6f),
+                )
             }
         },
     )
