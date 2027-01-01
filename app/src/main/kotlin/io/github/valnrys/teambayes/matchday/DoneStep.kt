@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.valnrys.teambayes.R
+import io.github.valnrys.teambayes.data.FinalGame
 import io.github.valnrys.teambayes.engine.Outcome
 import io.github.valnrys.teambayes.ui.theme.SectionLabel
 import io.github.valnrys.teambayes.ui.theme.TeamBayesShapes
@@ -107,7 +108,15 @@ private fun ResultCard(result: MatchResult) {
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             StepHeading(stringResource(result.winner.label()))
-            Text(stringResource(R.string.score_line, result.scoreA, result.scoreB), style = TeamBayesTypography.numbersLarge)
+            if (result.scoreRecorded) {
+                Text(stringResource(R.string.score_line, result.scoreA, result.scoreB), style = TeamBayesTypography.numbersLarge)
+            } else {
+                Text(
+                    stringResource(R.string.score_not_recorded),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -154,6 +163,20 @@ private fun MovementRow(name: String, change: Int) {
         Text(text, style = TeamBayesTypography.numbers, color = color)
     }
 }
+
+/**
+ * Stands for a side's score in the done step's [MatchResult] when the game has none. A game
+ * finished on the app always has a score, so this only guards a game that was replaced
+ * (by a restore, say) with one imported without a score while the done step was open.
+ */
+internal const val SCORE_NOT_RECORDED = -1
+
+/** The done step's result for a stored game, with [SCORE_NOT_RECORDED] if it has no score. */
+internal fun FinalGame.doneResult(): MatchResult =
+    MatchResult(score?.a ?: SCORE_NOT_RECORDED, score?.b ?: SCORE_NOT_RECORDED, outcome)
+
+/** False if the game this result is for has no score (see [SCORE_NOT_RECORDED]). */
+internal val MatchResult.scoreRecorded: Boolean get() = scoreA >= 0 && scoreB >= 0
 
 /** The done step's heading for each result, as in the original web version. */
 private fun Outcome.label(): Int = when (this) {

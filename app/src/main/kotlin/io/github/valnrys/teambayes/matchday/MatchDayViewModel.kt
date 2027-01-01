@@ -537,7 +537,7 @@ class MatchDayViewModel(
                     emptyMap() // The done screen says the movement isn't available.
                 }
                 movementBasis = MovementBasis(game).takeIf { changes.isNotEmpty() }
-                ResultStep.Done(game.id, MatchResult(game.score?.a ?: 0, game.score?.b ?: 0, game.outcome), changes)
+                ResultStep.Done(game.id, game.doneResult(), changes)
             }
         else -> null
     }
@@ -1097,7 +1097,7 @@ class MatchDayViewModel(
             this(gameId, teamA.map { it.playerId }.toSet(), teamB.map { it.playerId }.toSet(), result, playedAt)
 
         constructor(game: FinalGame) :
-            this(game.id, game.teamA, game.teamB, MatchResult(game.score?.a ?: 0, game.score?.b ?: 0, game.outcome), game.playedAt)
+            this(game.id, game.teamA, game.teamB, game.doneResult(), game.playedAt)
     }
 
     /** What the movement on the done step was worked out from; `null` if none or not known. */
