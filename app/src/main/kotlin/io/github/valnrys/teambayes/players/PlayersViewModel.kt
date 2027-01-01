@@ -1,6 +1,5 @@
 package io.github.valnrys.teambayes.players
 
-import androidx.annotation.StringRes
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -19,17 +18,18 @@ import io.github.valnrys.teambayes.data.PlayerStanding
 import io.github.valnrys.teambayes.data.RatedPlayer
 import io.github.valnrys.teambayes.data.RatingsRepository
 import io.github.valnrys.teambayes.data.StoredPlayer
+import io.github.valnrys.teambayes.data.keepWatching
 import io.github.valnrys.teambayes.data.normaliseName
 import io.github.valnrys.teambayes.matchday.MAX_NAME_LENGTH
 import io.github.valnrys.teambayes.matchday.NewPlayerPlacement
 import io.github.valnrys.teambayes.matchday.Player
 import io.github.valnrys.teambayes.matchday.startingMuAt
+import io.github.valnrys.teambayes.ui.Notice
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -38,9 +38,6 @@ import kotlinx.coroutines.launch
 
 /** Where [PlayersViewModel] keeps "which player's page is open" so it survives process death. */
 private const val OPEN_PLAYER_KEY = "players.openPlayerId"
-
-/** A one-off message for the snackbar; [argument] fills the `%1$s` in [message], if it has one. */
-data class PlayersNotice(@param:StringRes val message: Int, val argument: String? = null)
 
 /**
  * A rename in progress on one row.
@@ -91,7 +88,7 @@ data class PlayersUiState(
     val openId: String? = null,
     val detail: PlayerDetail? = null,
     val leaveDetail: Boolean = false,
-    val notice: PlayersNotice? = null,
+    val notice: Notice? = null,
 ) {
     /** The rows to list: active players, or everyone when "Show inactive" is on, narrowed by the search. */
     val visiblePlayers: List<StoredPlayer>
@@ -129,7 +126,8 @@ interface PlayersActions {
     fun cancelNewPlayer()
     fun openDetail(id: String)
     fun closeDetail()
-    fun noticeShown()
+    fun noticeShown(id: Long)
+    fun noticeAction(notice: Notice)
 }
 
 /** Does nothing: for previews, which only draw. */
@@ -154,7 +152,8 @@ object NoPlayersActions : PlayersActions {
     override fun cancelNewPlayer() = Unit
     override fun openDetail(id: String) = Unit
     override fun closeDetail() = Unit
-    override fun noticeShown() = Unit
+    override fun noticeShown(id: Long) = Unit
+    override fun noticeAction(notice: Notice) = Unit
 }
 
 /**
@@ -211,8 +210,11 @@ class PlayersViewModel(
                     .sortedWith(compareByDescending<RatedPlayer> { it.rating.mu }.thenBy { it.stored.name.lowercase() })
                     .map { Player(it.stored.id, it.stored.name, it.rating) }
                 Loaded(players, playedIds, ranking, detailNow)
-            }.catch {
-                _state.update { it.copy(loading = false, notice = PlayersNotice(R.string.players_notice_load_failed)) }
+            }.keepWatching { _, failedTries ->
+                // Said once per run of failures; storage is watched again after a pause.
+                if (failedTries == 0L) {
+                    _state.update { it.copy(loading = false, notice = Notice(R.string.players_notice_load_failed)) }
+                }
             }.collect { loaded -> apply(loaded) }
         }
     }
@@ -251,10 +253,14 @@ class PlayersViewModel(
 
     // ---- Rename ------------------------------------------------------------------------
 
-    /** The pencil: opens the name field on [id]'s row, filled with their name. Another open rename is dropped. */
+    /**
+     * The pencil: opens the name field on [id]'s row, filled with their name. Another open
+     * rename is dropped, unless it's being saved: then this waits its turn (ignored), so
+     * that save finishing can't close or overwrite the new field.
+     */
     override fun startRename(id: String) {
         val player = _state.value.players.firstOrNull { it.id == id } ?: return
-        _state.update { it.copy(renaming = Renaming(id, player.name)) }
+        _state.update { if (it.renaming?.saving == true) it else it.copy(renaming = Renaming(id, player.name)) }
     }
 
     /** Typing in the rename field; cut to [MAX_NAME_LENGTH] characters. */
@@ -267,13 +273,17 @@ class PlayersViewModel(
     override fun cancelRename() = _state.update { if (it.renaming?.saving == true) it else it.copy(renaming = null) }
 
     /**
-     * Enter, leaving the field or the tick: saves the new name, as in the web version.
-     * A blank name, or the same name as before, just closes the field. A different
-     * spelling of their own name ("bramwell" for "Bramwell") is a real change and is allowed.
-     * A name another player has keeps the field open with a message.
+     * The keyboard's Done or the tick: saves the new name. A blank name, or the same name
+     * as before, just closes the field. A different spelling of their own name
+     * ("bramwell" for "Bramwell") is a real change and is allowed. A name another player
+     * has keeps the field open with a message.
      *
-     * [id] is the row asking: a request from a field that has already closed (say, its
-     * focus-loss arriving after Cancel) is ignored.
+     * Divergence from the web version, which also saves when the field loses focus: here
+     * only an explicit Done or tick saves. Focus leaves the field for many reasons that
+     * aren't "save" (TalkBack or a keyboard moving to the cross, rotating, switching tab,
+     * scrolling the row away), and saving then would store a half-typed name.
+     *
+     * [id] is the row asking: a request from a field that has already closed is ignored.
      */
     override fun commitRename(id: String) {
         val current = _state.value
@@ -282,7 +292,7 @@ class PlayersViewModel(
         val player = current.players.firstOrNull { it.id == id }
         val name = normaliseName(renaming.text)
         if (player == null) {
-            _state.update { it.copy(renaming = null, notice = PlayersNotice(R.string.players_notice_gone)) }
+            _state.update { it.copy(renaming = null, notice = Notice(R.string.players_notice_gone)) }
             return
         }
         if (name.isEmpty() || name == player.name) {
@@ -299,10 +309,10 @@ class PlayersViewModel(
                 playerRepository.renamePlayer(id, name)
                 _state.update { it.copy(renaming = null) }
             } catch (e: DuplicateNameException) {
-                // Storage compares more strictly than we do (accents, say): same outcome.
+                // Someone took the name between our check and the write (another tab, say).
                 _state.update { it.copy(renaming = renaming.copy(duplicate = e.name)) }
             } catch (e: NoSuchPlayerException) {
-                _state.update { it.copy(renaming = null, notice = PlayersNotice(R.string.players_notice_gone)) }
+                _state.update { it.copy(renaming = null, notice = Notice(R.string.players_notice_gone)) }
             } catch (e: IllegalArgumentException) {
                 _state.update { it.copy(renaming = null) } // Blank after cleaning: same as cancelling.
             } catch (e: CancellationException) {
@@ -310,7 +320,7 @@ class PlayersViewModel(
             } catch (e: Exception) {
                 // Keep what was typed so they can try again.
                 _state.update {
-                    it.copy(renaming = renaming.copy(saving = false), notice = PlayersNotice(R.string.players_notice_rename_failed))
+                    it.copy(renaming = renaming.copy(saving = false), notice = Notice(R.string.players_notice_rename_failed))
                 }
             }
         }
@@ -324,16 +334,26 @@ class PlayersViewModel(
         setActive(id, !player.active)
     }
 
+    /**
+     * Stores whether [id] is active. Deactivating says so with an Undo, since without
+     * "Show inactive" on the row simply disappears and it's easy to tap the wrong one.
+     */
     private fun setActive(id: String, active: Boolean) {
+        val name = _state.value.players.firstOrNull { it.id == id }?.name
         viewModelScope.launch {
             try {
                 playerRepository.setActive(id, active)
+                if (!active && name != null) {
+                    _state.update {
+                        it.copy(notice = Notice(R.string.players_notice_deactivated, name, action = R.string.players_undo, target = id))
+                    }
+                }
             } catch (e: NoSuchPlayerException) {
-                _state.update { it.copy(notice = PlayersNotice(R.string.players_notice_gone)) }
+                _state.update { it.copy(notice = Notice(R.string.players_notice_gone)) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(notice = PlayersNotice(R.string.players_notice_active_failed)) }
+                _state.update { it.copy(notice = Notice(R.string.players_notice_active_failed)) }
             }
         }
     }
@@ -364,7 +384,7 @@ class PlayersViewModel(
             try {
                 playerRepository.deletePlayer(prompt.id)
                 _state.update {
-                    it.copy(deletePrompt = null, notice = PlayersNotice(R.string.players_notice_deleted, prompt.name))
+                    it.copy(deletePrompt = null, notice = Notice(R.string.players_notice_deleted, prompt.name))
                 }
             } catch (e: PlayerHasGamesException) {
                 _state.update { it.copy(deletePrompt = prompt.copy(refused = true, working = false)) }
@@ -374,7 +394,7 @@ class PlayersViewModel(
                 throw e
             } catch (e: Exception) {
                 _state.update {
-                    it.copy(deletePrompt = null, notice = PlayersNotice(R.string.players_notice_delete_failed))
+                    it.copy(deletePrompt = null, notice = Notice(R.string.players_notice_delete_failed))
                 }
             }
         }
@@ -446,7 +466,7 @@ class PlayersViewModel(
                         placing = null,
                         adding = false,
                         newPlayerName = "",
-                        notice = PlayersNotice(R.string.players_notice_added, placing.name),
+                        notice = Notice(R.string.players_notice_added, placing.name),
                     )
                 }
             } catch (e: DuplicateNameException) {
@@ -454,7 +474,7 @@ class PlayersViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(placing = null, notice = PlayersNotice(R.string.notice_player_save_failed)) }
+                _state.update { it.copy(placing = null, notice = Notice(R.string.notice_player_save_failed)) }
             }
         }
     }
@@ -488,8 +508,17 @@ class PlayersViewModel(
     /** The screen has acted on [PlayersUiState.leaveDetail]. */
     fun leftDetail() = _state.update { it.copy(leaveDetail = false) }
 
-    /** The snackbar has shown [PlayersUiState.notice], so it can be cleared. */
-    override fun noticeShown() = _state.update { it.copy(notice = null) }
+    /**
+     * The snackbar has shown notice [id], or was closed before it finished (see
+     * [io.github.valnrys.teambayes.ui.NoticeEffect]), so it can be cleared. A newer notice is left alone.
+     */
+    override fun noticeShown(id: Long) = _state.update { if (it.notice?.id == id) it.copy(notice = null) else it }
+
+    /** The notice's button: "Undo" on "X deactivated" makes them active again. */
+    override fun noticeAction(notice: Notice) {
+        val id = notice.target ?: return
+        if (notice.message == R.string.players_notice_deactivated) setActive(id, true)
+    }
 
     companion object {
         /** Builds the ViewModel from the app's [AppContainer], with a [SavedStateHandle] Android keeps across process death. */

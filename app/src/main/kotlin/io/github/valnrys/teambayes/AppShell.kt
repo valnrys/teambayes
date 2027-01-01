@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import io.github.valnrys.teambayes.history.HistoryRoute
 import io.github.valnrys.teambayes.matchday.MatchDayRoute
 import io.github.valnrys.teambayes.players.PlayersRoute
@@ -61,7 +62,12 @@ fun tabTag(tab: Tab) = "tab-${tab.name.lowercase()}"
  * Rankings lands on Rankings, as the browser's back does in the original web version.
  */
 @Stable
-class AppNavigation(tab: Tab = Tab.MATCH_DAY, openPlayerRequest: String? = null, returnTab: Tab? = null) {
+class AppNavigation(
+    tab: Tab = Tab.MATCH_DAY,
+    openPlayerRequest: String? = null,
+    returnTab: Tab? = null,
+    showPlayerListRequest: Boolean = false,
+) {
 
     /** The tab showing. */
     var tab by mutableStateOf(tab)
@@ -71,16 +77,39 @@ class AppNavigation(tab: Tab = Tab.MATCH_DAY, openPlayerRequest: String? = null,
     var openPlayerRequest by mutableStateOf(openPlayerRequest)
         private set
 
-    /** The tab a player's detail page was opened from, to go back to when it closes. */
-    private var returnTab by mutableStateOf(returnTab)
+    /**
+     * The tab a player's detail page was opened from, to go back to when it closes, or
+     * `null`. The page's back button is labelled with it.
+     */
+    var returnTab by mutableStateOf(returnTab)
+        private set
+
+    /**
+     * The Players tab was tapped while already showing: it should close any detail page
+     * and show its list, then call [showPlayerListHandled].
+     */
+    var showPlayerListRequest by mutableStateOf(showPlayerListRequest)
+        private set
 
     /** True when the back gesture should be the app's: any tab but Match day. */
     val handlesBack: Boolean get() = tab != Tab.MATCH_DAY
 
-    /** A tap on the bottom bar. Forgets any tab to return to: the organiser chose where to go. */
+    /**
+     * A tap on the bottom bar. Forgets any tab to return to: the organiser chose where to go.
+     *
+     * Tapping Players while it's already showing goes back to its list, closing a player's
+     * page, as tapping the current tab does in most apps. (Otherwise the page would stay
+     * open but its back button would have lost the tab it promised to return to.)
+     */
     fun selectTab(tab: Tab) {
+        if (tab == Tab.PLAYERS && this.tab == Tab.PLAYERS) showPlayerListRequest = true
         returnTab = null
         this.tab = tab
+    }
+
+    /** The Players tab has shown its list after [showPlayerListRequest]. */
+    fun showPlayerListHandled() {
+        showPlayerListRequest = false
     }
 
     /** Opens player [playerId]'s detail page on the Players tab, from whichever tab is showing. */
@@ -106,11 +135,11 @@ class AppNavigation(tab: Tab = Tab.MATCH_DAY, openPlayerRequest: String? = null,
     fun back() = selectTab(Tab.MATCH_DAY)
 
     companion object {
-        /** Saves the three values as strings, which any saved-state bundle can hold. */
+        /** Saves the four values as strings, which any saved-state bundle can hold. */
         val Saver = listSaver<AppNavigation, String?>(
-            save = { listOf(it.tab.name, it.openPlayerRequest, it.returnTab?.name) },
-            restore = { (tab, request, returnTab) ->
-                AppNavigation(Tab.valueOf(tab!!), request, returnTab?.let(Tab::valueOf))
+            save = { listOf(it.tab.name, it.openPlayerRequest, it.returnTab?.name, it.showPlayerListRequest.toString()) },
+            restore = { (tab, request, returnTab, showList) ->
+                AppNavigation(Tab.valueOf(tab!!), request, returnTab?.let(Tab::valueOf), showList.toBoolean())
             },
         )
     }
@@ -124,8 +153,8 @@ fun rememberAppNavigation(): AppNavigation = rememberSaveable(saver = AppNavigat
  * The app after first run: one tab at a time above a bottom navigation bar.
  *
  * **Each tab keeps its state.** The tabs' ViewModels belong to the activity, so they live
- * while you're on another tab and through rotation. What a screen keeps in
- * `rememberSaveable` (a scroll position, a half-typed name) is kept per tab by a
+ * while you're on another tab and through rotation (that's where a half-typed name lives).
+ * What a screen keeps in `rememberSaveable` (a scroll position, say) is kept per tab by a
  * [rememberSaveableStateHolder], which saves it as the tab leaves the screen and restores
  * it when the tab comes back.
  *
@@ -174,6 +203,9 @@ fun AppShell(container: AppContainer, navigation: AppNavigation = rememberAppNav
                         openPlayerRequest = navigation.openPlayerRequest,
                         onOpenPlayerRequestHandled = navigation::openPlayerRequestHandled,
                         onLeavePlayerDetail = navigation::leftPlayerDetail,
+                        returnTo = navigation.returnTab,
+                        showListRequest = navigation.showPlayerListRequest,
+                        onShowListRequestHandled = navigation::showPlayerListHandled,
                     )
                     Tab.HISTORY -> HistoryRoute(container = container, onOpenPlayer = navigation::openPlayer)
                 }
@@ -194,7 +226,8 @@ private fun AppNavigationBar(selected: Tab, onSelect: (Tab) -> Unit) {
                 selected = tab == selected,
                 onClick = { onSelect(tab) },
                 icon = { Icon(painterResource(tab.icon), contentDescription = null) },
-                label = { Text(stringResource(tab.label), maxLines = 1) },
+                // Ellipsis rather than a hard cut when large text doesn't fit a quarter of the bar.
+                label = { Text(stringResource(tab.label), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 modifier = Modifier.testTag(tabTag(tab)),
             )
         }

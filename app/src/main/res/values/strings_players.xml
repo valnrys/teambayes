@@ -28,8 +28,12 @@
 
     <!-- Detail page -->
     <string name="players_back_to_list">← Players</string>
+    <!-- The detail page's back button when it returns to the tab it was opened from; %1$s is that tab's name. -->
+    <string name="players_back_to">← %1$s</string>
     <string name="players_stat_skill">Skill</string>
     <string name="players_stat_record">W-D-L</string>
+    <!-- Wins, draws and losses, as in 4-1-2. -->
+    <string name="players_stat_record_value">%1$d-%2$d-%3$d</string>
     <string name="players_stat_goals">Goals</string>
     <string name="players_stat_games">Games</string>
     <string name="players_stat_description">%1$s: %2$s</string>
@@ -48,6 +52,9 @@
     <!-- Notices -->
     <string name="players_notice_added">%1$s added</string>
     <string name="players_notice_deleted">%1$s deleted</string>
+    <string name="players_notice_deactivated">%1$s deactivated</string>
+    <!-- The snackbar button that reactivates a player just deactivated. -->
+    <string name="players_undo">Undo</string>
     <string name="players_notice_gone">That player no longer exists.</string>
     <string name="players_notice_rename_failed">Couldn\'t rename the player. Please try again.</string>
     <string name="players_notice_active_failed">Couldn\'t change that player. Please try again.</string>

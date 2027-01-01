@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.valnrys.teambayes.data.Selection
 import io.github.valnrys.teambayes.engine.Outcome
@@ -133,10 +134,38 @@ class PlayersScreenTest {
     }
 
     @Test
-    fun deactivate_movesThePlayerOffTheDefaultList() {
+    fun rename_crossAbandonsTheChange() {
+        showScreen()
+        composeRule.onNodeWithContentDescription("Rename Ottoline").performClick()
+        composeRule.onNode(hasSetTextAction() and androidx.compose.ui.test.hasText("Ottoline")).performTextReplacement("Ottolina")
+        composeRule.onNodeWithContentDescription("Cancel renaming Ottoline").performClick()
+        composeRule.onNodeWithText("Ottoline").assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodes(hasSetTextAction() and androidx.compose.ui.test.hasText("Ottolina")).fetchSemanticsNodes().size)
+        assertEquals(true, "Ottoline" in storedNames())
+        assertEquals(false, "Ottolina" in storedNames())
+    }
+
+    @Test
+    fun rename_backAbandonsTheChange() {
+        showScreen()
+        composeRule.onNodeWithContentDescription("Rename Ottoline").performClick()
+        composeRule.onNode(hasSetTextAction() and androidx.compose.ui.test.hasText("Ottoline")).performTextReplacement("Ottolina")
+        // Once to close the keyboard, if it's up; then the back that closes the field.
+        Espresso.closeSoftKeyboard()
+        Espresso.pressBack()
+        composeRule.waitUntil(5_000) { !exists("Cancel renaming Ottoline") }
+        assertEquals(true, "Ottoline" in storedNames())
+        assertEquals(false, "Ottolina" in storedNames())
+    }
+
+    @Test
+    fun deactivate_movesThePlayerOffTheDefaultListAndUndoBringsThemBack() {
         showScreen()
         composeRule.onNodeWithContentDescription("Deactivate Ottoline").performClick()
         composeRule.waitUntil(5_000) { composeRule.onAllNodesWithText("Ottoline").fetchSemanticsNodes().isEmpty() }
+        waitForText("Ottoline deactivated")
+        composeRule.onNodeWithText("Undo").performClick()
+        waitForText("Ottoline")
     }
 
     @Test

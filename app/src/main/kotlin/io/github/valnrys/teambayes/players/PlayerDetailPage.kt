@@ -48,20 +48,24 @@ import java.time.ZoneId
 internal const val PLAYER_DETAIL_TAG = "player-detail"
 
 /**
- * One player's page: "← Players", their name, record, and rating history.
+ * One player's page: a back button ("← Players", or the tab it came from), their name,
+ * record, and rating history.
  *
  * Copied from the web version except that there's no Elo box (this app has one rating
  * model). A player with no games gets the web's "Not enough games yet for a full rating
  * record." in place of the stats. A player who has played gets a short note that they
  * can be deactivated but not deleted, since the list hides the bin for them.
  *
- * @param onBack "← Players" (and the system back gesture, handled by the Route).
+ * @param backLabel the back button's words: "← Players", or "← Rankings" / "← History"
+ *   when the page was opened from that tab and back returns there.
+ * @param onBack the back button (and the system back gesture, handled by the Route).
  * @param zone the time zone to read game days in.
  */
 @Composable
 internal fun PlayerDetailPage(
     state: PlayersUiState,
     contentPadding: PaddingValues,
+    backLabel: String,
     onBack: () -> Unit,
     zone: ZoneId = ZoneId.systemDefault(),
 ) {
@@ -70,13 +74,14 @@ internal fun PlayerDetailPage(
         modifier = Modifier
             .fillMaxSize()
             .testTag(PLAYER_DETAIL_TAG)
-            .verticalScroll(rememberScrollState())
+            // Insets outside the scroll, so the page never scrolls behind the status bar.
             .padding(contentPadding)
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         TextButton(onClick = onBack, modifier = Modifier.heightIn(min = MinTouchTarget)) {
-            Text(stringResource(R.string.players_back_to_list), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(backLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (detail == null) {
             // Loading; the player is known to exist (otherwise the ViewModel would have left).
@@ -120,7 +125,7 @@ private fun StatGrid(standing: PlayerStanding) {
             StatBox(stringResource(R.string.players_stat_skill), standing.skill.toString(), Modifier.weight(1f))
             StatBox(
                 stringResource(R.string.players_stat_record),
-                "${standing.wins}-${standing.draws}-${standing.losses}",
+                stringResource(R.string.players_stat_record_value, standing.wins, standing.draws, standing.losses),
                 Modifier.weight(1f),
             )
         }

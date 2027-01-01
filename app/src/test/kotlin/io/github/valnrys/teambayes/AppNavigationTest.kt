@@ -59,6 +59,33 @@ class AppNavigationTest {
     }
 
     @Test
+    fun openingAPlayer_remembersWhereTheBackButtonLeads() {
+        val nav = AppNavigation(tab = Tab.RANKINGS)
+        nav.openPlayer("p1")
+        assertEquals(Tab.RANKINGS, nav.returnTab)
+    }
+
+    @Test
+    fun tappingPlayersWhileOnPlayers_asksForTheListAndForgetsTheWayBack() {
+        val nav = AppNavigation(tab = Tab.RANKINGS)
+        nav.openPlayer("p1")
+        nav.openPlayerRequestHandled()
+        nav.selectTab(Tab.PLAYERS)
+        assertTrue(nav.showPlayerListRequest)
+        assertNull(nav.returnTab)
+        nav.showPlayerListHandled()
+        assertFalse(nav.showPlayerListRequest)
+        assertEquals(Tab.PLAYERS, nav.tab)
+    }
+
+    @Test
+    fun tappingPlayersFromAnotherTab_isNotAReselect() {
+        val nav = AppNavigation(tab = Tab.RANKINGS)
+        nav.selectTab(Tab.PLAYERS)
+        assertFalse(nav.showPlayerListRequest)
+    }
+
+    @Test
     fun openingAPlayerFromThePlayersTab_hasNothingToReturnTo() {
         val nav = AppNavigation(tab = Tab.PLAYERS)
         nav.openPlayer("p1")

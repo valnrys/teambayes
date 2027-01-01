@@ -1,10 +1,14 @@
 package io.github.valnrys.teambayes.players
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -18,6 +22,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -25,22 +31,18 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -48,6 +50,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.valnrys.teambayes.R
 import io.github.valnrys.teambayes.data.StoredPlayer
@@ -73,13 +76,16 @@ internal const val PLAYERS_LIST_TAG = "players-list"
 internal fun PlayerList(state: PlayersUiState, actions: PlayersActions, contentPadding: PaddingValues) {
     val visible = state.visiblePlayers
     LazyColumn(
+        // The status bar's inset is padding outside the list, not inside it, so rows
+        // scroll out of sight below the clock rather than behind it.
         modifier = Modifier
             .fillMaxSize()
+            .padding(top = contentPadding.calculateTopPadding())
             .testTag(PLAYERS_LIST_TAG),
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
-            top = contentPadding.calculateTopPadding() + 8.dp,
+            top = 8.dp,
             bottom = contentPadding.calculateBottomPadding() + 16.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -132,6 +138,9 @@ private fun ShowInactiveToggle(checked: Boolean, onChange: (Boolean) -> Unit) {
  *
  * While their name is being edited the row swaps to a text field with a save and a
  * cancel button.
+ *
+ * With large text on a narrow phone, the buttons move to a line of their own under the
+ * name rather than squeezing it to a letter or two (see [BesideOrBelow]).
  */
 @Composable
 private fun PlayerRow(player: StoredPlayer, state: PlayersUiState, actions: PlayersActions) {
@@ -141,114 +150,153 @@ private fun PlayerRow(player: StoredPlayer, state: PlayersUiState, actions: Play
             RenameRow(player, renaming, actions)
             return@Surface
         }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, end = 4.dp)) {
-            val openLabel = stringResource(R.string.players_open_record, player.name)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 56.dp)
-                    .clickable(onClickLabel = openLabel, role = Role.Button) { actions.openDetail(player.id) }
-                    .padding(horizontal = 12.dp),
-            ) {
-                Text(
-                    text = player.name,
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (!player.active) Badge(stringResource(R.string.players_inactive), MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            GlyphButton("✎", stringResource(R.string.players_rename_action, player.name)) { actions.startRename(player.id) }
-            if (player.active) {
-                GlyphButton("⏸", stringResource(R.string.players_deactivate_action, player.name)) { actions.toggleActive(player.id) }
-            } else {
-                GlyphButton("↺", stringResource(R.string.players_reactivate_action, player.name)) { actions.toggleActive(player.id) }
-            }
-            if (state.canDelete(player.id)) {
-                GlyphButton("🗑", stringResource(R.string.players_delete_action, player.name), MaterialTheme.teamBayesColors.red) {
-                    actions.requestDelete(player.id)
+        val canDelete = state.canDelete(player.id)
+        BesideOrBelow(
+            actionsWidth = MinTouchTarget * (if (canDelete) 3 else 2),
+            modifier = Modifier.padding(horizontal = 4.dp),
+            main = { mainModifier ->
+                val openLabel = stringResource(R.string.players_open_record, player.name)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = mainModifier
+                        .heightIn(min = 56.dp)
+                        .clickable(onClickLabel = openLabel, role = Role.Button) { actions.openDetail(player.id) }
+                        .padding(horizontal = 12.dp),
+                ) {
+                    Text(
+                        text = player.name,
+                        style = MaterialTheme.typography.bodyLarge,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (!player.active) Badge(stringResource(R.string.players_inactive), MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-            }
-        }
+            },
+            actions = {
+                RowIconButton(R.drawable.ic_players_rename, stringResource(R.string.players_rename_action, player.name)) {
+                    actions.startRename(player.id)
+                }
+                if (player.active) {
+                    RowIconButton(R.drawable.ic_players_deactivate, stringResource(R.string.players_deactivate_action, player.name)) {
+                        actions.toggleActive(player.id)
+                    }
+                } else {
+                    RowIconButton(R.drawable.ic_players_reactivate, stringResource(R.string.players_reactivate_action, player.name)) {
+                        actions.toggleActive(player.id)
+                    }
+                }
+                if (canDelete) {
+                    RowIconButton(
+                        R.drawable.ic_players_delete,
+                        stringResource(R.string.players_delete_action, player.name),
+                        MaterialTheme.teamBayesColors.red,
+                    ) { actions.requestDelete(player.id) }
+                }
+            },
+        )
     }
 }
 
 /**
- * The name field of a row being renamed. It saves on the keyboard's Done, on the tick,
- * and when the field loses focus (as the web version saves on blur); the cross abandons.
- * A name that's blank or unchanged just closes. A taken name stays open with a message.
+ * The name field of a row being renamed. Only the keyboard's Done and the tick save; the
+ * cross, and the system back gesture (handled by the Route), abandon the change. A name
+ * that's blank or unchanged just closes. A taken name stays open with a message.
+ *
+ * The web version also saves when the field loses focus. This deliberately doesn't: on a
+ * phone, focus moves for reasons that aren't "I'm done" (TalkBack stepping to the cross,
+ * rotating, switching tab), and a half-typed name would be saved.
  */
 @Composable
 private fun RenameRow(player: StoredPlayer, renaming: Renaming, actions: PlayersActions) {
     val focus = remember { FocusRequester() }
-    var hadFocus by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { focus.requestFocus() }
-    Row(
-        verticalAlignment = Alignment.Top,
+    BesideOrBelow(
+        actionsWidth = MinTouchTarget * 2,
+        minMainWidth = 160.dp,
+        alignment = Alignment.Top,
         modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-    ) {
-        OutlinedTextField(
-            value = renaming.text,
-            onValueChange = actions::setRenameText,
-            label = { Text(stringResource(R.string.players_rename_label)) },
-            singleLine = true,
-            isError = renaming.duplicate != null,
-            supportingText = renaming.duplicate?.let { { Text(stringResource(R.string.player_already_exists, it)) } },
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { actions.commitRename(player.id) }),
-            modifier = Modifier
-                .weight(1f)
-                .focusRequester(focus)
-                .onFocusChanged {
-                    if (it.isFocused) {
-                        hadFocus = true
-                    } else if (hadFocus) {
-                        hadFocus = false
-                        actions.commitRename(player.id)
-                    }
-                },
-        )
-        GlyphButton("✓", stringResource(R.string.players_rename_save, player.name), modifier = Modifier.padding(top = 4.dp)) {
-            actions.commitRename(player.id)
-        }
-        GlyphButton("✕", stringResource(R.string.players_rename_cancel, player.name), modifier = Modifier.padding(top = 4.dp)) {
-            actions.cancelRename()
+        main = { mainModifier ->
+            OutlinedTextField(
+                value = renaming.text,
+                onValueChange = actions::setRenameText,
+                label = { Text(stringResource(R.string.players_rename_label)) },
+                singleLine = true,
+                isError = renaming.duplicate != null,
+                supportingText = renaming.duplicate?.let { { Text(stringResource(R.string.player_already_exists, it)) } },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { actions.commitRename(player.id) }),
+                modifier = mainModifier.focusRequester(focus),
+            )
+        },
+        actions = {
+            RowIconButton(R.drawable.ic_players_save, stringResource(R.string.players_rename_save, player.name), modifier = Modifier.padding(top = 4.dp)) {
+                actions.commitRename(player.id)
+            }
+            RowIconButton(R.drawable.ic_players_cancel, stringResource(R.string.players_rename_cancel, player.name), modifier = Modifier.padding(top = 4.dp)) {
+                actions.cancelRename()
+            }
+        },
+    )
+}
+
+/**
+ * [main] with a row of [actions] beside it at its end, or, when that would leave [main]
+ * narrower than [minMainWidth] (large text on a narrow phone), with the actions on a line
+ * of their own below, at the end. [minMainWidth] grows with the font size, so the switch
+ * happens when the text would otherwise be squeezed, whatever the screen.
+ *
+ * @param actionsWidth how wide the actions are together.
+ * @param main draws the main part; apply the modifier it's given, which sizes it.
+ */
+@Composable
+private fun BesideOrBelow(
+    actionsWidth: Dp,
+    modifier: Modifier = Modifier,
+    minMainWidth: Dp = 120.dp,
+    alignment: Alignment.Vertical = Alignment.CenterVertically,
+    main: @Composable (Modifier) -> Unit,
+    actions: @Composable RowScope.() -> Unit,
+) {
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        if (maxWidth - actionsWidth >= minMainWidth * fontScale) {
+            Row(verticalAlignment = alignment) {
+                main(Modifier.weight(1f))
+                actions()
+            }
+        } else {
+            Column {
+                main(Modifier.fillMaxWidth())
+                Row(modifier = Modifier.align(Alignment.End), content = actions)
+            }
         }
     }
 }
 
 /**
- * A text glyph as a 48dp button (the web version's ✎ ⏸ ↺), with a spoken name for
- * TalkBack, which couldn't say anything useful about the glyph itself.
+ * One of the row's icon buttons: a 48dp target, a one-colour icon tinted like the tab
+ * icons (so it follows light and dark themes), and a spoken name for TalkBack.
  */
 @Composable
-private fun GlyphButton(
-    glyph: String,
+private fun RowIconButton(
+    @DrawableRes icon: Int,
     description: String,
-    color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .size(MinTouchTarget)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = description },
-    ) {
-        Text(
-            text = glyph,
-            style = MaterialTheme.typography.titleMedium,
-            color = color,
-            modifier = Modifier.clearAndSetSemantics { },
-        )
+    IconButton(onClick = onClick, modifier = modifier.size(MinTouchTarget)) {
+        Icon(painterResource(icon), contentDescription = description, tint = tint)
     }
 }
 
-/** "+ New player", which turns into a name field with Add and Cancel. Add opens "Where do they fit?". */
+/**
+ * "+ New player", which turns into a name field with Add and Cancel. Add opens "Where do
+ * they fit?". The buttons sit under the field, so the field keeps the full width for a
+ * long name at any text size.
+ */
 @Composable
 private fun NewPlayerSection(state: PlayersUiState, actions: PlayersActions) {
     if (!state.adding) {
@@ -263,7 +311,7 @@ private fun NewPlayerSection(state: PlayersUiState, actions: PlayersActions) {
     val duplicate = state.duplicateName
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         OutlinedTextField(
             value = state.newPlayerName,
             onValueChange = actions::setNewPlayerName,
@@ -276,19 +324,23 @@ private fun NewPlayerSection(state: PlayersUiState, actions: PlayersActions) {
                 onDone = { if (state.newPlayerName.isBlank()) keyboard?.hide() else actions.addPlayer() },
             ),
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .focusRequester(focus),
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            TextButton(onClick = actions::cancelAdding, modifier = Modifier.heightIn(min = MinTouchTarget)) {
+                Text(stringResource(R.string.cancel))
+            }
             GhostButton(
                 text = stringResource(R.string.add),
                 onClick = actions::addPlayer,
                 enabled = state.newPlayerName.isNotBlank(),
-                modifier = Modifier.widthIn(min = 72.dp),
+                modifier = Modifier.widthIn(min = 96.dp),
             )
-            TextButton(onClick = actions::cancelAdding, modifier = Modifier.heightIn(min = MinTouchTarget).padding(top = 2.dp)) {
-                Text(stringResource(R.string.cancel))
-            }
         }
     }
 }

@@ -23,6 +23,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -195,6 +196,21 @@ class PlayersViewModelTest {
     }
 
     @Test
+    fun rename_anotherPencilWhileSavingWaitsItsTurn() {
+        val vm = newViewModel()
+        players.writeGate = CompletableDeferred()
+        vm.startRename("o")
+        vm.setRenameText("Ottolina")
+        vm.commitRename("o")
+        assertTrue(vm.now.renaming!!.saving)
+        vm.startRename("b") // ignored: the save in flight would otherwise close Bramwell's field
+        assertEquals("o", vm.now.renaming!!.id)
+        players.writeGate!!.complete(Unit)
+        assertNull(vm.now.renaming)
+        assertTrue("Ottolina" in vm.names)
+    }
+
+    @Test
     fun rename_failedWriteShowsANoticeAndKeepsWhatWasTyped() {
         val vm = newViewModel()
         players.failWrites = true
@@ -238,7 +254,57 @@ class PlayersViewModelTest {
         vm.toggleActive("o")
         assertEquals(R.string.players_notice_active_failed, vm.now.notice?.message)
         assertTrue(vm.now.players.first { it.id == "o" }.active)
-        vm.noticeShown()
+        vm.noticeShown(vm.now.notice!!.id)
+        assertNull(vm.now.notice)
+    }
+
+    @Test
+    fun deactivate_saysSoWithAnUndoThatReactivates() {
+        val vm = newViewModel()
+        vm.toggleActive("o")
+        val notice = vm.now.notice!!
+        assertEquals(R.string.players_notice_deactivated, notice.message)
+        assertEquals("Ottoline", notice.argument)
+        assertEquals(R.string.players_undo, notice.action)
+        assertFalse("Ottoline" in vm.names)
+
+        vm.noticeAction(notice)
+        assertTrue("Ottoline" in vm.names)
+        assertTrue(players.players.value.first { it.id == "o" }.active)
+    }
+
+    @Test
+    fun reactivate_needsNoNotice() {
+        val vm = newViewModel()
+        vm.toggleActive("k")
+        assertNull(vm.now.notice)
+    }
+
+    // ---- Notices --------------------------------------------------------------------------
+
+    @Test
+    fun notice_theSameMessageTwiceIsTwoNotices() {
+        val vm = newViewModel()
+        players.failWrites = true
+        vm.toggleActive("o")
+        val first = vm.now.notice!!
+        vm.toggleActive("o")
+        val second = vm.now.notice!!
+        assertEquals(first.message, second.message)
+        assertNotEquals("A repeat must look new, or the snackbar won't show it", first, second)
+    }
+
+    @Test
+    fun notice_anOldNoticeFinishingDoesNotClearANewerOne() {
+        val vm = newViewModel()
+        players.failWrites = true
+        vm.toggleActive("o")
+        val first = vm.now.notice!!
+        vm.toggleActive("o")
+        val second = vm.now.notice!!
+        vm.noticeShown(first.id) // the first snackbar's effect is cancelled by the second
+        assertEquals(second, vm.now.notice)
+        vm.noticeShown(second.id)
         assertNull(vm.now.notice)
     }
 
@@ -262,7 +328,8 @@ class PlayersViewModelTest {
         vm.confirmDelete()
         assertNull(vm.now.deletePrompt)
         assertFalse("Ottoline" in vm.names)
-        assertEquals(PlayersNotice(R.string.players_notice_deleted, "Ottoline"), vm.now.notice)
+        assertEquals(R.string.players_notice_deleted, vm.now.notice?.message)
+        assertEquals("Ottoline", vm.now.notice?.argument)
     }
 
     @Test
@@ -325,7 +392,7 @@ class PlayersViewModelTest {
     }
 
     @Test
-    fun delete_aSecondConfirmWhileWorkingDoesNothing() {
+    fun delete_cannotBeDismissedWhileWorking() {
         val vm = newViewModel()
         players.writeGate = CompletableDeferred()
         vm.requestDelete("o")
@@ -335,6 +402,20 @@ class PlayersViewModelTest {
         assertNotNull(vm.now.deletePrompt)
         players.writeGate!!.complete(Unit)
         assertNull(vm.now.deletePrompt)
+    }
+
+    @Test
+    fun delete_aSecondConfirmWhileWorkingDoesNothing() {
+        val vm = newViewModel()
+        players.writeGate = CompletableDeferred()
+        vm.requestDelete("o")
+        vm.confirmDelete()
+        vm.confirmDelete() // a double tap: must not try to delete her twice
+        players.writeGate!!.complete(Unit)
+        assertNull(vm.now.deletePrompt)
+        // One delete, one "deleted": a second try would have found her gone and said so.
+        assertEquals(R.string.players_notice_deleted, vm.now.notice?.message)
+        assertFalse("Ottoline" in vm.names)
     }
 
     // ---- Add with placement ------------------------------------------------------------------
@@ -367,7 +448,8 @@ class PlayersViewModelTest {
         assertFalse(vm.now.adding)
         assertEquals("", vm.now.newPlayerName)
         assertTrue("Zephyra" in vm.names)
-        assertEquals(PlayersNotice(R.string.players_notice_added, "Zephyra"), vm.now.notice)
+        assertEquals(R.string.players_notice_added, vm.now.notice?.message)
+        assertEquals("Zephyra", vm.now.notice?.argument)
     }
 
     @Test
