@@ -54,8 +54,14 @@ data class HistoryGame(
  * @property addingTo the side a player is being added to (the "Add a player" list is open), or `null`.
  */
 data class EditSession(val draft: GameDraft, val original: GameDraft?, val addingTo: Team? = null) {
-    val changed: Boolean get() = original == null || draft != original
+    val changed: Boolean get() = original == null || !draft.sameAs(original)
 }
+
+/**
+ * A one-off snackbar message. The [id] is new every time, so the same words twice in a row
+ * still show twice, and the screen can clear exactly the one it showed.
+ */
+data class HistoryNotice(val id: Long, @param:StringRes val message: Int)
 
 /**
  * Everything the History screen draws.
@@ -76,7 +82,7 @@ data class HistoryUiState(
     val discardPrompt: Boolean = false,
     val deletePrompt: Boolean = false,
     val busy: Boolean = false,
-    @param:StringRes val notice: Int? = null,
+    val notice: HistoryNotice? = null,
 ) {
     /** Names by player id. */
     val names: Map<String, String> get() = players.associate { it.id to it.name }
@@ -109,7 +115,12 @@ class HistoryViewModel(
     private val clock: Clock = Clock.systemDefaultZone(),
 ) : ViewModel(), HistoryActions {
 
-    private val zone = clock.zone
+    /** The phone's time zone now: it can change while the app is open. */
+    private val zone: java.time.ZoneId get() = clock.zone
+
+    private var lastNoticeId = 0L
+
+    private fun notice(@StringRes message: Int) = HistoryNotice(++lastNoticeId, message)
 
     /** Today's date, asked for afresh each time: the app can stay open past midnight. */
     private fun today(): LocalDate = LocalDate.now(clock)
@@ -122,16 +133,13 @@ class HistoryViewModel(
     )
     val state: StateFlow<HistoryUiState> = _state.asStateFlow()
 
-    /** The latest games from storage, oldest first, kept to start edits from. */
-    private var stored: List<FinalGame> = emptyList()
-
     /** The game a delete is removing now, so its disappearance isn't reported as a surprise. */
     private var deletingId: String? = null
 
     init {
         viewModelScope.launch {
             combine(gameRepository.finalGames, playerRepository.players) { games, players -> games to players }
-                .catch { _state.update { it.copy(loading = false, notice = R.string.history_notice_load_failed) } }
+                .catch { _state.update { it.copy(loading = false, notice = notice(R.string.history_notice_load_failed)) } }
                 .collect { (games, players) -> onStorageChanged(games, players) }
         }
     }
@@ -139,7 +147,6 @@ class HistoryViewModel(
     // ---- reading ---------------------------------------------------------------------
 
     private fun onStorageChanged(games: List<FinalGame>, players: List<StoredPlayer>) {
-        stored = games
         val names = players.associate { it.id to it.name }
         val cards = games.asReversed().map { game -> game.toCard(names) }
         _state.update { current ->
@@ -170,8 +177,8 @@ class HistoryViewModel(
                 discardPrompt = current.discardPrompt && editing != null,
                 deletePrompt = current.deletePrompt && editing != null,
                 notice = when {
-                    announce -> R.string.history_notice_game_gone
-                    missing.isNotEmpty() -> R.string.history_notice_player_gone
+                    announce -> notice(R.string.history_notice_game_gone)
+                    missing.isNotEmpty() -> notice(R.string.history_notice_player_gone)
                     else -> current.notice
                 },
             )
@@ -209,11 +216,11 @@ class HistoryViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(notice = R.string.history_notice_load_failed) }
+                _state.update { it.copy(notice = notice(R.string.history_notice_load_failed)) }
                 return@launch
             }
             if (game == null) {
-                _state.update { it.copy(notice = R.string.history_notice_game_gone) }
+                _state.update { it.copy(notice = notice(R.string.history_notice_game_gone)) }
                 return@launch
             }
             val draft = game.toDraft(zone)
@@ -341,13 +348,13 @@ class HistoryViewModel(
             when (failure) {
                 null -> {
                     closeEdit()
-                    _state.update { it.copy(busy = false, notice = R.string.history_notice_saved) }
+                    _state.update { it.copy(busy = false, notice = notice(R.string.history_notice_saved)) }
                 }
                 R.string.history_notice_game_gone -> {
                     closeEdit()
-                    _state.update { it.copy(busy = false, notice = failure) }
+                    _state.update { it.copy(busy = false, notice = notice(failure)) }
                 }
-                else -> _state.update { it.copy(busy = false, notice = failure) }
+                else -> _state.update { it.copy(busy = false, notice = notice(failure)) }
             }
         }
     }
@@ -385,15 +392,18 @@ class HistoryViewModel(
             deletingId = null
             if (failure == null || failure == R.string.history_notice_game_gone) {
                 closeEdit()
-                _state.update { it.copy(busy = false, notice = failure ?: R.string.history_notice_deleted) }
+                _state.update { it.copy(busy = false, notice = notice(failure ?: R.string.history_notice_deleted)) }
             } else {
-                _state.update { it.copy(busy = false, notice = failure) }
+                _state.update { it.copy(busy = false, notice = notice(failure)) }
             }
         }
     }
 
-    /** The snackbar has shown [HistoryUiState.notice], so it can be cleared. */
-    override fun noticeShown() = _state.update { it.copy(notice = null) }
+    /**
+     * The snackbar showed, or was cut short by leaving the tab, the notice with [id]. Only
+     * that one is cleared, so a newer notice that arrived meanwhile isn't lost.
+     */
+    override fun noticeShown(id: Long) = _state.update { if (it.notice?.id == id) it.copy(notice = null) else it }
 
     companion object {
         /** Builds the ViewModel from the app's [AppContainer], with Android's saved-state bundle. */

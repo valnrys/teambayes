@@ -12,10 +12,6 @@
     <string name="history_open_player">Open %1$s</string>
     <string name="history_unknown_player">Unknown player</string>
     <string name="history_goals_badge">⚽ %1$d</string>
-    <plurals name="history_goals_spoken">
-        <item quantity="one">%1$d goal</item>
-        <item quantity="other">%1$d goals</item>
-    </plurals>
 
     <!-- Editing a game -->
     <string name="history_edit_heading">Edit game</string>

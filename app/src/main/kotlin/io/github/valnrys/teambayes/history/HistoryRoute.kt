@@ -1,9 +1,11 @@
 package io.github.valnrys.teambayes.history
 
-import android.text.format.DateFormat
+import android.icu.text.DateFormat
+import android.icu.util.TimeZone
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -30,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -55,8 +58,12 @@ import io.github.valnrys.teambayes.ui.theme.TeamBayesTheme
 import io.github.valnrys.teambayes.ui.theme.TeamBayesTypography
 import io.github.valnrys.teambayes.ui.theme.teamBayesColors
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
+import java.time.ZoneOffset
+import java.util.Date
 import java.util.Locale
+
+/** The card's width, divided by the font scale, below which the two line-ups stack. */
+private val SideBySideMinWidth = 260.dp
 
 /** Lets tests find the list of games. */
 internal const val HISTORY_LIST_TAG = "history-list"
@@ -110,7 +117,7 @@ interface HistoryActions {
     fun askDelete()
     fun dismissDelete()
     fun confirmDelete()
-    fun noticeShown()
+    fun noticeShown(id: Long)
 }
 
 /** Every action does nothing: for previews. */
@@ -133,7 +140,7 @@ internal object NoHistoryActions : HistoryActions {
     override fun askDelete() = Unit
     override fun dismissDelete() = Unit
     override fun confirmDelete() = Unit
-    override fun noticeShown() = Unit
+    override fun noticeShown(id: Long) = Unit
 }
 
 /**
@@ -152,11 +159,17 @@ fun HistoryScreen(
     BackHandler(enabled = state.editing != null, onBack = actions::back)
 
     val snackbarHostState = remember { SnackbarHostState() }
-    val notice = state.notice?.let { stringResource(it) }
-    LaunchedEffect(notice) {
-        if (notice != null) {
-            snackbarHostState.showSnackbar(notice)
-            actions.noticeShown()
+    val notice = state.notice
+    val noticeText = notice?.let { stringResource(it.message) }
+    // Keyed on the notice's id, so the same words twice in a row show twice. The finally
+    // also runs if leaving the tab cancels the snackbar, so the notice can't replay later.
+    LaunchedEffect(notice?.id) {
+        if (notice != null && noticeText != null) {
+            try {
+                snackbarHostState.showSnackbar(noticeText)
+            } finally {
+                actions.noticeShown(notice.id)
+            }
         }
     }
 
@@ -256,8 +269,15 @@ private fun GameList(
 
 /** A day such as "Sat 14 Nov 2026": weekday, day, short month, year, in the phone's language. */
 internal fun formatCardDate(date: LocalDate, locale: Locale): String {
-    val pattern = DateFormat.getBestDateTimePattern(locale, "EEEdMMMyyyy")
-    return date.format(DateTimeFormatter.ofPattern(pattern, locale))
+    // ICU formats for the locale's own calendar and can't be handed a pattern java.time
+    // rejects; the day goes in as midnight UTC and is read in UTC, so no zone shifts it.
+    return try {
+        val format = DateFormat.getInstanceForSkeleton("EEEdMMMyyyy", locale)
+        format.timeZone = TimeZone.getTimeZone("UTC")
+        format.format(Date(date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()))
+    } catch (e: RuntimeException) {
+        date.toString()
+    }
 }
 
 /** The result badge's wording and colour. */
@@ -298,9 +318,21 @@ private fun GameCard(game: HistoryGame, onOpenPlayer: (String) -> Unit, onEdit: 
                 stringResource(R.string.score_line, game.scoreA, game.scoreB),
                 style = TeamBayesTypography.numbersLarge,
             )
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                LineupColumn(R.string.bibs, game.teamA, onOpenPlayer, Modifier.weight(1f))
-                LineupColumn(R.string.non_bibs, game.teamB, onOpenPlayer, Modifier.weight(1f))
+            // Two columns need about 260 dp of card each at the default text size. Below that
+            // (a narrow phone, or big text) they stack, as the record step's goal lists do.
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val fontScale = LocalDensity.current.fontScale
+                if (maxWidth / fontScale >= SideBySideMinWidth) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        LineupColumn(R.string.bibs, game.teamA, onOpenPlayer, Modifier.weight(1f))
+                        LineupColumn(R.string.non_bibs, game.teamB, onOpenPlayer, Modifier.weight(1f))
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LineupColumn(R.string.bibs, game.teamA, onOpenPlayer, Modifier.fillMaxWidth())
+                        LineupColumn(R.string.non_bibs, game.teamB, onOpenPlayer, Modifier.fillMaxWidth())
+                    }
+                }
             }
             val editLabel = stringResource(R.string.history_edit_for, date)
             TextButton(
@@ -333,11 +365,7 @@ private fun LineupColumn(label: Int, players: List<HistoryPlayer>, onOpenPlayer:
 private fun LineupRow(player: HistoryPlayer, onOpenPlayer: (String) -> Unit) {
     val name = player.name.ifBlank { stringResource(R.string.history_unknown_player) }
     val openLabel = stringResource(R.string.history_open_player, name)
-    val spoken = if (player.goals > 0) {
-        "$name, " + pluralStringResource(R.plurals.history_goals_spoken, player.goals, player.goals)
-    } else {
-        name
-    }
+    val spoken = if (player.goals > 0) pluralStringResource(R.plurals.goal_count, player.goals, name, player.goals) else name
     Row(
         modifier = Modifier
             .fillMaxWidth()

@@ -206,3 +206,16 @@ internal fun GameDraft.scoreChecked(before: GameDraft): GameDraft {
     val b = result
     return if (a.scoreA == b.scoreA && a.scoreB == b.scoreB) this else copy(keptWinner = null)
 }
+
+/**
+ * Would saving [this] leave the game exactly as [other] has it? Plain `==` would say no
+ * after moving a player across and back (the list order differs) or removing and re-adding
+ * a player with no goals (a zero entry comes and goes), so this compares what gets saved:
+ * the day, who is on each side, each player's goals, and the result (score and winner).
+ */
+fun GameDraft.sameAs(other: GameDraft): Boolean =
+    date == other.date &&
+        teamA.toSet() == other.teamA.toSet() &&
+        teamB.toSet() == other.teamB.toSet() &&
+        everyone.all { goalsOf(it) == other.goalsOf(it) } &&
+        result == other.result

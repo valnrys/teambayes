@@ -109,7 +109,7 @@ class HistoryViewModelTest {
         val vm = viewModel()
         vm.openEdit("nope")
         assertNull(vm.ui.editing)
-        assertEquals(R.string.history_notice_game_gone, vm.ui.notice)
+        assertEquals(R.string.history_notice_game_gone, vm.ui.notice?.message)
     }
 
     @Test
@@ -133,7 +133,7 @@ class HistoryViewModelTest {
         assertEquals(Outcome.B_WINS, edit.outcome)
         assertEquals(day(14), edit.playedAt)
         assertNull(vm.ui.editing)
-        assertEquals(R.string.history_notice_saved, vm.ui.notice)
+        assertEquals(R.string.history_notice_saved, vm.ui.notice?.message)
         assertEquals(Outcome.B_WINS, vm.ui.games.first { it.id == "new" }.outcome)
     }
 
@@ -237,7 +237,7 @@ class HistoryViewModelTest {
         vm.changeGoals("o", +1)
         games.failFinalWrites = true
         vm.save()
-        assertEquals(R.string.history_notice_save_failed, vm.ui.notice)
+        assertEquals(R.string.history_notice_save_failed, vm.ui.notice?.message)
         assertFalse(vm.ui.busy)
         assertTrue(vm.ui.editing!!.changed)
         games.failFinalWrites = false
@@ -276,7 +276,7 @@ class HistoryViewModelTest {
         assertEquals(listOf("new"), games.deletedFinals)
         assertNull(vm.ui.editing)
         assertEquals(listOf("old"), vm.ui.games.map { it.id })
-        assertEquals(R.string.history_notice_deleted, vm.ui.notice)
+        assertEquals(R.string.history_notice_deleted, vm.ui.notice?.message)
     }
 
     @Test
@@ -294,7 +294,7 @@ class HistoryViewModelTest {
         vm.askDelete()
         games.failFinalWrites = true
         vm.confirmDelete()
-        assertEquals(R.string.history_notice_delete_failed, vm.ui.notice)
+        assertEquals(R.string.history_notice_delete_failed, vm.ui.notice?.message)
         assertNotNull(vm.ui.editing)
         assertFalse(vm.ui.busy)
         assertEquals(2, vm.ui.games.size)
@@ -307,7 +307,7 @@ class HistoryViewModelTest {
         vm.changeGoals("o", +1)
         games.deleteFinalGame("new")
         assertNull(vm.ui.editing)
-        assertEquals(R.string.history_notice_game_gone, vm.ui.notice)
+        assertEquals(R.string.history_notice_game_gone, vm.ui.notice?.message)
         assertNull(handle.get<String>(SavedEdit.KEY_GAME_ID))
     }
 
@@ -337,7 +337,7 @@ class HistoryViewModelTest {
         SavedEdit.writeTo(handle, GameDraft("new", LocalDate.of(2026, 11, 14), listOf("o"), listOf("z")))
         val second = viewModel(handle)
         assertNull(second.ui.editing)
-        assertEquals(R.string.history_notice_game_gone, second.ui.notice)
+        assertEquals(R.string.history_notice_game_gone, second.ui.notice?.message)
     }
 
     @Test
@@ -353,8 +353,8 @@ class HistoryViewModelTest {
     fun `the notice clears once shown`() {
         val vm = viewModel()
         vm.openEdit("nope")
-        vm.noticeShown()
-        assertNull(vm.ui.notice)
+        vm.noticeShown(vm.ui.notice!!.id)
+        assertNull(vm.ui.notice?.message)
     }
 
     // ---- review fixes ----
@@ -448,9 +448,72 @@ class HistoryViewModelTest {
         assertTrue("k" in vm.ui.editing!!.draft.teamB)
         kotlinx.coroutines.runBlocking { playerFlow.deletePlayer("k") }
         assertFalse("k" in vm.ui.editing!!.draft.everyone)
-        assertEquals(R.string.history_notice_player_gone, vm.ui.notice)
+        assertEquals(R.string.history_notice_player_gone, vm.ui.notice?.message)
         assertFalse(vm.ui.editing!!.changed)
         vm.save()
         assertTrue(games.updatedFinals.isEmpty()) // nothing differs from the stored game now
+    }
+
+    @Test
+    fun `the same notice twice in a row is a new notice each time`() {
+        val vm = viewModel()
+        vm.openEdit("nope")
+        val first = vm.ui.notice!!
+        vm.noticeShown(first.id)
+        vm.openEdit("nope")
+        val second = vm.ui.notice!!
+        assertEquals(first.message, second.message)
+        assertTrue(second.id != first.id)
+    }
+
+    @Test
+    fun `clearing an old notice leaves a newer one alone`() {
+        val vm = viewModel()
+        vm.openEdit("nope")
+        val old = vm.ui.notice!!
+        vm.openEdit("nope")
+        vm.noticeShown(old.id)
+        assertNotNull(vm.ui.notice)
+    }
+
+    @Test
+    fun `moving a player across and back is not a change`() {
+        val vm = viewModel()
+        vm.openEdit("new")
+        vm.movePlayer("o")
+        assertTrue(vm.ui.editing!!.changed)
+        vm.movePlayer("o")
+        assertFalse(vm.ui.editing!!.changed)
+        vm.back()
+        assertNull(vm.ui.editing)
+        assertFalse(vm.ui.discardPrompt)
+    }
+
+    @Test
+    fun `removing a player with no goals and adding them back is not a change`() {
+        val vm = viewModel()
+        vm.openEdit("new")
+        vm.removePlayer("b")
+        assertTrue(vm.ui.editing!!.changed)
+        vm.startAdding(Team.A)
+        vm.addPlayer("b")
+        assertFalse(vm.ui.editing!!.changed)
+    }
+
+    @Test
+    fun `the time zone is read when needed, not captured at the start`() {
+        val tokyo = ZoneId.of("Asia/Tokyo")
+        val shifting = object : Clock() {
+            var z: ZoneId = ZoneId.of("Europe/London")
+            override fun getZone() = z
+            override fun withZone(zone: ZoneId): Clock = this
+            override fun instant(): Instant = Instant.parse("2026-11-17T09:00:00Z")
+        }
+        val vm = HistoryViewModel(playerRepo, games, SavedStateHandle(), shifting)
+        shifting.z = tokyo // the phone travelled while the app stayed open
+        vm.openEdit("new")
+        vm.setDate(LocalDate.of(2026, 11, 10))
+        vm.save()
+        assertEquals(LocalDate.of(2026, 11, 10).toPlayedAt(tokyo), games.updatedFinals.single().playedAt)
     }
 }

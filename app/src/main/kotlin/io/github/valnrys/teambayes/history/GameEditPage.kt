@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -141,10 +142,14 @@ internal fun EditPage(state: HistoryUiState, session: EditSession, actions: Hist
                     onClick = actions::askDelete,
                     enabled = !state.busy,
                     shape = TeamBayesShapes.button,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.teamBayesColors.red,
+                        disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                    ),
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = TeamBayesShapes.buttonMinHeight),
-                ) { Text(stringResource(R.string.history_delete), color = MaterialTheme.teamBayesColors.red) }
+                ) { Text(stringResource(R.string.history_delete)) }
             }
         },
     )
@@ -310,10 +315,14 @@ private fun PlayerEditRow(
             TextButton(
                 onClick = onRemove,
                 enabled = enabled,
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = MaterialTheme.teamBayesColors.red,
+                    disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                ),
                 modifier = Modifier
                     .heightIn(min = MinTouchTarget)
                     .semantics { contentDescription = removeLabel },
-            ) { Text(stringResource(R.string.history_remove), color = MaterialTheme.teamBayesColors.red) }
+            ) { Text(stringResource(R.string.history_remove)) }
         }
     }
 }
