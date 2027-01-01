@@ -213,7 +213,11 @@ private fun PageContent(
 
         // Shown on first run too, should a copy somehow be kept there: the organiser has to
         // be able to decide about it, since it blocks restoring.
-        if (state.copyKept) UndoOffer(state.undoSince, idle, actions, zone)
+        if (state.copyFromFailedRestore && state.copyKept) {
+            LeftCopyOffer(idle, actions)
+        } else if (state.copyKept) {
+            UndoOffer(state.undoSince, idle, actions, zone)
+        }
         if (!firstRun) {
             Body(stringResource(R.string.backup_explainer))
 
@@ -237,7 +241,7 @@ private fun PageContent(
         val undoOnOffer = state.copyKept
         if (undoOnOffer) {
             Text(
-                text = stringResource(R.string.backup_undo_first),
+                text = stringResource(if (state.copyFromFailedRestore) R.string.backup_remove_copy_first else R.string.backup_undo_first),
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -309,6 +313,22 @@ private fun UndoOffer(since: Instant?, enabled: Boolean, actions: BackupActions,
             ButtonRow {
                 GhostButton(stringResource(R.string.backup_keep_button), onClick = actions::keepRestored, enabled = enabled)
                 PrimaryButton(stringResource(R.string.backup_undo_button), onClick = actions::askUndo, enabled = enabled)
+            }
+        }
+    }
+}
+
+/**
+ * A restore failed and its safety copy couldn't be removed. Nothing was restored, so there's
+ * nothing to undo: offer only to remove the copy (which "Keep restored data" does).
+ */
+@Composable
+private fun LeftCopyOffer(enabled: Boolean, actions: BackupActions) {
+    Surface(shape = TeamBayesShapes.card, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(stringResource(R.string.backup_left_copy_offer), style = MaterialTheme.typography.bodyMedium)
+            ButtonRow {
+                PrimaryButton(stringResource(R.string.backup_remove_copy_button), onClick = actions::keepRestored, enabled = enabled)
             }
         }
     }

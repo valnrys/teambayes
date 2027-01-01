@@ -671,6 +671,48 @@ class BackupViewModelTest {
 
     private fun assertNotNullQuestion(q: RestoreQuestion?): RestoreQuestion { assertNotNull(q); return q!! }
 
+    // --- A failed restore whose copy can't be removed ---
+
+    /** A copy that can't be deleted while [stuck] is true, as on a disk that refuses. */
+    private inner class StuckCopy : SafetyCopy(safetyDir, dispatcher) {
+        var stuck = true
+        override suspend fun delete() {
+            if (stuck) throw IOException("can't remove") else super.delete()
+        }
+    }
+
+    @Test fun aFailedRestoreWhoseCopyCantBeRemoved_saysSo_andOffersOnlyToRemoveIt() {
+        val copy = StuckCopy()
+        val vm = BackupViewModel(backup, games, copy, documents, { NOW }, { LONDON }, "TeamBayes test", dispatcher)
+        backup.failReplace = true
+        vm.restore()
+        assertEquals(BackupOutcome.RestoreFailedCopyLeft, vm.state.value.outcome)
+        assertTrue(BackupOutcome.RestoreFailedCopyLeft.isProblem)
+        assertEquals(R.string.backup_restore_failed_copy_left, (BackupOutcome.RestoreFailedCopyLeft.sentence { "" } as Words.Text).id)
+        assertEquals(onPhone.players.toSet(), players.storedNow().toSet())
+        assertTrue(vm.state.value.copyKept)
+        assertTrue("Not offered as an undo: nothing was restored", vm.state.value.copyFromFailedRestore)
+
+        vm.keepRestored() // "Remove the copy": still stuck
+        assertTrue(vm.state.value.copyKept)
+        assertTrue(vm.state.value.copyFromFailedRestore)
+
+        copy.stuck = false
+        vm.keepRestored()
+        assertFalse(vm.state.value.copyKept)
+        assertFalse(vm.state.value.copyFromFailedRestore)
+        assertNull(safetyCopyText())
+    }
+
+    @Test fun aFailedRestoreWhoseCopyIsRemoved_saysOnlyThatItFailed() {
+        backup.failReplace = true
+        val vm = viewModel()
+        vm.restore()
+        assertEquals(BackupOutcome.RestoreFailed, vm.state.value.outcome)
+        assertFalse(vm.state.value.copyKept)
+        assertFalse(vm.state.value.copyFromFailedRestore)
+    }
+
     // --- One answer to "is a copy kept?" ---
 
     @Test fun aCopyWithNoReadableTime_stillShowsTheOffer_andCanBeKept() = kotlinx.coroutines.test.runTest(dispatcher) {

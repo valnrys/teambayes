@@ -23,6 +23,20 @@ class SafetyCopyTest {
     private val dir get() = File(temp.root, "backup")
     private fun copy() = SafetyCopy(dir, dispatcher)
 
+    @Test fun aDeleteThatLeavesTheCopy_throws() = runTest(dispatcher) {
+        copy().save("before")
+        dir.setWritable(false) // its folder can't be changed, so the file can't be removed
+        try {
+            copy().delete()
+            fail("A copy that's still there must not count as deleted")
+        } catch (_: IOException) {
+            // expected
+        } finally {
+            dir.setWritable(true)
+        }
+        assertTrue(copy().status().kept)
+    }
+
     @Test fun none_atFirst() = runTest(dispatcher) {
         assertNull(copy().read())
         assertNull(copy().status().savedAt)

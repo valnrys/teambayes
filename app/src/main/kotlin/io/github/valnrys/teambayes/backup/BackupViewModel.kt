@@ -95,6 +95,13 @@ sealed interface BackupOutcome {
     /** The phone's data couldn't be read or replaced; it is as it was. */
     data object RestoreFailed : BackupOutcome
 
+    /**
+     * As [RestoreFailed], but the safety copy this restore made couldn't be removed after.
+     * It holds what's on the phone, as the restore didn't happen; the page offers to remove
+     * it ([BackupUiState.copyFromFailedRestore]) rather than to "undo" a restore.
+     */
+    data object RestoreFailedCopyLeft : BackupOutcome
+
     /** The copy of the phone's data couldn't be written, so the restore didn't go ahead. */
     data object SafetyCopyFailed : BackupOutcome
 
@@ -156,6 +163,10 @@ data class UndoQuestion(val players: Int, val games: Int, val savedAt: Instant?)
  *   restore ([SafetyCopy.status]), made under the copy's lock, so the two always agree.
  * @property undoSince when that copy was written, if that can be told; `null` otherwise
  *   (and always `null` when no copy is kept). The offer is worded without a date then.
+ * @property copyFromFailedRestore true when the kept copy was made by a restore that then
+ *   failed, and couldn't be removed. Nothing was restored, so the page doesn't say a
+ *   backup was restored or offer Undo: it offers only to remove the copy. Known only to
+ *   this ViewModel; cleared once no copy is kept.
  * @property pendingGame true while a game is unfinished on Match day, which blocks restore.
  * @property savePickerName set when a checked backup is ready to save: the page opens the
  *   "save a file" picker with this suggested name, then calls
@@ -169,6 +180,7 @@ data class BackupUiState(
     val outcome: BackupOutcome? = null,
     val copyKept: Boolean = false,
     val undoSince: Instant? = null,
+    val copyFromFailedRestore: Boolean = false,
     val pendingGame: Boolean = false,
     val savePickerName: String? = null,
 ) {
@@ -513,15 +525,14 @@ class BackupViewModel(
                     }
                     try {
                         backup.replaceAll(snapshot)
+                        BackupOutcome.Restored(snapshot.players.size, snapshot.games.size)
                     } catch (e: CancellationException) {
-                        throw e // The app is closing; the transaction decides. Keep the copy either way.
-                    } catch (e: Exception) {
-                        // The phone still holds what this call's copy holds: nothing to undo.
-                        // Only a copy made just now is removed; an older one can't exist here.
-                        if (madeCopy) runCatching { safety.delete() }
                         throw e
+                    } catch (e: PendingGameBlocksRestoreException) {
+                        if (madeCopy && !removeFailedRestoresCopy()) BackupOutcome.RestoreFailedCopyLeft else throw e
+                    } catch (_: Exception) {
+                        if (madeCopy && !removeFailedRestoresCopy()) BackupOutcome.RestoreFailedCopyLeft else BackupOutcome.RestoreFailed
                     }
-                    BackupOutcome.Restored(snapshot.players.size, snapshot.games.size)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: PendingGameBlocksRestoreException) {
@@ -560,6 +571,27 @@ class BackupViewModel(
                 }
             }
         }
+    }
+
+    /**
+     * The restore that made the copy failed, so the phone still holds what the copy holds:
+     * nothing to undo. Removes it (only a copy made by this call; an older one can't exist
+     * here), trying once more through the "same as the phone" check. Returns true if it's
+     * gone; if not, the page offers to remove it, not to undo. Call holding the lock.
+     */
+    private suspend fun removeFailedRestoresCopy(): Boolean {
+        try {
+            safety.delete()
+            return true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Try once more.
+        }
+        withContext(io) { safety.forgetIfNothingToUndo(backup, clock()) }
+        val kept = withContext(io) { safety.status().kept }
+        if (kept) _state.update { it.copy(copyFromFailedRestore = true) }
+        return !kept
     }
 
     /** The copy, read and checked, or `null` if there's none or it can't be read. Call holding the lock. */
@@ -687,7 +719,13 @@ class BackupViewModel(
     private suspend fun <T> withCopy(block: suspend () -> T): T = safety.lock.withLock {
         val result = block()
         val status = withContext(io) { safety.status() }
-        _state.update { it.copy(copyKept = status.kept, undoSince = status.savedAt.takeIf { status.kept }) }
+        _state.update {
+            it.copy(
+                copyKept = status.kept,
+                undoSince = status.savedAt.takeIf { status.kept },
+                copyFromFailedRestore = it.copyFromFailedRestore && status.kept,
+            )
+        }
         result
     }
 

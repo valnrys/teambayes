@@ -116,6 +116,7 @@ fun BackupOutcome.sentence(day: (Instant) -> String): Words = when (this) {
     BackupOutcome.NoFilePicker -> Words.Text(R.string.backup_no_file_picker)
     is BackupOutcome.Restored -> Words.Text(R.string.backup_restored, listOf(players(players), games(games)))
     BackupOutcome.RestoreFailed -> Words.Text(R.string.backup_restore_failed)
+    BackupOutcome.RestoreFailedCopyLeft -> Words.Text(R.string.backup_restore_failed_copy_left)
     BackupOutcome.SafetyCopyFailed -> Words.Text(R.string.backup_safety_copy_failed)
     BackupOutcome.PendingGame -> Words.Text(R.string.backup_pending_game)
     is BackupOutcome.Undone -> Words.Text(R.string.backup_undone, listOf(players(players), games(games)))
@@ -128,7 +129,7 @@ fun BackupOutcome.sentence(day: (Instant) -> String): Words = when (this) {
 val BackupOutcome.isProblem: Boolean
     get() = when (this) {
         is BackupOutcome.Saved, is BackupOutcome.Restored, is BackupOutcome.Undone -> false
-        BackupOutcome.SaveFailed, BackupOutcome.SaveFailedFileLeft, BackupOutcome.SaveNotOpened, is BackupOutcome.CantBackUp, BackupOutcome.ReadFailed, BackupOutcome.NoFilePicker, BackupOutcome.RestoreFailed,
+        BackupOutcome.SaveFailed, BackupOutcome.SaveFailedFileLeft, BackupOutcome.SaveNotOpened, is BackupOutcome.CantBackUp, BackupOutcome.ReadFailed, BackupOutcome.NoFilePicker, BackupOutcome.RestoreFailed, BackupOutcome.RestoreFailedCopyLeft,
         BackupOutcome.SafetyCopyFailed, BackupOutcome.PendingGame, BackupOutcome.UndoFailed,
         BackupOutcome.UndoCopyUnreadable, BackupOutcome.UndoFirst,
         -> true

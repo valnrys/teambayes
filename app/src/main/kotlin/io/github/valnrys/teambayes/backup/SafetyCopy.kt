@@ -93,10 +93,14 @@ open class SafetyCopy(private val dir: File, private val io: CoroutineDispatcher
         Status(kept = true, savedAt = null)
     }
 
-    /** Removes the copy (and any leftover temporary file). Having none is fine. */
-    suspend fun delete(): Unit = withContext(io) {
+    /**
+     * Removes the copy (and any leftover temporary file). Having none is fine.
+     *
+     * @throws IOException if the copy is still there afterwards.
+     */
+    open suspend fun delete(): Unit = withContext(io) {
         temp.delete()
-        file.delete()
+        if (!file.delete() && file.exists()) throw IOException("Couldn't remove the safety copy")
     }
 
     companion object {
