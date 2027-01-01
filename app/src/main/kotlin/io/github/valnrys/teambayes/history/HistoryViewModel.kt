@@ -76,7 +76,8 @@ data class HistoryUiState(
     val failed: Boolean = false,
     val games: List<HistoryGame> = emptyList(),
     val players: List<StoredPlayer> = emptyList(),
-    val today: LocalDate = LocalDate.EPOCH,
+    // Not LocalDate.EPOCH: that needs API 34. The ViewModel always passes the real date.
+    val today: LocalDate = LocalDate.of(1970, 1, 1),
     val editing: EditSession? = null,
     val discardPrompt: Boolean = false,
     val deletePrompt: Boolean = false,
