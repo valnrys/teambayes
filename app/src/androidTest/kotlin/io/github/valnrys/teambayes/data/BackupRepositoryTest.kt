@@ -87,9 +87,9 @@ class BackupRepositoryTest : DatabaseTest() {
             FinalGame(
                 // Same day and entry time as g-0002: the id breaks the tie.
                 id = "g-0003", playedAt = 1_765_281_600_000, createdAt = 1_765_316_412_301,
-                selection = Selection.EDITED, source = GameSource.IMPORT, outcome = Outcome.B_WINS, score = Score(1, 0),
-                teamA = listOf(PlayerGoals("p-bramwell", 1)),
-                teamB = listOf(PlayerGoals("p-ottoline", 0), PlayerGoals("p-perpetua", 0)),
+                selection = Selection.EDITED, source = GameSource.IMPORT, outcome = Outcome.B_WINS, score = Score(0, 1),
+                teamA = listOf(PlayerGoals("p-bramwell", 0)),
+                teamB = listOf(PlayerGoals("p-ottoline", 1), PlayerGoals("p-perpetua", 0)),
             ),
         ),
     )

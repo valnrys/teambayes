@@ -84,6 +84,7 @@ class BackupWordsTest {
                 GameReason.TOO_MANY_PLAYERS -> Words.Text(R.string.backup_problem_game_too_many, listOf(game))
                 GameReason.BAD_GOALS -> Words.Text(R.string.backup_problem_game_goals, listOf(game, "Bramwell"))
                 GameReason.BAD_SCORE -> Words.Text(R.string.backup_problem_game_score, listOf(game))
+                GameReason.SCORE_NOT_WINNER -> Words.Text(R.string.backup_problem_game_score_not_winner, listOf(game))
                 GameReason.BAD_WINNER -> Words.Text(R.string.backup_problem_game_winner, listOf(game))
                 GameReason.BAD_SELECTION -> Words.Text(R.string.backup_problem_game_selection, listOf(game))
                 GameReason.FUTURE_DATE -> Words.Text(R.string.backup_problem_game_future, listOf(game))

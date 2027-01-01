@@ -48,10 +48,11 @@ import java.time.ZoneId
  * @property typedB the Non-bibs' score box as typed.
  * @property playedAt the game's stored moment, kept so that an edit which doesn't change the
  *   day doesn't move the game in replay order (see [toEdit]).
- * @property keptWinner a stored winner that disagrees with a stored score (a backup can hold
- *   one: the file format allows it). It's carried through unrelated edits so they can't
- *   quietly change who won; the first change to a goal or a score drops it and the winner
- *   follows the score as usual. Always `null` while [unrecordedWinner] is set.
+ * @property keptWinner a stored winner that disagrees with a stored score. Neither a screen
+ *   nor a backup file can store one (the reader refuses it), so this is only a guard for a
+ *   row stored some other way: unrelated edits can't quietly change who won, and the first
+ *   change to a goal or a score drops it and the winner follows the score as usual. Always
+ *   `null` while [unrecordedWinner] is set.
  * @property unrecordedWinner non-null means "the score was never recorded, and this is who
  *   won". The winner is then chosen, not worked out, goals count for scorers only, and
  *   saving stores no score. `null` for every game with a score.

@@ -481,11 +481,20 @@ class BackupValidationTest {
     }
 
     @Test
-    fun `the winner may disagree with the score`() {
-        val ok = assertOk(sampleWith { game(1)["winner"] = "bibs" })
-        val game = ok.snapshot.games.first { it.id == "g-0002" }
-        assertEquals(Outcome.A_WINS, game.outcome)
-        assertEquals(Score(3, 3), game.score)
+    fun `a score that says a different result from the winner is refused, naming the game`() {
+        // Game 2 is a 3-3 draw.
+        for (winner in listOf("bibs", "nonBibs")) {
+            assertProblem(BadGame(2, game2Date, GameReason.SCORE_NOT_WINNER), sampleWith { game(1)["winner"] = winner })
+        }
+        assertProblem(
+            BadGame(2, game2Date, GameReason.SCORE_NOT_WINNER),
+            sampleWith { game(1)["score"] = Raw("{\"bibs\": 4, \"nonBibs\": 3}") },
+        )
+        // With no score, any winner stands: it's the only result there is.
+        for (winner in listOf("bibs", "nonBibs", "draw")) {
+            val ok = assertOk(sampleWith { game(1)["score"] = null; game(1)["winner"] = winner })
+            assertNull(ok.snapshot.games.first { it.id == "g-0002" }.score)
+        }
     }
 
     @Test
@@ -496,7 +505,7 @@ class BackupValidationTest {
             "{\"bibs\": 3, \"nonBibs\": 3, \"extra\": 0}", "{\"a\": 3, \"b\": 3}", "[3, 3]", "\"3-3\"", "0", "{}",
         )
         for (text in bad) assertProblem(BadGame(2, game2Date, GameReason.BAD_SCORE), sampleWith { game(1)["score"] = Raw(text) })
-        val ok = assertOk(sampleWith { game(1)["score"] = Raw("{\"nonBibs\": 99, \"bibs\": 0}") })
+        val ok = assertOk(sampleWith { game(1)["score"] = Raw("{\"nonBibs\": 99, \"bibs\": 0}"); game(1)["winner"] = "nonBibs" })
         assertEquals(Score(0, 99), ok.snapshot.games.first { it.id == "g-0002" }.score)
     }
 

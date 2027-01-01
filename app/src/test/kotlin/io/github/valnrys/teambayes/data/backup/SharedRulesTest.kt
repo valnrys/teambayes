@@ -80,5 +80,19 @@ class SharedRulesTest {
         }
     }
 
+    @Test
+    fun `a score and winner that disagree are refused, and ones that agree read`() {
+        fun case(entry: kotlinx.serialization.json.JsonElement) = entry.jsonObject.let { o ->
+            Triple(o.getValue("winner").jsonPrimitive.content, o.getValue("bibs").jsonPrimitive.content, o.getValue("nonBibs").jsonPrimitive.content)
+        }
+        for ((winner, bibs, nonBibs) in rules.getValue("scoreContradictsWinner").jsonArray.map(::case)) {
+            val result = decode(sampleWith { game(1)["winner"] = winner; game(1)["score"] = Raw("{\"bibs\": $bibs, \"nonBibs\": $nonBibs}") })
+            assertEquals("$winner $bibs-$nonBibs", GameReason.SCORE_NOT_WINNER, ((result as DecodeResult.Invalid).problem as BackupProblem.BadGame).reason)
+        }
+        for ((winner, bibs, nonBibs) in rules.getValue("scoreMatchesWinner").jsonArray.map(::case)) {
+            assertOk(sampleWith { game(1)["winner"] = winner; game(1)["score"] = Raw("{\"bibs\": $bibs, \"nonBibs\": $nonBibs}") })
+        }
+    }
+
     private fun String.escaped() = map { if (it.code in 32..126) "$it" else "\\u%04x".format(it.code) }.joinToString("")
 }

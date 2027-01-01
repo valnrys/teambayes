@@ -161,6 +161,10 @@ private class BackupReader(private val now: Instant) {
         val winnerCode = stringOf(obj.getValue("winner"))
         val outcome = Outcome.entries.firstOrNull { it.toFileCode() == winnerCode } ?: bad(GameReason.BAD_WINNER)
         val score = score(obj.getValue("score")) { bad(GameReason.BAD_SCORE) }
+        // The app can't make one (with a score, the winner follows it), so a file that has one
+        // was changed by hand or written by a faulty tool: refused, so History never shows a
+        // result that contradicts itself.
+        if (score != null && outcome != scoreSays(score)) bad(GameReason.SCORE_NOT_WINNER)
 
         val seen = HashSet<String>()
         fun side(key: String): List<PlayerGoals> {
@@ -213,6 +217,12 @@ private class BackupReader(private val now: Instant) {
     }
 
     private fun inRange(ms: Long): Boolean = ms <= latestMs
+
+    private fun scoreSays(score: Score): Outcome = when {
+        score.a > score.b -> Outcome.A_WINS
+        score.b > score.a -> Outcome.B_WINS
+        else -> Outcome.DRAW
+    }
 }
 
 /** Refuses the first unknown key, then the first missing one, through [bad]. */

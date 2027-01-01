@@ -156,14 +156,18 @@ class BackupExportTest {
             val createdAt = if (chance(10)) clockMs + random.nextLong(2, 30) * 24 * 60 * 60 * 1000 else clockMs - random.nextLong(0, 5 * year)
             // A day picked in the date picker: up to today, as far back as 1900.
             val playedAt = if (random.nextInt(10) == 0) ms("1900-01-01T12:00:00Z") else createdAt - random.nextLong(0, year)
+            val score = if (random.nextInt(4) == 0) null else Score(random.nextInt(0, goalsCap + 1), random.nextInt(0, goalsCap + 1))
+            // The screens make the winner follow a score; only a game with none has a chosen one.
+            // Outside them, a stored row could say anything.
+            val outcome = if (score != null && !chance(5)) winnerOf(score) else Outcome.entries.random(random)
             FinalGame(
                 id = UUID(random.nextLong(), random.nextLong()).toString(),
                 playedAt = playedAt,
                 createdAt = createdAt,
                 selection = Selection.entries.random(random),
                 source = GameSource.entries.random(random),
-                outcome = Outcome.entries.random(random),
-                score = if (random.nextInt(4) == 0) null else Score(random.nextInt(0, goalsCap + 1), random.nextInt(0, goalsCap + 1)),
+                outcome = outcome,
+                score = score,
                 teamA = side(pool.subList(0, bibs)),
                 teamB = side(pool.subList(bibs, total)),
             )

@@ -8,6 +8,7 @@ import io.github.valnrys.teambayes.data.Selection
 import io.github.valnrys.teambayes.data.Team
 import io.github.valnrys.teambayes.engine.Outcome
 import io.github.valnrys.teambayes.matchday.toPlayedAt
+import io.github.valnrys.teambayes.matchday.winnerFromScores
 import java.time.LocalDate
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
@@ -355,5 +356,57 @@ class GameDraftTest {
         SavedEdit.writeTo(handle, draft)
         handle.remove<String>("history.unrecordedWinner")
         assertEquals(draft, SavedEdit.readFrom(handle))
+    }
+
+    // ---- no edit can store a score that contradicts its winner ----
+
+    @Test
+    fun `from any game the app or a file can hold, no sequence of edits saves a score that contradicts the winner`() {
+        // A backup file and Match day only ever give a game whose winner follows its score, or
+        // no score and any winner. The reader refuses anything else, and the app's own export
+        // reads its file back, so a contradiction saved here would stop the phone backing up.
+        val people = listOf("ottoline", "bramwell", "zephyra", "perpetua", "kazimir")
+        val tried = mutableSetOf<String>()
+        repeat(3000) { seed ->
+            val random = kotlin.random.Random(seed)
+            val split = random.nextInt(1, people.size)
+            val goals = people.associateWith { if (random.nextInt(3) == 0) random.nextInt(0, 4) else 0 }
+            val teamA = people.take(split)
+            val teamB = people.drop(split)
+            val score = if (random.nextBoolean()) null else Score(random.nextInt(0, 6), random.nextInt(0, 6))
+            val game = FinalGame(
+                id = "g1",
+                playedAt = LocalDate.of(2026, 11, 14).toPlayedAt(zone),
+                createdAt = 5,
+                selection = Selection.UNKNOWN,
+                source = GameSource.IMPORT,
+                outcome = score?.let { winnerFromScores(it.a, it.b) } ?: Outcome.entries.random(random),
+                score = score,
+                teamA = teamA.map { PlayerGoals(it, goals.getValue(it)) },
+                teamB = teamB.map { PlayerGoals(it, goals.getValue(it)) },
+            )
+            var d = game.toDraft(zone)
+            repeat(random.nextInt(0, 12)) {
+                val who = people.random(random)
+                d = when (random.nextInt(10)) {
+                    0 -> d.withGoalChange(who, if (random.nextBoolean()) 1 else -1).also { tried += "goal" }
+                    1 -> d.adjustToggled().also { tried += "adjust" }
+                    2 -> d.withTypedScore(Team.entries.random(random), random.nextInt(0, 6).toString()).also { tried += "typed" }
+                    3 -> d.withUnrecordedWinner(Outcome.entries.random(random)).also { tried += "winner" }
+                    4 -> d.scoreAdded().also { tried += "added" }
+                    5 -> (if (game.score == null) d.scoreRemoved() else d).also { tried += "removed" }
+                    6 -> d.moved(who).also { tried += "moved" }
+                    7 -> d.removed(who).also { tried += "out" }
+                    8 -> d.added(who, Team.entries.random(random)).also { tried += "in" }
+                    else -> d
+                }
+            }
+            val edit = d.toEdit(zone)
+            val stored = edit.score
+            if (stored != null) {
+                assertEquals("seed $seed: $d", winnerFromScores(stored.a, stored.b), edit.outcome)
+            }
+        }
+        assertEquals(setOf("goal", "adjust", "typed", "winner", "added", "removed", "moved", "out", "in"), tried)
     }
 }

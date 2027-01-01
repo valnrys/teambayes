@@ -92,6 +92,7 @@ private fun BackupProblem.BadGame.gameSentence(day: (Instant) -> String): Words 
         GameReason.BAD_GOALS -> aboutPlayer(R.string.backup_problem_game_goals, R.string.backup_problem_game_a_player_goals)
         GameReason.BAD_SCORE -> about(R.string.backup_problem_game_score)
         GameReason.BAD_WINNER -> about(R.string.backup_problem_game_winner)
+        GameReason.SCORE_NOT_WINNER -> about(R.string.backup_problem_game_score_not_winner)
         GameReason.BAD_SELECTION -> about(R.string.backup_problem_game_selection)
         GameReason.FUTURE_DATE -> about(R.string.backup_problem_game_future)
         GameReason.BAD_DATE -> about(R.string.backup_problem_game_bad_date)

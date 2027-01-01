@@ -571,8 +571,8 @@ one with "Update the app".
 The reader checks the whole file before anything changes, and stops at the first
 problem with one plain sentence ("Game 13 (14 May 2026) names a player who isn't in the
 file."): exact JSON types, exact keys, ids, names tidied and compared as the repository
-does, goals and scores 0 to 99, at most 64 players a game, 5 MB, 2,000 players, 50,000
-games. A file it accepts will go into the database.
+does, goals and scores 0 to 99, a score that agrees with the winner, at most 64 players a
+game, 5 MB, 2,000 players, 50,000 games. A file it accepts will go into the database.
 
 It uses kotlinx-serialization-json's tree API only (`parseToJsonElement`,
 `buildJsonObject`): no compiler plugin and no reflection, so the rules are all in code
@@ -763,10 +763,10 @@ count for scorers only until you add the score."). "Add the final score" gives t
 score, starting from the goal tally, and from then on the winner follows the score.
 Saving without adding one stores the goals, the chosen winner and still no score.
 
-This replaces `keptWinner` for games with no score. `keptWinner` stays for a game whose
-stored winner disagrees with its stored score (a backup file can hold one): unrelated
-edits keep that winner, and the first change to a goal or the score lets the score
-decide.
+This replaces `keptWinner` for games with no score. `keptWinner` stays as a guard for a
+game whose stored winner disagrees with its stored score: unrelated edits keep that
+winner, and the first change to a goal or the score lets the score decide. Since the
+reader refuses such a game (below), neither a screen nor a file can store one.
 
 ## Rankings says when goals are incomplete
 *2027-01-01*
@@ -797,6 +797,33 @@ converter's output of an invented dump against an openskill reference. The real 
 holds real names and never enters the repo: the converter refuses paths inside a git
 repository, and `.gitignore` catches dumps, backups, the tallies and the phone's safety
 copy too (`test_convert.py` checks each name with `git check-ignore`).
+
+## A score never contradicts its winner
+*2027-01-01*
+
+The web version stored the winner and the score in separate columns, and they can
+disagree: the invented test dump had a game recorded as a win for team a with a 1-3
+score. The converter copied both, so History showed "BIBS WON" over "1 – 3", which reads
+as a fault in the organiser's history.
+
+The web's recorded winner is the truth: it's what the web's rankings counted, and a score
+is only a score when it's known. So when a game's score says a different result from
+its winner (another winner, a draw where a side won, or a win where the result says
+draw), the converter leaves the score out. The game shows "Score not recorded", with any
+scorers, as other unscored games do. Each one gets a "Left out the score" line, and the
+summary counts them, so the owner knows how many.
+
+The reader refuses a file with such a game, naming it: "Game 12 (10 Dec 2026) has a score
+that doesn't match its winner." The app can't make one: Match day works the winner out
+from the score, and on History the winner follows the score once a game has one; an
+unscored game's chosen winner is saved with no score. A property test runs thousands of
+random edit sequences from every kind of game a phone or file can hold and finds no
+saved score that contradicts its winner. So the app's own export, which reads its file
+back before writing it, never trips on this rule. Refusing was chosen over quietly
+repairing: a contradiction in a file means a hand edit or a faulty tool, as with the
+reader's other refusals, and repairing it would have to guess which half was right.
+`shared-rules.json` lists pairs that disagree and pairs that agree, and both sides' tests
+read it.
 
 ## The done step's result can have no score
 *2027-01-01*

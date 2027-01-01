@@ -159,6 +159,12 @@ enum class GameReason {
     /** The winner isn't `bibs`, `nonBibs` or `draw`. */
     BAD_WINNER,
 
+    /**
+     * The score says a different result from the winner (a 1–3 marked as a Bibs win). The
+     * app never stores one: with a score, the winner follows it.
+     */
+    SCORE_NOT_WINNER,
+
     /** The selection isn't `generated`, `edited`, `manual` or `unknown`. */
     BAD_SELECTION,
 

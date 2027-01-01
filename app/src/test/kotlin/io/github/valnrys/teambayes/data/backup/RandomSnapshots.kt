@@ -53,14 +53,16 @@ internal class RandomSnapshots(seed: Int) {
         val total = random.nextInt(2, minOf(pool.size, MAX_PLAYERS_PER_GAME) + 1)
         val bibsCount = random.nextInt(1, total) // uneven teams as often as not
         fun side(from: List<StoredPlayer>) = from.map { PlayerGoals(it.id, if (random.nextBoolean()) 0 else random.nextInt(0, MAX_GOALS + 1)) }
+        // A file may hold any winner with no score, but with a score the winner follows it.
+        val score = if (random.nextInt(3) == 0) null else Score(random.nextInt(0, 100), random.nextInt(0, 100))
         return FinalGame(
             id = id,
             playedAt = playedAt.coerceAtMost(latest),
             createdAt = createdAt.coerceAtMost(latest),
             selection = Selection.entries.random(random),
             source = GameSource.entries.random(random),
-            outcome = Outcome.entries.random(random),
-            score = if (random.nextInt(3) == 0) null else Score(random.nextInt(0, 100), random.nextInt(0, 100)),
+            outcome = score?.let(::winnerOf) ?: Outcome.entries.random(random),
+            score = score,
             teamA = side(pool.subList(0, bibsCount)),
             teamB = side(pool.subList(bibsCount, total)),
         )
@@ -108,3 +110,10 @@ internal fun canonical(snapshot: Snapshot) = Snapshot(
         game.copy(teamA = game.teamA.sortedBy { it.playerId }, teamB = game.teamB.sortedBy { it.playerId })
     },
 )
+
+/** Who [score] says won, as the app decides it. */
+internal fun winnerOf(score: Score): Outcome = when {
+    score.a > score.b -> Outcome.A_WINS
+    score.b > score.a -> Outcome.B_WINS
+    else -> Outcome.DRAW
+}
