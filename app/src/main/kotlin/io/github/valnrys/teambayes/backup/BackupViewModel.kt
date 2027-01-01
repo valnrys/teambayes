@@ -278,8 +278,10 @@ interface BackupActions {
  *   happened; [withCopy] publishes the copy's status and lets go of the lock; then one
  *   update clears `work` together with the outcome or question ([end]). So an outcome
  *   never shows beside a stale offer, and a question never shows while still busy.
- * - A restore or undo said yes to runs to the end. If it finishes after the page was
- *   left, a question it re-asks is dropped, not shown on the next visit.
+ * - A restore or undo said yes to runs to the end from the moment it starts changing
+ *   anything (writing the copy, or an undo's replace); before that, cancelling it
+ *   changes nothing. If it finishes after the page was left, a question it re-asks is
+ *   dropped, not shown on the next visit.
  *
  * File contents and player names are never logged.
  *
@@ -710,6 +712,9 @@ class BackupViewModel(
     }
 
     override fun pageClosed() {
+        // Back closes the page twice (its own handler, then leaving the screen): the second
+        // must not wipe an outcome that arrived in between.
+        if (!pageOpen) return
         picking = false
         prepared = null
         pageOpen = false

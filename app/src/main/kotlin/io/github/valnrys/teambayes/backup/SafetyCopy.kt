@@ -88,7 +88,7 @@ open class SafetyCopy(private val dir: File, private val io: CoroutineDispatcher
     }
 
     /** The stored copy's text, or `null` if there is none. @throws IOException if it can't be read. */
-    suspend fun read(): String? = withContext(io) {
+    open suspend fun read(): String? = withContext(io) {
         if (file.isFile) file.readText(Charsets.UTF_8) else null
     }
 

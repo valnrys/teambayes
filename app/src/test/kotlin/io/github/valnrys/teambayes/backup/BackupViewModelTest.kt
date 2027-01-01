@@ -626,6 +626,7 @@ class BackupViewModelTest {
         assertTrue("The offer stays", vm.state.value.copyKept)
 
         documents.files["content://junk"] = "not a backup".toByteArray()
+        vm.pageOpened() // the next visit
         vm.keepRestored()
         vm.restoreFrom("content://junk")
         assertNotNull(vm.state.value.refusal)
@@ -887,6 +888,7 @@ class BackupViewModelTest {
         val io = Stepper()
         val theCopy = copy ?: SafetyCopy(safetyDir, io).also { sharedSafety = it }
         val vm = BackupViewModel(backup, games, theCopy, documents, { NOW }, { LONDON }, "TeamBayes test", io)
+        vm.pageOpened()
         return Triple(vm, theCopy, io)
     }
 
@@ -1133,12 +1135,37 @@ class BackupViewModelTest {
     }
 
     @Test fun rotation_isNotANewVisit() {
-        val vm = viewModel()
-        vm.pageOpened() // the page composed again after rotation: pageClosed wasn't called
-        vm.restore()
+        var reads = 0
+        val counting = object : SafetyCopy(safetyDir, dispatcher) {
+            override suspend fun read(): String? = super.read().also { reads++ }
+        }
+        val vm = BackupViewModel(backup, games, counting, documents, { NOW }, { LONDON }, "TeamBayes test", dispatcher)
         vm.pageOpened()
-        assertTrue(vm.state.value.copyKept)
+        assertEquals("The visit's check ran once", 1, reads)
+        vm.pageOpened() // the page composed again after rotation: pageClosed wasn't called
+        assertEquals("Rotation adds no check", 1, reads)
+        vm.pageClosed()
+        vm.pageOpened()
+        assertEquals("A real new visit checks again", 2, reads)
     }
+
+    @Test fun backClosesThePageTwice_andTheSecondKeepsAnOutcomeThatArrivedBetween() {
+        val replacing = CompletableDeferred<Unit>()
+        val slow = object : BackupRepository by backup {
+            override suspend fun replaceAll(snapshot: Snapshot) {
+                replacing.await()
+                backup.replaceAll(snapshot)
+            }
+        }
+        val vm = BackupViewModel(slow, games, safety(), documents, { NOW }, { LONDON }, "TeamBayes test", dispatcher).also { it.pageOpened() }
+        vm.restore()
+        vm.pageClosed() // Back's own handler
+        replacing.complete(Unit) // the restore finishes in between
+        assertEquals(BackupOutcome.Restored(3, 2), vm.state.value.outcome)
+        vm.pageClosed() // then the page leaves the screen
+        assertEquals("Still shown, as on first run it moves the app on", BackupOutcome.Restored(3, 2), vm.state.value.outcome)
+    }
+
 
     // --- Keep that fails says so ---
 
