@@ -564,8 +564,8 @@ back that way with its appearances intact.
 A backup is one JSON file, format `teambayes-backup`, version 1: every player (with the
 starting skill they joined with) and every final game. Never the pending game, and never
 ratings, which are replayed from the games. The same data always gives the same bytes,
-apart from the export time: fixed key order, UTC times to the millisecond, players and
-games in replay order. A reader accepts every version up to its own and refuses a newer
+apart from the export time and the app version: fixed key order, UTC times to the
+millisecond, players by creation time then id, games in replay order. A reader accepts every version up to its own and refuses a newer
 one with "Update the app".
 
 The reader checks the whole file before anything changes, and stops at the first
@@ -596,6 +596,31 @@ organiser chooses "Keep restored data". An unfinished game on Match day blocks a
 or an undo, since it would be lost. On a fresh install, restoring a file goes straight
 past first run.
 
+**An earlier restore's copy is never lost.** It is the only copy of what was on the
+phone before that restore, so:
+
+- While it's kept, "Restore from a file" is off and the page says "Undo the last
+  restore or choose Keep restored data before restoring again." The ViewModel checks
+  again when a file is picked and when the restore is confirmed, and the copy refuses to
+  be written over. Back up stays available.
+- A failed restore deletes only the copy it made itself. An undo deletes the copy only
+  after its replace has committed; a failed undo leaves the copy and the offer.
+- Everything that touches the copy takes one lock, and "Keep restored data" hides the
+  offer at once, so a quick Undo after it does nothing.
+- If Android closes the app between writing the copy and replacing (the replace is one
+  transaction, so it either happened or it didn't), the copy equals what's on the phone.
+  It is forgotten the next time the page starts, rather than offering to undo a restore
+  that never happened.
+- If a copy is somehow kept on first run, its offer shows there too, so it can be decided.
+
+**If no copy can be kept, the organiser can still restore.** When what's on the phone
+can't be written as a backup at all (a row no backup can hold, such as more than 99
+goals), the question says so and asks: "Can't keep a copy of what's on this phone, so
+this restore can't be undone. Replace anyway?", with the reason, a red "Replace anyway"
+and Cancel. Only that yes restores without a copy, and then no undo is offered. Without
+this, such a phone could never restore anything again. A copy that fails for a passing
+reason (a full disk) still stops the restore.
+
 ## Backups go through the system file picker, with no permission
 *2027-01-01*
 
@@ -609,9 +634,13 @@ way is the only copy outside the phone, which the page says. The suggested name 
 Back up makes and checks the file before the picker opens, because the picker creates
 the file as soon as the organiser taps Save. A backup that wouldn't restore therefore
 never leaves an empty file behind, and the bytes checked are the bytes written. If
-writing then fails, the app deletes the picked file; if it can't, it says part of a
-backup may be left there. The Back up & restore page replaces the Players list on its tab,
-and the list keeps its scroll position while it's away (see below).
+writing then fails after the file was opened (which empties it), the app deletes it; if
+it can't, it says part of a backup may be left there. A file that couldn't even be opened
+is left alone, since it may be an older backup the organiser chose to save over.
+Leaving the page any way (back, another tab, the Players tab tapped again) drops a backup
+still being checked, so the picker never opens later without a fresh tap. The Back up &
+restore page replaces the Players list on its tab, and the list keeps its scroll position
+while it's away (see above).
 
 ## History edits games with no score; keptWinner stays for the rest
 *2027-01-01*
@@ -641,8 +670,11 @@ leaving it to be spotted.
 `tools/webimport/convert.py` (Python standard library only) turns a dump of the original
 web version's tables into a backup file, which the phone restores like any other. The
 phone only ever reads its own format. Rows the phone can't take (a pending game, a game
-with no winner or an empty side, half a score) are skipped and reported; a name clash or
-a name over 60 characters stops the conversion before anything is written. It also
+with no winner or an empty side, half a score) are skipped and reported; a name clash, a
+name over 60 characters, or one with a control character or half an emoji stops the
+conversion before anything is written, naming the row by id. `testdata/shared-rules.json`
+lists names, ids and numbers both the converter and the phone's reader must refuse (or
+accept); both sides' tests read it, so their rules can't drift apart quietly. It also
 writes `reference-tallies.json`, each player's games, wins, draws, losses, goals and form
 worked out the web's way, for checking Rankings by hand after a restore.
 
@@ -651,7 +683,8 @@ deliberately not changed to match the web version's, so Skill numbers will diffe
 the web's; games, W-D-L, goals and form will match. `WebImportContractTest` replays the
 converter's output of an invented dump against an openskill reference. The real dump
 holds real names and never enters the repo: the converter refuses paths inside a git
-repository, and `.gitignore` catches dumps and backups too.
+repository, and `.gitignore` catches dumps, backups, the tallies and the phone's safety
+copy too (`test_convert.py` checks each name with `git check-ignore`).
 
 ## The done step's result can have no score
 *2027-01-01*
@@ -689,16 +722,24 @@ could save a backup it would refuse. Now:
 - "In the future" means more than a day after the later of the file's own `exportedAt`
   and the restoring phone's clock. A file from a phone whose clock ran ahead restores on
   one whose clock is right, and the other way round.
+- The app's own export stamps `exportedAt` with the later of its clock and the latest
+  time in the data. So dates never stop a backup: not a clock put back after a game was
+  saved, and not data restored from a phone whose clock ran fast (before this, such a
+  phone refused to back up what it had just accepted, and, since the safety copy is a
+  backup, to restore anything else). The file's date can then be later than the real
+  time; it's the data's own latest time, which is the honest limit.
 - Back up reads its own file back before the file picker opens. If the app would refuse
   the file, no file is made and the page says why, in the words a restore would use. That
   covers what the repository can hold but a backup can't: a name no screen can type, more
-  than 99 goals, more than 64 in a game, or a clock put back by more than a day after a
-  game was saved. The safety copy before a restore is checked the same way.
+  than 99 goals, or more than 64 in a game.
+- The name fields cut what's typed to 60 UTF-16 units without splitting a character, so
+  an emoji at the limit can't leave half of itself in a name.
 
 A property test builds snapshots the repository can hold, some breaking these rules, and
 checks each either saves a file that reads back exactly (on clocks years behind and
-ahead) or is refused with its reason. The converter dropped its 2000 floor too, so its
-rules stay the phone's.
+ahead) or is refused with its reason, never for a date. Another restores backups from
+fast-clock phones on a right-clock one, then backs up and restores again. The converter
+dropped its 2000 floor too, so its rules stay the phone's.
 
 ## Backup names follow the repository's rule, which is stricter than the database's
 *2027-01-01*
