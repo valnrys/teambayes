@@ -50,7 +50,9 @@ class AppContainer(val database: TeamBayesDatabase, val safetyCopy: SafetyCopy) 
     /**
      * Forgets a safety copy left by a restore that never happened (Android closed the app
      * between writing the copy and replacing), before a game can be finished on top of the
-     * leftover data and make the copy look like a real "before".
+     * leftover data and make the copy look like a real "before". It also works out where an
+     * interrupted restore or undo got to, from the fingerprint in the copy's note
+     * ([io.github.valnrys.teambayes.backup.forgetIfNothingToUndo]).
      */
     suspend fun forgetLeftoverSafetyCopy() {
         safetyCopy.forgetLeftover(backupRepository, PhoneClock.instant())

@@ -185,6 +185,27 @@ class BackupScreenTest {
     }
 
     @Test
+    fun aCopyThatCantBePutBack_isOfferedOnlyForRemoving_inWordsForItsKind() {
+        val words = mapOf(
+            SafetyCopy.Kind.NOT_RESTORED to "A restore didn't go ahead, and the copy of this phone's data made before it couldn't be removed. Remove it before restoring again.",
+            SafetyCopy.Kind.PUT_BACK to "The last restore was undone, but the copy it put back couldn't be removed. Remove it before restoring again.",
+            SafetyCopy.Kind.UNSURE to "A copy of this phone's data from an earlier restore is kept. This app can't tell whether putting it back would be right, so it only offers to remove it.",
+        )
+        state = BackupUiState(copyKept = true, undoSince = Instant.parse("2027-01-01T18:30:00Z"), copyKind = SafetyCopy.Kind.UNSURE)
+        show()
+        words.forEach { (kind, text) ->
+            state = state.copy(copyKind = kind)
+            composeRule.onNodeWithText(text).assertIsDisplayed()
+            composeRule.onNodeWithText("Undo restore").assertDoesNotExist()
+            composeRule.onNodeWithText("Keep restored data").assertDoesNotExist()
+            composeRule.onNodeWithText("Remove the kept copy before restoring again.").assertExists()
+            composeRule.onNodeWithText("Restore from a file").assertIsNotEnabled()
+        }
+        composeRule.onNodeWithText("Remove the copy").performClick()
+        assertEquals(listOf("keepRestored"), taps.taps)
+    }
+
+    @Test
     fun onFirstRun_aLeftoverCopy_isOffered_soItCanBeDecided() {
         state = BackupUiState(copyKept = true, undoSince = Instant.parse("2027-01-01T18:30:00Z"))
         show(firstRun = true)
