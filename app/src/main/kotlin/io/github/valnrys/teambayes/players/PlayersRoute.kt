@@ -55,6 +55,7 @@ fun PlayersRoute(
     returnTo: Tab? = null,
     showListRequest: Boolean = false,
     onShowListRequestHandled: () -> Unit = {},
+    onOpenBackup: (() -> Unit)? = null,
     viewModel: PlayersViewModel = viewModel(factory = PlayersViewModel.factory(container)),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -108,7 +109,7 @@ fun PlayersRoute(
     val backLabel = returnTo?.takeIf { it != Tab.PLAYERS }
         ?.let { stringResource(R.string.players_back_to, stringResource(it.label)) }
         ?: stringResource(R.string.players_back_to_list)
-    PlayersScreen(state = shown, actions = viewModel, onLeaveDetail = leave, backLabel = backLabel, modifier = modifier)
+    PlayersScreen(state = shown, actions = viewModel, onLeaveDetail = leave, backLabel = backLabel, modifier = modifier, onOpenBackup = onOpenBackup)
 }
 
 /**
@@ -126,6 +127,7 @@ fun PlayersScreen(
     modifier: Modifier = Modifier,
     onLeaveDetail: () -> Unit = actions::closeDetail,
     backLabel: String = stringResource(R.string.players_back_to_list),
+    onOpenBackup: (() -> Unit)? = null,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     // Shows each new notice once, even if the organiser switches tab while it's up.
@@ -139,7 +141,7 @@ fun PlayersScreen(
         when {
             state.loading -> Unit // A flash of an empty list would be worse than a blank moment.
             state.detailOpen -> PlayerDetailPage(state, innerPadding, backLabel = backLabel, onBack = onLeaveDetail)
-            else -> PlayerList(state, actions, innerPadding)
+            else -> PlayerList(state, actions, innerPadding, onOpenBackup)
         }
     }
 

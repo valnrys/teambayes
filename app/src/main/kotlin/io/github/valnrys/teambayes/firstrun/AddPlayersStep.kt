@@ -32,6 +32,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.valnrys.teambayes.BuildConfig
 import io.github.valnrys.teambayes.R
+import io.github.valnrys.teambayes.backup.RestoreFromBackupLink
 import io.github.valnrys.teambayes.matchday.GhostButton
 import io.github.valnrys.teambayes.matchday.HintText
 import io.github.valnrys.teambayes.matchday.MinTouchTarget
@@ -52,7 +53,7 @@ internal const val NAME_FIELD_TAG = "first-run-name-field"
  * hides while the keyboard is open; see [StepLayout]).
  */
 @Composable
-internal fun AddPlayersStep(state: FirstRunUiState, actions: FirstRunActions, contentPadding: PaddingValues) {
+internal fun AddPlayersStep(state: FirstRunUiState, actions: FirstRunActions, contentPadding: PaddingValues, onRestore: (() -> Unit)? = null) {
     StepLayout(
         contentPadding = contentPadding,
         body = {
@@ -66,6 +67,7 @@ internal fun AddPlayersStep(state: FirstRunUiState, actions: FirstRunActions, co
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
+                if (onRestore != null) item(key = "restore") { RestoreFromBackupLink(onRestore) }
                 // A stable key keeps the field the same item as the list below it grows, so it
                 // keeps focus and the keyboard stays open after each Add.
                 item(key = "name-field") { NameField(state, actions) }

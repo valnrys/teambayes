@@ -66,6 +66,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.valnrys.teambayes.R
+import io.github.valnrys.teambayes.backup.BackupEntryRow
 import io.github.valnrys.teambayes.data.StoredPlayer
 import io.github.valnrys.teambayes.matchday.Badge
 import io.github.valnrys.teambayes.matchday.GhostButton
@@ -87,7 +88,7 @@ internal const val PLAYERS_LIST_TAG = "players-list"
  * and nothing is cut off.
  */
 @Composable
-internal fun PlayerList(state: PlayersUiState, actions: PlayersActions, contentPadding: PaddingValues) {
+internal fun PlayerList(state: PlayersUiState, actions: PlayersActions, contentPadding: PaddingValues, onOpenBackup: (() -> Unit)? = null) {
     val visible = state.visiblePlayers
     // Which field to focus next: a player's id for a rename, or NEW_PLAYER_FIELD. Set
     // only by a tap, and deliberately not saved, so coming back to the tab, rotating or
@@ -150,6 +151,7 @@ internal fun PlayerList(state: PlayersUiState, actions: PlayersActions, contentP
             item(key = "empty") { HintText(stringResource(R.string.players_none_found)) }
         }
         item(key = "new-player") { NewPlayerSection(state, actions, rowFocus) }
+        if (onOpenBackup != null) item(key = "backup") { BackupEntryRow(onClick = onOpenBackup) }
     }
 }
 

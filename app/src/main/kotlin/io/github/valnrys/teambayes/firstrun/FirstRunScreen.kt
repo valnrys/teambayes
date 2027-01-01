@@ -26,12 +26,15 @@ import io.github.valnrys.teambayes.data.PlayerRepository
  * @param repository where the players are saved.
  * @param onDone called after the players have been saved (and again if the screen is
  *   shown again while already saved, so it must be safe to repeat).
+ * @param onRestore the "Restore from a backup" link under the heading, for a group with
+ *   a backup file already; no link if `null`.
  */
 @Composable
 fun FirstRunRoute(
     repository: PlayerRepository,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
+    onRestore: (() -> Unit)? = null,
 ) {
     // The factory hands the ViewModel its repository and a SavedStateHandle, which keeps
     // the typed names if Android kills and later restarts the app.
@@ -46,7 +49,7 @@ fun FirstRunRoute(
     // rememberUpdatedState keeps the latest onDone without restarting the effect.
     val latestOnDone by rememberUpdatedState(onDone)
     LaunchedEffect(state.saved) { if (state.saved) latestOnDone() }
-    FirstRunScreen(state = state, actions = viewModel, modifier = modifier)
+    FirstRunScreen(state = state, actions = viewModel, modifier = modifier, onRestore = onRestore)
 }
 
 /**
@@ -58,6 +61,7 @@ internal fun FirstRunScreen(
     state: FirstRunUiState,
     actions: FirstRunActions,
     modifier: Modifier = Modifier,
+    onRestore: (() -> Unit)? = null,
 ) {
     // The system Back gesture on the ranking step goes back a step, like the on-screen button.
     BackHandler(enabled = state.step == FirstRunStep.RANK) { actions.back() }
@@ -65,7 +69,7 @@ internal fun FirstRunScreen(
     // The app draws edge to edge. safeDrawing covers the system bars, camera cutout and keyboard.
     Scaffold(modifier = modifier, contentWindowInsets = WindowInsets.safeDrawing) { innerPadding: PaddingValues ->
         when (state.step) {
-            FirstRunStep.ADD -> AddPlayersStep(state, actions, innerPadding)
+            FirstRunStep.ADD -> AddPlayersStep(state, actions, innerPadding, onRestore)
             FirstRunStep.RANK -> RankPlayersStep(state, actions, innerPadding)
         }
     }
