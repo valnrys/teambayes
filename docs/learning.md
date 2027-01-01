@@ -535,7 +535,8 @@ what keeps a half-typed name, or an edit in progress, while you look at another 
 viewModel: PlayersViewModel = viewModel(factory = PlayersViewModel.factory(container)),
 ```
 A ViewModel that lived only while its tab was on screen would lose all of that. See
-[PlayersRoute.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/players/PlayersRoute.kt).
+[PlayersRoute.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/players/PlayersRoute.kt)
+and [AppShell.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/AppShell.kt).
 
 ### Insets under a bottom bar
 The system bars take space at the top and bottom of the screen, and the keyboard takes
@@ -785,3 +786,354 @@ it compiled, and would crash on an older phone. Android Studio's lint has a `New
 that flags exactly this, and `./gradlew check` runs lint, so the build caught it where the
 compiler didn't. The fix is the older spelling, `LocalDate.of(1970, 1, 1)`. The lesson: a
 green compile says nothing about older phones; run `check`, not only the tests.
+
+## Milestone 5: backup and import
+
+This milestone gets the group's history off the phone and back on: a backup file, a
+restore, and a laptop tool that brings in the original web version's games. Most of what
+was new here is about *files*: how to ask for one, how to read one you don't trust, and
+how to write one you can promise to read again.
+
+### The system file picker instead of a permission
+The old way to save a file was to ask for storage permission, then write wherever you
+liked. The app asks for no permission at all (the build's permission check would fail if
+it did). Instead it asks Android to open its own file picker: the organiser chooses the
+place (the phone, a memory card, a drive app), and the picker hands the app access to that
+*one* file for that one use. Two contracts do it, `CreateDocument` for "save as" and
+`OpenDocument` for "open":
+
+```kotlin
+val saveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BACKUP_MIME)) { uri ->
+    viewModel.backUpTo(uri?.toString())
+}
+val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    viewModel.restoreFrom(uri?.toString())
+}
+```
+(Simplified: the `BACKUP_MIME` and the launch calls are in the same file.) The answer is a
+`content://` address, or `null` if the organiser backed out, so the ViewModel must treat
+`null` as "cancelled", not as a failure. Reading and writing go through the
+`ContentResolver`; the app keeps the address as plain text so the ViewModel can be tested
+on the laptop with files in memory. Two small surprises: `"wt"` (write and *truncate*)
+matters, or saving over a longer file leaves the old tail behind; and a cloud drive may
+hand over a pipe that can't be cut to length, so that step is allowed to fail quietly.
+See [BackupScreen.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupScreen.kt)
+and [BackupDocuments.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupDocuments.kt).
+
+### Reading a file you don't trust
+A backup file can be damaged, cut short, edited by hand, or from a newer app. So the reader
+is strict, and it checks *everything* before anything in the database changes. Three
+layers, each refusing with one plain sentence:
+
+1. **Bytes.** The read itself is capped, so a huge or endless file can't fill memory, and
+   the text must be strict UTF-8 (malformed bytes are refused, not swapped for `?`):
+
+   ```kotlin
+   val wanted = minOf(buffer.size.toLong(), maxBytes - total + 1).toInt()
+   val read = input.read(buffer, 0, wanted)
+   if (read < 0) return out.toByteArray()
+   total += read
+   if (total > maxBytes) return null
+   ```
+   (Simplified: the setup lines are left out.) Never ask for more than one byte past the
+   limit, and you know the answer is "too big" without having held the whole file.
+2. **Syntax.** Next, a strict JSON check.
+3. **Meaning.** Only then the rules about players, games, ids, names and dates.
+
+Why a separate syntax check when the JSON library is right there? Because the library is
+*forgiving*. Its tree reader keeps the last of two equal keys and accepts bare words like
+`NaN`. For a config file that's friendly; for a backup it means a damaged file can quietly
+read as something else. So `isStrictJson` runs first, one loop with no recursion, and
+refuses what RFC 8259 refuses, plus a repeated key and a lone surrogate:
+
+```kotlin
+if (!open[open.size - 1]!!.add(key)) return false   // a key repeated in one object
+```
+(Simplified: that is the one line in `key()` that does it; the rest of the checker walks the
+text character by character.) The lesson is general: a library's convenience is a decision
+someone else made about what is acceptable. If the rules matter, write them down in code you
+can read and test. See
+[StrictJson.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/data/backup/StrictJson.kt)
+and [ReadLimited.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/data/backup/ReadLimited.kt).
+
+### Deterministic output and bit-exact doubles
+The same data should always write the *same bytes*. That makes the file easy to diff, easy to
+test (compare text, not objects) and lets a Python tool and the phone agree on a layout.
+Getting there means removing every choice the writer could make differently: players and
+games in a fixed order, keys in a fixed order, every time in UTC with exactly three
+millisecond digits, and the printer written by hand (about forty lines) rather than
+trusting a pretty-printer's layout:
+
+```kotlin
+private val utcFormat: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ROOT).withZone(ZoneOffset.UTC)
+```
+Numbers are the subtle part. A player's starting skill is a `Double`, and the restore must
+give back the *same bits*, or a replayed rating could differ in the last place. Kotlin's
+`Double.toString` prints the shortest text that reads back to exactly the same value, so
+`put("startingMu", startingMu)` is enough, and the test compares bits, not "close enough":
+
+```kotlin
+assertEquals("seed $seed", a.startingMu.toRawBits(), b.startingMu.toRawBits())
+```
+`Locale.ROOT` appears because a phone's language must never change digits or separators in a
+file. See [BackupCodec.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/data/backup/BackupCodec.kt).
+
+### A Room migration that adds a column with a default
+Games gained a `source` column (`app` or `import`). Every game already on a phone must keep
+working, so the migration is one line of SQL:
+
+```kotlin
+val MIGRATION_1_2: Migration = object : Migration(1, 2) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE games ADD COLUMN source TEXT NOT NULL DEFAULT 'app'")
+    }
+}
+```
+`NOT NULL DEFAULT 'app'` is what makes it safe: SQLite fills the new column for every
+existing row, so no row has to be rewritten and the table isn't rebuilt. The entity repeats
+the default (`@ColumnInfo(defaultValue = "'app'")`) so the schema Room expects matches the
+schema the migration makes, and the exported `2.json` is committed next to `1.json`. The
+migration test seeds version-1 rows (including one shaped like an import) and checks they come
+through intact. Milestone 3's migration harness does the rest. See
+[TeamBayesDatabase.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/data/db/TeamBayesDatabase.kt).
+
+### Replace everything in one transaction, and why a safety copy makes that safe
+A restore deletes every player and game, then inserts the backup's. Done as a group of
+separate steps, a failure in the middle would leave a phone with half a history. Done inside
+one write transaction, it either all happens or none of it does:
+
+```kotlin
+database.withWriteTransaction {
+    if (games.getPending() != null) throw PendingGameBlocksRestoreException()
+    games.deleteAll()      // the cascade takes the appearances, freeing the players
+    players.deleteAll()
+    players.insertAll(snapshot.players.map { it.toEntity() })
+    games.insertGames(snapshot.games.map { it.toEntity() })
+    games.insertAppearances(snapshot.games.flatMap { it.toAppearanceEntities() })
+}
+```
+(Simplified: the mapping helpers are not shown.) The order matters: games first, because a
+player who has played can't be deleted.
+
+A transaction protects against a *failed* restore. It can't protect against a *successful
+restore of the wrong file*. So just before replacing, the phone's current data is written as
+a backup file of its own, and the page offers "Undo restore". Writing that copy safely is its own small lesson: write to a
+temporary file, force it onto the disk, then rename it into place. A rename is all or
+nothing, so a crash leaves no copy or a whole one, never half a file:
+
+```kotlin
+FileOutputStream(temp).use { out ->
+    out.write(json.toByteArray(Charsets.UTF_8))
+    out.fd.sync()
+}
+if (!temp.renameTo(file)) throw IOException("Couldn't move the safety copy into place")
+```
+If the copy can't be made, the restore doesn't start. "Replace" is only acceptable because
+"undo" exists. (Keeping that promise took a second rule, in the next entry.) See
+[BackupRepository](../app/src/main/kotlin/io/github/valnrys/teambayes/data/Backup.kt) and
+[SafetyCopy.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/backup/SafetyCopy.kt).
+
+### Checking your own output before you write it
+The picker creates the file the moment the organiser taps Save. If the app then found it
+couldn't write a good backup, an empty file would already be sitting in their drive. So the
+order is reversed: make the bytes, *read them back with the same reader a restore uses*, and
+only if that passes open the picker.
+
+```kotlin
+val bytes = encode(snapshot, exportedAt, zone, exportedBy).toByteArray(Charsets.UTF_8)
+return when (val check = decodeBytes(bytes, exportedAt)) {
+    is DecodeResult.Ok -> ExportResult.Ready(bytes, check.summary)
+    is DecodeResult.Invalid -> ExportResult.Refused(check.problem)
+}
+```
+The bytes that were checked are the bytes written. This also catches things the database
+allows but a backup can't hold (a name no screen can type, more than 99 goals), and says so
+in the words a restore would use. The promise the
+app can make is a strong one: *a backup it writes is a backup it will restore*. See
+[BackupCodec.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/data/backup/BackupCodec.kt)
+and [BackupViewModel.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt).
+
+### An undo is only as good as its copy
+The safety copy is the only record of what was on the phone before a restore. The first
+version saved a new copy over the old one each time. So: restore file A (copy 1 holds the
+original data), change your mind, restore file B (copy 2 now holds *A's* data and copy 1 is
+gone), tap "Undo", and the phone goes back to A. The original was lost, and nothing said so.
+
+The fix is two layers, because either alone has a gap. The copy itself refuses to be
+written over, and the ViewModel refuses a restore while one is kept:
+
+```kotlin
+suspend fun save(json: String): Unit = withContext(io) {
+    if (file.exists()) throw IOException("A safety copy is already kept")
+    // ... write to a temporary file, sync, rename
+}
+```
+(Simplified: the folder check and the clean-up are left out.) The page switches "Restore
+from a file" off and says why. The ViewModel checks again when the file is picked and again
+at the final "yes", inside a `Mutex` that every copy operation shares, because the question
+can be minutes old and "Keep restored data" could have run in between. Two smaller rules
+follow from the same idea: a failed restore deletes only the copy *it* made, and an undo
+deletes its copy only *after* its replace has committed.
+
+The second half of the lesson came from the reviews that followed. Even with those rules,
+the page could still be wrong, because the answer to "is a copy kept?" was read in several
+places and at different moments. The offer on screen came from one read, the disabled
+Restore button from another, and a restore's own check from a third. Between any two reads
+another screen, or the start-up code, could act. Three habits fixed it:
+
+1. **One source of truth for state the UI and the rules both read.** `SafetyCopy.status()` is
+   the only answer to "is a copy kept?", and both the button and the block follow it. If the
+   disk can't say, the answer is "kept", so the offer still shows.
+2. **Every read that feeds a decision happens inside the lock.** The lock lives on the
+   `SafetyCopy` object, and the app builds exactly one, so every ViewModel and the start-up
+   check share it. A small helper runs each step holding it and publishes the new `status()`
+   to the page before letting go:
+
+```kotlin
+private suspend fun <T> withCopy(block: suspend () -> T): T = safety.lock.withLock {
+    val result = block()
+    val status = withContext(io) { safety.status() }
+    _state.update { it.copy(copyKept = status.kept, undoSince = status.savedAt.takeIf { status.kept }) }
+    result
+}
+```
+   (Simplified: the type of the state is left out.) The same rule covers a question that
+   has been waiting: at the "yes", the restore checks again that the phone still holds the
+   numbers of players and games it described, and an undo checks that the copy still holds
+   what it described. If not, they ask again rather than act.
+3. **Write the invariants down.** The ViewModel's comment now lists the copy's two states,
+   the four ways it can stop existing, and the rules that always hold. The next person to
+   touch it can check a change against that list instead of rediscovering it. A test per
+   line of the list, some of them running two ViewModels on separate test dispatchers to
+   make the interleaving real, keeps it honest.
+
+See [SafetyCopy.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/backup/SafetyCopy.kt)
+and [BackupViewModel.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/backup/BackupViewModel.kt).
+
+### State that must survive the process lives on disk
+Everything above assumed the app keeps running. It doesn't have to: Android can kill the
+process at any moment, and on some versions Back on the last screen clears a ViewModel half
+way through its work. So "is this copy an undo?" can't be a variable. It's a small note
+file beside the copy, written before the risky step and cleared after it. Anything the app
+can't vouch for (a note it can't read, or one left by work that never said how it ended)
+fails towards the harmless action: the copy is offered only for removal. The rule the code
+keeps is *being wrong can cost an undo, never a game*. See
+[SafetyCopy.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/backup/SafetyCopy.kt).
+
+### When a guard is written before the step, a crash in between must be provable
+A note saying "restoring" is written before the replace and cleared after it, so a crash in
+between leaves it behind. But then the app can't tell "the replace never ran" from "it ran and
+the app died before clearing the note". Guessing the safe way (never offer an undo) loses
+real undos. So the note carries a fingerprint, a SHA-256 of the data in its backup form with
+no date or app name, and the next start compares it with the phone:
+
+```kotlin
+val under = interrupted() ?: return false
+if (BackupCodec.fingerprint(phone) == under.fingerprint) markUndo()
+```
+(Simplified: the surrounding checks are left out.) Same data always gives the same hash, so a
+match proves where the step got to, and a game played meanwhile changes the hash and proves
+nothing. See [BackupCodec.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/data/backup/BackupCodec.kt).
+
+### A written safety argument gets reviewed like code
+"Can't" usually means "almost never, and here is what it costs". The argument that the
+fingerprint check is safe was wrong at first: hand edits could bring the phone back to the
+noted data. Review found it, and the comments and `decisions.md` now say so honestly: the
+worst case is an offered undo that re-adds what those edits removed, a surprise and never a
+lost game. Write the cost next to the claim, and let someone try to break it.
+
+### A writer must accept what its reader accepts
+A strict reader and a separate writer can drift apart, and a user finds out at the worst
+time. Here the reader refuses a game dated more than a day after the file's own export time.
+The writer first stamped the file with the phone's clock. So a phone whose clock had been put
+back, or that had restored a file from a phone with a fast clock, produced a file its own
+reader refused: "Couldn't back up". And because the safety copy is a backup too, it couldn't
+keep a copy, so it couldn't restore anything either. The phone was locked out.
+
+The fix is to stamp the file with the later of the clock and the latest time in the data, so
+the writer can never produce something the reader would call "from the future":
+
+```kotlin
+val stamp = maxOf(exportedAt, latestTime(snapshot))
+val bytes = encode(snapshot, stamp, zone, exportedBy).toByteArray(Charsets.UTF_8)
+return when (val check = decodeBytes(bytes, stamp)) { /* ... */ }
+```
+(Simplified: the result handling is cut.) The test that would have caught it is a property
+test over the reader's own rule: whatever the repository holds either exports to a file that
+restores, or is refused for a reason that is not a date. If a row really can't be held (over
+99 goals, say), the restore question says so and asks "Replace anyway?" rather than leaving
+the phone unable to restore anything. See
+[BackupCodec.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/data/backup/BackupCodec.kt)
+and [BackupExportTest.kt](../app/src/test/kotlin/io/github/valnrys/teambayes/data/backup/BackupExportTest.kt).
+
+### Property and fuzz tests
+Example tests check the cases you thought of. Two other kinds check the ones you didn't.
+
+A **property test** states something that must hold for *every* input, then tries hundreds of
+random ones. Here: for any valid snapshot, writing it and reading it back gives the same data,
+bit for bit, and writing that again gives the same text. `RandomSnapshots(seed)` builds valid
+snapshots with awkward names (accents, emoji, a combining mark, spaces) and odd numbers (`-0.0`, any bit
+pattern between 0 and 50). The seed is the trick: a failure says `seed 137`, and that
+seed rebuilds exactly the same input.
+
+```kotlin
+repeat(300) { seed ->
+    val original = RandomSnapshots(seed).snapshot()
+    val text = BackupCodec.encode(original, NOW, LONDON, "TeamBayes property test")
+    // ...decode it, then compare with canonical(original), bits included
+}
+```
+(Simplified: the comparisons are cut.) A **fuzz test** goes the other way: take a valid file
+and damage it (flip a byte, cut it short, swap two values for `NaN`, `null`, `1e400`), four
+thousand times. The promise is not "it refuses": some damage is harmless. It is "it never
+throws, and anything it accepts still obeys every rule", which the test re-checks *without
+using the reader's own code*. Testing a checker with the checker proves nothing. See
+[RandomSnapshots.kt](../app/src/test/kotlin/io/github/valnrys/teambayes/data/backup/RandomSnapshots.kt)
+and [BackupFuzzTest.kt](../app/src/test/kotlin/io/github/valnrys/teambayes/data/backup/BackupFuzzTest.kt).
+
+### Golden files, and a contract with another language
+Some tests compare against a file that is committed next to the code: a **golden file**.
+`BackupGoldenTest` reads `expected-backup.json`, which the Python converter wrote from an
+invented dump of the web version's data, and checks the phone reads it and writes it back in
+the same layout, line for line. Because two programs (Kotlin and Python) must agree on a
+format, the file *is* the contract, and each side tests against it: the Python test checks
+the converter still produces that file, and the Kotlin tests check the phone reads it.
+`WebImportContractTest` goes one step further and replays the file's games, checking the
+ratings against numbers an independent openskill library produced. The rule written in the
+test's comment is worth keeping: if a number is off, the Kotlin is wrong; don't loosen the
+tolerance or edit the fixture. Test files live in `src/test/resources` and are read with
+`javaClass.getResource(...)`. See
+[BackupGoldenTest.kt](../app/src/test/kotlin/io/github/valnrys/teambayes/data/backup/BackupGoldenTest.kt)
+and [WebImportContractTest.kt](../app/src/test/kotlin/io/github/valnrys/teambayes/data/backup/WebImportContractTest.kt).
+
+### Testing against the real database when two rules must agree
+The database's unique index on names ignores case for A to Z only; the repository (and so
+the backup reader) also folds É and é, or Σ and σ. The safety argument is a chain: *any two names
+the index calls the same, the reader also calls the same*, so a file the reader accepts can
+never be refused half-way through a restore. That is a claim about SQLite's behaviour, which
+laptop tests can't check, so `BackupNameRulesTest` runs on the real SQLite in an instrumented
+test, with names differing only by case outside A to Z, by spaces, and by Unicode form, and
+300 random lists of awkward names. When a safety property depends on a library you don't
+control, test it where that library really runs. See
+[BackupNameRulesTest.kt](../app/src/androidTest/kotlin/io/github/valnrys/teambayes/data/BackupNameRulesTest.kt).
+
+### Keeping a list's scroll position with a state holder
+The Players tab now shows one of three things: the list, a player's page, or the Back up &
+restore page. Without care the list would go back to the top each time you visited another
+page, because its scroll state is forgotten when it leaves the screen. The same tool the
+tabs use (`SaveableStateHolder`, above) works one level down. Each page gets a key, and the
+list's state is put away under "list" while another page shows:
+
+```kotlin
+val pages = rememberSaveableStateHolder()
+when {
+    state.detailOpen -> pages.SaveableStateProvider("detail") { PlayerDetailPage(/* ... */) }
+    else -> pages.SaveableStateProvider("list") { PlayerList(/* ... */) }
+}
+```
+(Simplified: the arguments are cut. The shell keeps a second holder one level up, with a
+"backup" slot beside "players", so the same trick covers the Back up & restore page.) The holder keeps small
+UI values; the ViewModel still keeps the data. See
+[PlayersRoute.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/players/PlayersRoute.kt)
+and [AppShell.kt](../app/src/main/kotlin/io/github/valnrys/teambayes/AppShell.kt).
