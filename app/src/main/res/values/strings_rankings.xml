@@ -4,6 +4,28 @@
          Wording follows the original web version. Only the rankings screen adds to this file;
          words shared across screens (Bibs, Cancel, ...) stay in strings.xml. -->
     <string name="rankings_title">Rankings</string>
-    <!-- Shown until the screen is built. Remove it with the placeholder. -->
-    <string name="rankings_placeholder">Coming soon.</string>
+    <string name="rankings_empty">No ranked players yet — play 3 games to appear here.</string>
+    <string name="rankings_load_failed">Couldn\'t load the rankings.</string>
+
+    <!-- Labels shown on each row (the phone layout has no column headers: see RankingsScreen). -->
+    <string name="rankings_skill">Skill</string>
+    <string name="rankings_wdl">W-D-L</string>
+    <string name="rankings_goals">Goals</string>
+    <string name="rankings_games_played">GP</string>
+    <string name="rankings_form">Form</string>
+    <string name="rankings_form_none">—</string>
+    <string name="rankings_wdl_value">%1$d-%2$d-%3$d</string>
+
+    <string name="rankings_provisional">Provisional</string>
+    <string name="rankings_provisional_note">unranked until 3 games (%1$d/3)</string>
+
+    <!-- What TalkBack reads. Form must never rely on colour, so each result is a word. -->
+    <string name="rankings_form_win">win</string>
+    <string name="rankings_form_draw">draw</string>
+    <string name="rankings_form_loss">loss</string>
+    <string name="rankings_form_description">Form, oldest first: %1$s</string>
+    <string name="rankings_form_description_none">Form: no games</string>
+    <string name="rankings_row_description">Rank %1$d. %2$s. Skill %3$d. Won %4$d, drawn %5$d, lost %6$d. Goals %7$d. Games played %8$d. %9$s</string>
+    <string name="rankings_provisional_row_description">%1$s. Provisional, %2$d of 3 games played. Skill %3$d.</string>
+    <string name="rankings_open_player">Open player</string>
 </resources>
