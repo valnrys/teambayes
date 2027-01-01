@@ -2,7 +2,7 @@ package io.github.valnrys.teambayes
 
 import android.content.Context
 import io.github.valnrys.teambayes.backup.SafetyCopy
-import io.github.valnrys.teambayes.backup.forgetIfNothingToUndo
+import io.github.valnrys.teambayes.backup.forgetLeftover
 import io.github.valnrys.teambayes.data.BackupRepository
 import io.github.valnrys.teambayes.data.GameRepository
 import io.github.valnrys.teambayes.data.PhoneClock
@@ -18,7 +18,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.withLock
 
 /**
  * Holds the things the whole app shares: the database and the repositories on top of it.
@@ -54,7 +53,7 @@ class AppContainer(val database: TeamBayesDatabase, val safetyCopy: SafetyCopy) 
      * leftover data and make the copy look like a real "before".
      */
     suspend fun forgetLeftoverSafetyCopy() {
-        safetyCopy.lock.withLock { safetyCopy.forgetIfNothingToUndo(backupRepository, PhoneClock.instant()) }
+        safetyCopy.forgetLeftover(backupRepository, PhoneClock.instant())
     }
 
     /**

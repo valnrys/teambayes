@@ -25,6 +25,7 @@ import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -120,6 +121,25 @@ private class FakeDocuments : BackupDocuments {
     }
 }
 
+/**
+ * An io dispatcher that runs nothing until the test says: [step] runs the oldest waiting
+ * task. Every switch to io is then a pause the test can look at.
+ */
+class Stepper : kotlinx.coroutines.CoroutineDispatcher() {
+    private val waiting = ArrayDeque<Runnable>()
+
+    override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) {
+        waiting.addLast(block)
+    }
+
+    /** Runs one waiting task; false if none was waiting. */
+    fun step(): Boolean {
+        val next = waiting.removeFirstOrNull() ?: return false
+        next.run()
+        return true
+    }
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class BackupViewModelTest {
     @get:Rule val temp = TemporaryFolder()
@@ -175,7 +195,7 @@ class BackupViewModelTest {
         zone = { LONDON },
         exportedBy = "TeamBayes test",
         io = dispatcher,
-    )
+    ).also { it.pageOpened() }
 
     private fun phoneNow() = Snapshot(players.storedNow().sortedBy { it.createdAt }, games.finalGames.value)
 
@@ -433,7 +453,7 @@ class BackupViewModelTest {
                 backup.replaceAll(snapshot)
             }
         }
-        val vm = BackupViewModel(watching, games, safety(), documents, { NOW }, { LONDON }, "TeamBayes test", dispatcher)
+        val vm = BackupViewModel(watching, games, safety(), documents, { NOW }, { LONDON }, "TeamBayes test", dispatcher).also { it.pageOpened() }
         vm.restore()
         assertEquals(listOf("copy, then replace"), order)
     }
@@ -682,7 +702,7 @@ class BackupViewModelTest {
         ViewModelProvider(
             store,
             viewModelFactory { initializer { BackupViewModel(repo, games, copy, documents, { NOW }, { LONDON }, "TeamBayes test", dispatcher) } },
-        )[BackupViewModel::class.java]
+        )[BackupViewModel::class.java].also { it.pageOpened() }
 
     @Test fun clearedWhileReplacing_theRestoreStillFinishes_andANewViewModelOffersAnHonestUndo() {
         val replacing = CompletableDeferred<Unit>()
@@ -760,7 +780,7 @@ class BackupViewModelTest {
 
     @Test fun aFailedRestoreWhoseCopyCantBeRemoved_saysSo_andOffersOnlyToRemoveIt() {
         val copy = StuckCopy()
-        val vm = BackupViewModel(backup, games, copy, documents, { NOW }, { LONDON }, "TeamBayes test", dispatcher)
+        val vm = BackupViewModel(backup, games, copy, documents, { NOW }, { LONDON }, "TeamBayes test", dispatcher).also { it.pageOpened() }
         backup.failReplace = true
         vm.restore()
         assertEquals(BackupOutcome.RestoreFailedCopyLeft, vm.state.value.outcome)
@@ -815,7 +835,7 @@ class BackupViewModelTest {
         val unsure = object : SafetyCopy(safetyDir, dispatcher) {
             override fun status() = Status(kept = true, savedAt = null)
         }
-        val vm = BackupViewModel(backup, games, unsure, documents, { NOW }, { LONDON }, "TeamBayes test", dispatcher)
+        val vm = BackupViewModel(backup, games, unsure, documents, { NOW }, { LONDON }, "TeamBayes test", dispatcher).also { it.pageOpened() }
         assertTrue(vm.state.value.copyKept)
         vm.restore()
         assertEquals(BackupOutcome.UndoFirst, vm.state.value.outcome)
@@ -832,7 +852,7 @@ class BackupViewModelTest {
         val io = kotlinx.coroutines.test.StandardTestDispatcher(scheduler, "io")
         Dispatchers.setMain(main)
         val copy = SafetyCopy(safetyDir, io)
-        return BackupViewModel(backup, games, copy, documents, { NOW }, { LONDON }, "TeamBayes test", io) to copy
+        return BackupViewModel(backup, games, copy, documents, { NOW }, { LONDON }, "TeamBayes test", io).also { it.pageOpened() } to copy
     }
 
     /** The page's offer is what's on disk, and "undo first" never shows without it. */
@@ -860,38 +880,236 @@ class BackupViewModelTest {
         assertNotNull("The leftover was forgotten, so the restore is asked", vm.state.value.restoreQuestion)
     }
 
-    @Test fun interleaved_keepRestored_withUndoAndRestoreTappedAtOnce() = kotlinx.coroutines.test.runTest {
-        val (vm, _) = interleaved(testScheduler)
+    // --- Stepped: io work runs one task at a time, and the page is checked at every pause ---
+
+    /** A ViewModel on an unconfined main thread whose io work waits until [Stepper.step]. */
+    private fun stepped(copy: SafetyCopy? = null): Triple<BackupViewModel, SafetyCopy, Stepper> {
+        val io = Stepper()
+        val theCopy = copy ?: SafetyCopy(safetyDir, io).also { sharedSafety = it }
+        val vm = BackupViewModel(backup, games, theCopy, documents, { NOW }, { LONDON }, "TeamBayes test", io)
+        return Triple(vm, theCopy, io)
+    }
+
+    /** The rules the page must keep at every pause. */
+    private fun assertPageTellsTheTruth(vm: BackupViewModel, copy: SafetyCopy) {
+        val st = vm.state.value
+        // Whenever nobody holds the copy's lock, the offer is what's on disk.
+        if (!copy.lock.isLocked) assertEquals("offer vs disk, $st", File(safetyDir, SafetyCopy.FILE_NAME).exists(), st.copyKept)
+        if (st.outcome == BackupOutcome.UndoFirst) assertTrue("\"undo first\" without the offer, $st", st.copyKept)
+        if (st.restoreQuestion != null || st.undoQuestion != null) assertNull("a question shows only when idle, $st", st.work)
+    }
+
+    /** Runs all io work, one task at a time, checking the page at each pause. */
+    private fun Stepper.runChecking(vm: BackupViewModel, copy: SafetyCopy) {
+        assertPageTellsTheTruth(vm, copy)
+        var steps = 0
+        while (step()) {
+            assertPageTellsTheTruth(vm, copy)
+            check(++steps < 10_000) { "runaway" }
+        }
+    }
+
+    /** Restores [inFile] over [onPhone] and runs it to the end, so a copy of [onPhone] is kept. */
+    private fun keptCopy(vm: BackupViewModel, copy: SafetyCopy, io: Stepper) {
+        io.runChecking(vm, copy)
         documents.files["content://picked"] = fileOf(inFile)
         vm.restoreFrom("content://picked")
-        advanceUntilIdle()
+        io.runChecking(vm, copy)
         vm.confirmRestore()
-        advanceUntilIdle()
-        assertOfferIsTheTruth(vm)
+        io.runChecking(vm, copy)
+        assertEquals(BackupOutcome.Restored(3, 2), vm.state.value.outcome)
         assertTrue(vm.state.value.copyKept)
+    }
 
+    @Test fun stepped_aRestoreBlockedByACopyMadeElsewhere_saysUndoFirstOnlyBesideTheOffer() {
+        val (vm, copy, io) = stepped()
+        io.runChecking(vm, copy)
+        assertFalse(vm.state.value.copyKept)
+        // Another screen's ViewModel restores and keeps a copy, on the same lock.
+        val other = BackupViewModel(backup, games, copy, documents, { NOW }, { LONDON }, "TeamBayes test", io)
+        keptCopy(other, copy, io)
+        documents.files["content://another"] = fileOf(another)
+        vm.restoreFrom("content://another")
+        io.runChecking(vm, copy)
+        assertEquals(BackupOutcome.UndoFirst, vm.state.value.outcome)
+        assertTrue(vm.state.value.copyKept)
+    }
+
+    @Test fun stepped_aRestoreTappedBeforeThePagesCheckFinishes_waitsForIt() {
+        // A copy that differs from the phone is kept from an earlier restore.
+        safetyDir.mkdirs()
+        File(safetyDir, SafetyCopy.FILE_NAME).writeBytes(fileOf(another))
+        val (vm, copy, io) = stepped()
+        vm.pageOpened()
+        documents.files["content://picked"] = fileOf(inFile)
+        vm.restoreFrom("content://picked") // before any of the page's check has run
+        io.runChecking(vm, copy)
+        assertEquals(BackupOutcome.UndoFirst, vm.state.value.outcome)
+        assertTrue(vm.state.value.copyKept)
+    }
+
+    @Test fun stepped_askUndo_thenYes_thenLeavingThePage_keepsTheUndoBusyUntilItsDone() {
+        val (vm, copy, io) = stepped()
+        keptCopy(vm, copy, io)
+        vm.askUndo()
+        while (vm.state.value.undoQuestion == null) {
+            assertTrue("askUndo ended without a question", io.step())
+            assertPageTellsTheTruth(vm, copy)
+        }
+        vm.confirmUndo() // tapped the moment the question shows
+        vm.pageClosed() // and the page left at once
+        if (vm.state.value.outcome == null) assertEquals("Still undoing", BackupWork.UNDOING, vm.state.value.work)
+        while (vm.state.value.work != null) {
+            assertTrue(vm.state.value.restoreQuestion == null)
+            assertTrue("the undo ended without clearing work", io.step())
+            assertPageTellsTheTruth(vm, copy)
+        }
+        io.runChecking(vm, copy)
+        assertEquals(BackupOutcome.Undone(2, 1), vm.state.value.outcome)
+        assertEquals(onPhone.players.toSet(), players.storedNow().toSet())
+        assertFalse(vm.state.value.copyKept)
+    }
+
+    @Test fun stepped_theAppsOwnCheck_racingTheViewModel_leavesTheOfferTrue() {
+        // The copy holds the phone as it was before one more game; that game is then deleted
+        // on History, so the copy now equals the phone and the app's own check removes it.
+        val extra = game("g-extra", listOf("p-bramwell"), listOf("p-ottoline"), day = 3)
+        phoneHolds(onPhone.copy(games = onPhone.games + extra))
+        safetyDir.mkdirs()
+        File(safetyDir, SafetyCopy.FILE_NAME).writeBytes(fileOf(onPhone))
+        val (vm, copy, io) = stepped()
+        vm.pageOpened()
+        io.runChecking(vm, copy)
+        assertTrue(vm.state.value.copyKept)
+        games.replaceAllFinals(onPhone.games)
+        val appCheck = kotlinx.coroutines.CoroutineScope(io).async { copy.forgetLeftover(backup, NOW) }
+        io.runChecking(vm, copy)
+        assertTrue(appCheck.isCompleted)
+        assertNull(safetyCopyText())
+        assertFalse("The page heard the copy go", vm.state.value.copyKept)
+    }
+
+    @Test fun stepped_keepRestored_holdsThePageBusy_andOtherTapsWait() {
+        val (vm, copy, io) = stepped()
+        keptCopy(vm, copy, io)
         documents.files["content://another"] = fileOf(another)
         vm.keepRestored()
+        io.step() // keep now holds the lock, mid-way
+        assertPageTellsTheTruth(vm, copy)
+        assertEquals(BackupWork.KEEPING, vm.state.value.work)
         vm.askUndo()
         vm.restoreFrom("content://another")
         vm.confirmRestore()
-        assertOfferIsTheTruth(vm)
-        runCurrent()
-        assertOfferIsTheTruth(vm)
-        advanceUntilIdle()
-        assertOfferIsTheTruth(vm)
+        assertEquals("Ignored while keeping", BackupWork.KEEPING, vm.state.value.work)
+        io.runChecking(vm, copy)
+        assertNull(vm.state.value.work)
         assertNull(vm.state.value.undoQuestion)
+        assertNull(vm.state.value.restoreQuestion)
         assertFalse(vm.state.value.copyKept)
+        assertNull(safetyCopyText())
+    }
 
-        // And a restore afterwards keeps a new copy, and the offer shows it.
-        vm.restoreFrom("content://another")
-        advanceUntilIdle()
+    @Test fun stepped_aReAskedRestoreQuestion_showsOnlyOnceThePageIsFree() {
+        val (vm, copy, io) = stepped()
+        io.runChecking(vm, copy)
+        documents.files["content://picked"] = fileOf(inFile)
+        vm.restoreFrom("content://picked")
+        io.runChecking(vm, copy)
+        players.replaceAllStored(onPhone.players + person("p-wilhelmina", created = 2))
         vm.confirmRestore()
-        vm.keepRestored() // too soon: the restore is running
-        advanceUntilIdle()
-        assertOfferIsTheTruth(vm)
+        io.runChecking(vm, copy)
+        assertEquals(3, vm.state.value.restoreQuestion!!.phonePlayers)
+        vm.confirmRestore() // an immediate tap isn't ignored
+        io.runChecking(vm, copy)
+        assertEquals(BackupOutcome.Restored(3, 2), vm.state.value.outcome)
+    }
+
+    @Test fun stepped_aReAskedUndoQuestion_showsOnlyOnceThePageIsFree() {
+        val (vm, copy, io) = stepped()
+        keptCopy(vm, copy, io)
+        vm.askUndo()
+        io.runChecking(vm, copy)
+        // The copy changes under the question (written directly, as another restore would).
+        File(safetyDir, SafetyCopy.FILE_NAME).writeBytes(fileOf(another))
+        vm.confirmUndo()
+        io.runChecking(vm, copy)
+        assertEquals(2, vm.state.value.undoQuestion!!.players)
+        assertNull(vm.state.value.work)
+    }
+
+    // --- A yes that finishes after the page was left ---
+
+    @Test fun aRestoreReAskedAfterThePageWasLeft_dropsTheQuestion() {
+        val (vm, copy, io) = stepped()
+        io.runChecking(vm, copy)
+        documents.files["content://picked"] = fileOf(inFile)
+        vm.restoreFrom("content://picked")
+        io.runChecking(vm, copy)
+        players.replaceAllStored(onPhone.players + person("p-wilhelmina", created = 2))
+        vm.confirmRestore()
+        vm.pageClosed() // left before the yes got the lock
+        io.runChecking(vm, copy)
+        assertNull("No question from the last visit", vm.state.value.restoreQuestion)
+        assertNull(vm.state.value.work)
+        assertTrue(backup.replaced.isEmpty())
+        vm.confirmRestore() // nothing to say yes to
+        io.runChecking(vm, copy)
+        assertTrue(backup.replaced.isEmpty())
+    }
+
+    @Test fun anUndoReAskedAfterThePageWasLeft_dropsTheQuestion() {
+        val (vm, copy, io) = stepped()
+        keptCopy(vm, copy, io)
+        vm.askUndo()
+        io.runChecking(vm, copy)
+        File(safetyDir, SafetyCopy.FILE_NAME).writeBytes(fileOf(another))
+        vm.confirmUndo()
+        vm.pageClosed()
+        io.runChecking(vm, copy)
+        assertNull(vm.state.value.undoQuestion)
+        assertNull(vm.state.value.work)
+        assertEquals("Nothing put back", inFile.players.toSet(), players.storedNow().toSet())
+    }
+
+    @Test fun aRestoreThatFinishesAfterThePageWasLeft_stillSaysItWasRestored() {
+        val (vm, copy, io) = stepped()
+        io.runChecking(vm, copy)
+        documents.files["content://picked"] = fileOf(inFile)
+        vm.restoreFrom("content://picked")
+        io.runChecking(vm, copy)
+        vm.confirmRestore()
+        vm.pageClosed()
+        io.runChecking(vm, copy)
+        assertEquals(BackupOutcome.Restored(3, 2), vm.state.value.outcome)
         assertTrue(vm.state.value.copyKept)
-        assertEquals(BackupOutcome.Restored(2, 1), vm.state.value.outcome)
+    }
+
+    // --- Every visit checks for a leftover, not only the first ---
+
+    @Test fun eachVisit_forgetsACopyThatEqualsThePhone() {
+        val stuck = StuckCopy().apply { stuck = false }
+        sharedSafety = stuck
+        val vm = BackupViewModel(backup, games, stuck, documents, { NOW }, { LONDON }, "TeamBayes test", dispatcher)
+        vm.pageOpened()
+        vm.restore()
+        vm.askUndo()
+        stuck.stuck = true // the undo's own delete fails
+        vm.confirmUndo()
+        assertEquals(BackupOutcome.Undone(2, 1), vm.state.value.outcome)
+        assertNotNull("Left behind, equal to the phone", safetyCopyText())
+        stuck.stuck = false
+        vm.pageClosed()
+        vm.pageOpened() // the next visit, same ViewModel
+        assertNull(safetyCopyText())
+        assertFalse(vm.state.value.copyKept)
+    }
+
+    @Test fun rotation_isNotANewVisit() {
+        val vm = viewModel()
+        vm.pageOpened() // the page composed again after rotation: pageClosed wasn't called
+        vm.restore()
+        vm.pageOpened()
+        assertTrue(vm.state.value.copyKept)
     }
 
     @Test fun keepRestored_whileBusy_isIgnored() {
@@ -1012,7 +1230,7 @@ class BackupViewModelTest {
                 backup.replaceAll(snapshot)
             }
         }
-        val first = BackupViewModel(slow, games, safety(), documents, { NOW }, { LONDON }, "TeamBayes test", dispatcher)
+        val first = BackupViewModel(slow, games, safety(), documents, { NOW }, { LONDON }, "TeamBayes test", dispatcher).also { it.pageOpened() }
         first.restore()
         assertNotNull(safetyCopyText())
         // Right now the copy equals the phone. Another ViewModel starting here must not take

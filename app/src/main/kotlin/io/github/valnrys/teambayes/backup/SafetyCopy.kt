@@ -11,7 +11,12 @@ import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -48,6 +53,14 @@ open class SafetyCopy(private val dir: File, private val io: CoroutineDispatcher
     /** Held by every user of the copy around each check-then-act on it. Not re-entrant. */
     val lock = Mutex()
 
+    private val _changes = MutableStateFlow(0)
+
+    /**
+     * Goes up each time this object writes or deletes the copy, so a screen showing whether
+     * a copy is kept can look again (the app's own check for a leftover runs without one).
+     */
+    val changes: StateFlow<Int> = _changes.asStateFlow()
+
     private val file get() = File(dir, FILE_NAME)
     private val temp get() = File(dir, "$FILE_NAME.tmp")
 
@@ -69,6 +82,8 @@ open class SafetyCopy(private val dir: File, private val io: CoroutineDispatcher
         } catch (e: IOException) {
             temp.delete()
             throw e
+        } finally {
+            _changes.update { it + 1 }
         }
     }
 
@@ -99,8 +114,12 @@ open class SafetyCopy(private val dir: File, private val io: CoroutineDispatcher
      * @throws IOException if the copy is still there afterwards.
      */
     open suspend fun delete(): Unit = withContext(io) {
-        temp.delete()
-        if (!file.delete() && file.exists()) throw IOException("Couldn't remove the safety copy")
+        try {
+            temp.delete()
+            if (!file.delete() && file.exists()) throw IOException("Couldn't remove the safety copy")
+        } finally {
+            _changes.update { it + 1 }
+        }
     }
 
     companion object {
@@ -111,6 +130,13 @@ open class SafetyCopy(private val dir: File, private val io: CoroutineDispatcher
         const val DIR_NAME = "backup"
     }
 }
+
+/**
+ * [forgetIfNothingToUndo], taking the copy's lock first. What the app runs as the process
+ * starts and when the activity is made ([io.github.valnrys.teambayes.AppContainer]).
+ */
+suspend fun SafetyCopy.forgetLeftover(backup: BackupRepository, now: Instant): Boolean =
+    lock.withLock { forgetIfNothingToUndo(backup, now) }
 
 /**
  * Deletes a kept copy that holds exactly what's on the phone now, so the app never offers

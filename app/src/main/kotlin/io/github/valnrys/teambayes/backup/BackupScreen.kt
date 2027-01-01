@@ -107,6 +107,8 @@ fun BackupRoute(
     // being got ready, so the picker can't open later on its own. Rotation isn't leaving.
     val activity = LocalActivity.current
     DisposableEffect(viewModel) {
+        // Each visit checks for a leftover safety copy; coming back from rotation doesn't count.
+        viewModel.pageOpened()
         onDispose { if (activity?.isChangingConfigurations != true) viewModel.pageClosed() }
     }
 
